@@ -328,9 +328,25 @@ export async function update(institutionId: number, courseIds: number[] | null, 
 }
 
 export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {
-  const a = await findById(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(a.enrollmentId);
+  // The row is read and written through the transaction's manager, so the
+  // audit event and the delete share one fate: a failing event insert rolls
+  // the delete back. The row lock serializes concurrent deletes and keeps the
+  // snapshot in step with the state the delete removed.
   await AppDataSource.transaction(async (em) => {
+    const a = await em.findOne(Absence, {
+      where: { id, institutionId, deletedAt: IsNull() },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!a) throw Object.assign(new Error('Absence not found'), { status: 404 });
+    if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, a.enrollmentId, em);
+
+    // Checked under the row lock: a withdrawal committed before the lock is
+    // seen here, so the delete and its event never land on a withdrawn
+    // enrollment. A rejection throws, rolling the transaction back.
+    await assertEnrollmentNotWithdrawn(a.enrollmentId, em);
+
+    const before = absenceSnapshot(a);
+
     await cascadeSoftDeleteAbsence(em, id);
     await recordEvents(em, [{
       institutionId,
@@ -338,7 +354,7 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
       entityType: 'absence',
       entityId: id,
       actorUserId,
-      payload: { before: absenceSnapshot(a), after: null },
+      payload: { before, after: null },
     }]);
   });
 }

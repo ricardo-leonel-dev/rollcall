@@ -36,20 +36,25 @@ const CITATION_FIELDS_SQL = `
   ), '[]') AS "attachments"
 `;
 
-async function assertEnrollmentInScope(institutionId: number, courseIds: number[] | null, enrollmentId: number): Promise<Enrollment> {
-  const enrollment = await AppDataSource.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
+async function assertEnrollmentInScope(
+  institutionId: number,
+  courseIds: number[] | null,
+  enrollmentId: number,
+  em: EntityManager = AppDataSource.manager,
+): Promise<Enrollment> {
+  const enrollment = await em.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
   if (!enrollment || (courseIds !== null && !courseIds.includes(enrollment.courseId))) {
     throw Object.assign(new Error('Enrollment not found'), { status: 404 });
   }
   return enrollment;
 }
 
-async function assertReasonIds(institutionId: number, reasonIds: unknown): Promise<number[]> {
+async function assertReasonIds(institutionId: number, reasonIds: unknown, em: EntityManager = AppDataSource.manager): Promise<number[]> {
   if (!Array.isArray(reasonIds) || reasonIds.length === 0) {
     throw Object.assign(new Error('Debe seleccionar al menos un motivo'), { status: 400 });
   }
   const ids = [...new Set(reasonIds.map(Number))];
-  const found = await AppDataSource.getRepository(CitationReason).find({
+  const found = await em.getRepository(CitationReason).find({
     where: { id: In(ids), institutionId, deletedAt: IsNull() },
   });
   if (found.length !== ids.length) {
@@ -65,8 +70,9 @@ async function assertNoGuardianConflict(
   time: string,
   courseIds: number[] | null,
   excludeId?: number,
+  em: EntityManager = AppDataSource.manager,
 ): Promise<void> {
-  const rows = await AppDataSource.query(
+  const rows = await em.query(
     `
     SELECT c.id, c.date::text AS "date", c.time::text AS "time",
            v.full_name      AS "studentName",
@@ -289,21 +295,6 @@ export async function update(institutionId: number, courseIds: number[] | null, 
     throw Object.assign(new Error('El campo time no puede estar vacío'), { status: 400 });
   }
 
-  // The checks stay outside the transaction: a rejected edit must leave no
-  // trace. The row and its reasons are read again under the row lock.
-  const c = await findOwned(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(c.enrollmentId);
-
-  if (c.guardianId === null) {
-    throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede editarse'), { status: 400 });
-  }
-
-  const nextDate = data.date ?? c.date;
-  const nextTime = data.time ?? c.time;
-  await assertNoGuardianConflict(institutionId, c.guardianId, nextDate, nextTime, courseIds, c.id);
-
-  const reasonIds = data.reasonIds !== undefined ? await assertReasonIds(institutionId, data.reasonIds) : undefined;
-
   // The values the request carries, taken out of the request: the narrowing
   // of the guard above does not survive inside the transaction.
   const newDate = data.date;
@@ -320,6 +311,24 @@ export async function update(institutionId: number, courseIds: number[] | null, 
       lock: { mode: 'pessimistic_write' },
     });
     if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+    if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, current.enrollmentId, em);
+
+    // Checked under the row lock: a withdrawal committed before the lock is
+    // seen here, so the edit and its event never land on a withdrawn
+    // enrollment. A rejection throws, rolling the transaction back.
+    await assertEnrollmentNotWithdrawn(current.enrollmentId, em);
+
+    if (current.guardianId === null) {
+      throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede editarse'), { status: 400 });
+    }
+
+    // The date and time of the edit come from the locked row, so the conflict
+    // is looked up against the values the edit starts from.
+    const nextDate = newDate ?? current.date;
+    const nextTime = newTime ?? current.time;
+    await assertNoGuardianConflict(institutionId, current.guardianId, nextDate, nextTime, courseIds, current.id, em);
+
+    const reasonIds = data.reasonIds !== undefined ? await assertReasonIds(institutionId, data.reasonIds, em) : undefined;
 
     const before = await citationState(em, id);
 
@@ -356,9 +365,6 @@ export async function update(institutionId: number, courseIds: number[] | null, 
 }
 
 export async function close(institutionId: number, courseIds: number[] | null, id: number, closedByUserId: number | null) {
-  const c = await findOwned(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(c.enrollmentId);
-
   // The row is read and written through the transaction's manager, so the
   // audit event and the closing share one fate: a failing event insert rolls
   // the closing back. The row lock serializes concurrent closings: only the
@@ -369,6 +375,13 @@ export async function close(institutionId: number, courseIds: number[] | null, i
       lock: { mode: 'pessimistic_write' },
     });
     if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+    if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, current.enrollmentId, em);
+
+    // Checked under the row lock: a withdrawal committed before the lock is
+    // seen here, so the closing and its event never land on a withdrawn
+    // enrollment. A rejection throws, rolling the transaction back.
+    await assertEnrollmentNotWithdrawn(current.enrollmentId, em);
+
     if (current.status === 'closed') {
       throw Object.assign(new Error('La citación ya está cerrada'), { status: 409 });
     }
@@ -397,9 +410,6 @@ export async function close(institutionId: number, courseIds: number[] | null, i
 }
 
 export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {
-  const c = await findOwned(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(c.enrollmentId);
-
   // The row is read and written through the transaction's manager, so the
   // audit event and the delete share one fate: a failing event insert rolls
   // the delete back. The row lock serializes concurrent deletes and keeps the
@@ -410,6 +420,12 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
       lock: { mode: 'pessimistic_write' },
     });
     if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+    if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, current.enrollmentId, em);
+
+    // Checked under the row lock: a withdrawal committed before the lock is
+    // seen here, so the delete and its event never land on a withdrawn
+    // enrollment. A rejection throws, rolling the transaction back.
+    await assertEnrollmentNotWithdrawn(current.enrollmentId, em);
 
     const before = await citationState(em, id);
 

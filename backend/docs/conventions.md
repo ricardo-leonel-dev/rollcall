@@ -63,6 +63,24 @@ their first use.
   destined for an unexpected-error path; give it a `status` if it's an
   expected, user-facing condition.
 
+## Transactions and Locking
+
+- A mutation that reads a row before changing it locks that row inside the
+  transaction (`em.findOne(..., { lock: { mode: 'pessimistic_write' } })`)
+  and works on the locked copy, not on one read before the transaction.
+- Every check that depends on state another request can change (the
+  enrollment being withdrawn, the record's status, guardian conflicts,
+  ownership) runs **inside the transaction, after the lock, through `em`**
+  — e.g. `assertEnrollmentNotWithdrawn(id, em)`. A check run before the lock
+  can pass and then be invalidated before the write lands.
+- Don't keep checks outside the transaction "so a rejected operation leaves
+  no trace": throwing inside the transaction rolls everything back,
+  including the `domain_events` row. Only pure input validation (missing or
+  malformed fields) belongs before the transaction.
+- The domain event is written with `recordEvents(em, ...)` on the same
+  transaction as the mutation. Reference implementations:
+  `absence.service`, `citation.service` and `enrollment.service` `update()`.
+
 ## Comments
 
 By default, comments are **not** written. They are only allowed when they
