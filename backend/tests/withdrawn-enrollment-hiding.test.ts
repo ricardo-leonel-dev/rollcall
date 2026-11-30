@@ -2916,69 +2916,36 @@ test('the views of a withdrawal and the history of its student keep working', as
       },
     },
     {
-      name: 'deleting a student, a course or an academic year still works',
+      name: 'a student, a course or an academic year with a withdrawn enrollment cannot be deleted',
       run: async () => {
         const fx = await createFixture();
-        const student = await createStudent(fx.institution.id, 'BORRADO EN CASCADA');
+        const student = await createStudent(fx.institution.id, 'BORRADO RECHAZADO');
         const enrollment = await createEnrollment(
           fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
         );
         await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
-        const deletedStudent = await request('DELETE', `/api/students/${student.id}`, {
-          token: fx.token, institutionId: fx.institution.id,
-        });
-        assert.equal(deletedStudent.status, 204);
+        for (const url of [
+          `/api/students/${student.id}`,
+          `/api/courses/${fx.windowCourse.id}`,
+          `/api/academic-years/${fx.year.id}`,
+        ]) {
+          const deleted = await request('DELETE', url, { token: fx.token, institutionId: fx.institution.id });
+          assert.equal(deleted.status, 409, `${url}: ${JSON.stringify(deleted.body)}`);
+        }
 
-        const rows = await AppDataSource.query(
+        const [row] = await AppDataSource.query(
           `SELECT deleted_at FROM enrollments WHERE id = $1`,
           [enrollment.id],
         );
-        assert.ok(rows[0].deleted_at, 'the enrollment was deleted too');
-      },
-    },
-    {
-      name: 'deleting a course with a withdrawn enrollment still works',
-      run: async () => {
-        const fx = await createFixture();
-        const student = await createStudent(fx.institution.id, 'CURSO BORRADO');
-        const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
+        assert.equal(row.deleted_at, null, 'the enrollment was not deleted');
+        const [owners] = await AppDataSource.query(
+          `SELECT (SELECT deleted_at FROM students WHERE id = $1) AS student,
+                  (SELECT deleted_at FROM courses WHERE id = $2) AS course,
+                  (SELECT deleted_at FROM academic_years WHERE id = $3) AS year`,
+          [student.id, fx.windowCourse.id, fx.year.id],
         );
-        await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
-
-        const deletedCourse = await request('DELETE', `/api/courses/${fx.windowCourse.id}`, {
-          token: fx.token, institutionId: fx.institution.id,
-        });
-        assert.equal(deletedCourse.status, 204);
-
-        const rows = await AppDataSource.query(
-          `SELECT deleted_at FROM enrollments WHERE id = $1`,
-          [enrollment.id],
-        );
-        assert.ok(rows[0].deleted_at, 'the enrollment was deleted too');
-      },
-    },
-    {
-      name: 'deleting an academic year with a withdrawn enrollment still works',
-      run: async () => {
-        const fx = await createFixture();
-        const student = await createStudent(fx.institution.id, 'AÑO BORRADO');
-        const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
-        await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
-
-        const deletedYear = await request('DELETE', `/api/academic-years/${fx.year.id}`, {
-          token: fx.token, institutionId: fx.institution.id,
-        });
-        assert.equal(deletedYear.status, 204);
-
-        const rows = await AppDataSource.query(
-          `SELECT deleted_at FROM enrollments WHERE id = $1`,
-          [enrollment.id],
-        );
-        assert.ok(rows[0].deleted_at, 'the enrollment was deleted too');
+        assert.deepEqual(owners, { student: null, course: null, year: null }, 'nothing was deleted');
       },
     },
   ];

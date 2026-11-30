@@ -1,4 +1,4 @@
-import { IsNull, Not } from 'typeorm';
+import { EntityManager, IsNull, Not } from 'typeorm';
 import fs from 'fs';
 import path from 'path';
 import { AppDataSource } from '../data-source';
@@ -8,12 +8,9 @@ import { JustificationAttachment } from '../entities/JustificationAttachment';
 import { Absence } from '../entities/Absence';
 import { Enrollment } from '../entities/Enrollment';
 import { recordEvents } from './domain-event.service';
-import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn } from './enrollment-withdrawal';
+import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
 
 const repo = () => AppDataSource.getRepository(Justification);
-const jaRepo = () => AppDataSource.getRepository(JustificationAbsence);
-const attRepo = () => AppDataSource.getRepository(JustificationAttachment);
-const absRepo = () => AppDataSource.getRepository(Absence);
 
 const ATTACHMENTS_DIR = path.join(process.cwd(), 'uploads', 'justifications');
 const attachmentUrl = (fileName: string) => `/api/uploads/justifications/${fileName}`;
@@ -200,9 +197,10 @@ async function assertAbsencesLinkable(
   enrollmentId: number,
   absenceIds: number[],
   justificationId: number | null = null,
+  em: EntityManager = AppDataSource.manager,
 ): Promise<void> {
   for (const absId of absenceIds) {
-    const abs = await absRepo().findOne({ where: { id: absId, institutionId, deletedAt: IsNull() } });
+    const abs = await em.getRepository(Absence).findOne({ where: { id: absId, institutionId, deletedAt: IsNull() } });
     if (!abs) throw Object.assign(new Error(`Absence ${absId} not found`), { status: 404 });
     if (abs.enrollmentId !== enrollmentId) {
       throw Object.assign(new Error(`Absence ${absId} does not belong to this enrollment`), { status: 400 });
@@ -210,7 +208,7 @@ async function assertAbsencesLinkable(
     if (!['F', 'AT'].includes(abs.type)) {
       throw Object.assign(new Error(`Invalid absence type: ${abs.type}`), { status: 400 });
     }
-    const exists = await jaRepo().findOne({
+    const exists = await em.getRepository(JustificationAbsence).findOne({
       where: justificationId === null
         ? { absenceId: absId }
         : { absenceId: absId, justificationId: Not(justificationId) },
@@ -228,11 +226,11 @@ export async function create(institutionId: number, courseIds: number[] | null, 
   }
 
   await assertEnrollmentInScope(institutionId, courseIds, data.enrollmentId);
-  await assertEnrollmentNotWithdrawn(data.enrollmentId);
-
-  await assertAbsencesLinkable(institutionId, data.enrollmentId, data.absenceIds);
 
   return AppDataSource.transaction(async (em) => {
+    await lockEnrollmentForNewRecord(data.enrollmentId, em);
+    await assertAbsencesLinkable(institutionId, data.enrollmentId, data.absenceIds, null, em);
+
     const j = em.create(Justification, {
       institutionId,
       enrollmentId: data.enrollmentId,
@@ -266,13 +264,8 @@ export async function create(institutionId: number, courseIds: number[] | null, 
 export async function update(institutionId: number, courseIds: number[] | null, id: number, data: {
   reason?: string; notifiedBy?: string; absenceIds?: number[];
 }, actorUserId: number | null = null) {
-  // The checks stay outside the transaction: a rejected edit must leave no
-  // trace. The snapshot and the links are read again under the row lock.
-  const j = await findById(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(j.enrollmentId);
-  if (data.absenceIds !== undefined) {
-    await assertAbsencesLinkable(institutionId, j.enrollmentId, data.absenceIds, id);
-  }
+  // Course-scope check: a justification outside the caller's courses is a 404.
+  await findById(institutionId, courseIds, id);
 
   // The row and its links are read and written through the transaction's
   // manager, so the audit event and the edit share one fate: a failing event
@@ -280,11 +273,14 @@ export async function update(institutionId: number, courseIds: number[] | null, 
   // concurrent edits: each one reads the "before" the previous one left and
   // replaces the links whole, so two relinks never merge their sets.
   return AppDataSource.transaction(async (em) => {
-    const current = await em.findOne(Justification, {
-      where: { id, institutionId, deletedAt: IsNull() },
-      lock: { mode: 'pessimistic_write' },
-    });
+    // Enrollment first, then the justification; the checks run under the
+    // locks. A rejection throws, rolling the transaction back, so a rejected
+    // edit leaves no trace.
+    const current = await lockRecordOfEnrollment(em, Justification, { id, institutionId, deletedAt: IsNull() });
     if (!current) throw Object.assign(new Error('Justification not found'), { status: 404 });
+    if (data.absenceIds !== undefined) {
+      await assertAbsencesLinkable(institutionId, current.enrollmentId, data.absenceIds, id, em);
+    }
 
     const links = await em.find(JustificationAbsence, { where: { justificationId: id } });
     const currentAbsenceIds = links.map((link) => link.absenceId).sort((a, b) => a - b);
@@ -331,11 +327,12 @@ export async function update(institutionId: number, courseIds: number[] | null, 
 
 export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {
   const j = await findById(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(j.enrollmentId);
 
   // Los adjuntos (justification_attachments) se preservan intactos a propósito:
   // borrar una justificación nunca debe destruir la evidencia que la respaldaba.
   return AppDataSource.transaction(async (em) => {
+    await assertEnrollmentNotWithdrawn(j.enrollmentId, em);
+
     // DELETE ... RETURNING trae las faltas que quedaron enlazadas sin pagar
     // una consulta extra: el snapshot de la auditoría sale de la misma frase.
     const result = await em.query(
@@ -367,22 +364,24 @@ export async function addAttachments(
   justificationId: number,
   files: Express.Multer.File[],
 ) {
+  let saved: JustificationAttachment[];
   try {
     const j = await findById(institutionId, courseIds, justificationId);
-    await assertEnrollmentNotWithdrawn(j.enrollmentId);
+    saved = await AppDataSource.transaction(async (em) => {
+      await assertEnrollmentNotWithdrawn(j.enrollmentId, em);
+      const rows = files.map(f => em.create(JustificationAttachment, {
+        justificationId,
+        fileName: f.filename,
+        originalName: f.originalname,
+        mimeType: f.mimetype,
+      }));
+      return em.save(rows);
+    });
   } catch (err) {
     // The upload is already on disk; a refused write must not leave it there.
     await Promise.allSettled(files.map(f => fs.promises.unlink(f.path)));
     throw err;
   }
-
-  const rows = files.map(f => attRepo().create({
-    justificationId,
-    fileName: f.filename,
-    originalName: f.originalname,
-    mimeType: f.mimetype,
-  }));
-  const saved = await attRepo().save(rows);
   return saved.map(a => ({ ...a, url: attachmentUrl(a.fileName) }));
 }
 
@@ -393,11 +392,13 @@ export async function removeAttachment(
   attachmentId: number,
 ) {
   const j = await findById(institutionId, courseIds, justificationId);
-  await assertEnrollmentNotWithdrawn(j.enrollmentId);
 
-  const att = await attRepo().findOne({ where: { id: attachmentId, justificationId } });
-  if (!att) throw Object.assign(new Error('Attachment not found'), { status: 404 });
-
-  await attRepo().remove(att);
+  const att = await AppDataSource.transaction(async (em) => {
+    await assertEnrollmentNotWithdrawn(j.enrollmentId, em);
+    const found = await em.findOne(JustificationAttachment, { where: { id: attachmentId, justificationId } });
+    if (!found) throw Object.assign(new Error('Attachment not found'), { status: 404 });
+    await em.remove(found);
+    return found;
+  });
   fs.unlink(path.join(ATTACHMENTS_DIR, att.fileName), () => {});
 }

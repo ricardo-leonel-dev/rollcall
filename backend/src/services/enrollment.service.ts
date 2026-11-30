@@ -1,21 +1,108 @@
-import { EntityManager, IsNull } from 'typeorm';
+import { EntityManager, In, IsNull } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { Enrollment } from '../entities/Enrollment';
 import { Student } from '../entities/Student';
 import { Course } from '../entities/Course';
 import { AcademicYear } from '../entities/AcademicYear';
 import { Guardian } from '../entities/Guardian';
-import { Absence } from '../entities/Absence';
-import { cascadeSoftDeleteAbsence } from './absence.service';
 import { recordEvents } from './domain-event.service';
 import { notWithdrawnSql, assertEnrollmentNotWithdrawn } from './enrollment-withdrawal';
 
 const repo = () => AppDataSource.getRepository(Enrollment);
 
-export async function cascadeSoftDeleteEnrollment(em: EntityManager, enrollmentId: number): Promise<void> {
-  const absences = await em.find(Absence, { where: { enrollmentId, deletedAt: IsNull() } });
-  for (const a of absences) await cascadeSoftDeleteAbsence(em, a.id);
-  await em.update(Enrollment, { id: enrollmentId }, { deletedAt: new Date(), isActive: false });
+export const ENROLLMENT_HAS_RECORDS_MESSAGE =
+  'La matrícula tiene faltas, atrasos, justificaciones, citaciones o un retiro registrados: no se puede borrar, use Retirar';
+export const ENROLLMENTS_HAVE_RECORDS_MESSAGE =
+  'Alguna de sus matrículas tiene faltas, atrasos, justificaciones, citaciones o un retiro registrados: no se puede borrar, retire esas matrículas';
+
+// An enrollment has records when any absence or tardy, justification or
+// citation not deleted points at it, or any withdrawal (active or reverted).
+// The caller holds the enrollments locked: every record creation locks its
+// enrollment first, so none can land between this check and the delete.
+async function assertEnrollmentsHaveNoRecords(em: EntityManager, ids: number[], message: string): Promise<void> {
+  if (!ids.length) return;
+  const rows = await em.query(
+    `SELECT 1 FROM enrollments e
+      WHERE e.id = ANY($1)
+        AND (EXISTS (SELECT 1 FROM absences a WHERE a.enrollment_id = e.id AND a.deleted_at IS NULL)
+          OR EXISTS (SELECT 1 FROM justifications j WHERE j.enrollment_id = e.id AND j.deleted_at IS NULL)
+          OR EXISTS (SELECT 1 FROM citations c WHERE c.enrollment_id = e.id AND c.deleted_at IS NULL)
+          OR EXISTS (SELECT 1 FROM student_withdrawals w WHERE w.enrollment_id = e.id))
+      LIMIT 1`,
+    [ids],
+  );
+  if (rows.length) throw Object.assign(new Error(message), { status: 409 });
+}
+
+// Soft-deletes enrollments the caller holds locked and found empty, with one
+// EnrollmentDeleted event each on the same transaction.
+async function softDeleteEnrollments(
+  em: EntityManager, institutionId: number, enrollments: Enrollment[], actorUserId: number | null,
+): Promise<void> {
+  if (!enrollments.length) return;
+  const ids = enrollments.map((e) => e.id);
+  await em.update(Enrollment, { id: In(ids) }, { deletedAt: new Date(), isActive: false });
+  await recordEvents(em, enrollments.map((e) => ({
+    institutionId,
+    eventType: 'EnrollmentDeleted' as const,
+    entityType: 'enrollment',
+    entityId: e.id,
+    actorUserId,
+    payload: { before: enrollmentSnapshot(e), after: null },
+  })));
+}
+
+const OWNERS = {
+  academicYear: { table: 'academic_years', column: 'academic_year_id', notFound: 'Academic year not found' },
+  course: { table: 'courses', column: 'course_id', notFound: 'Course not found' },
+  student: { table: 'students', column: 'student_id', notFound: 'Student not found' },
+} as const;
+
+// Locks the row of an enrollment's owner (a student, a course, an academic
+// year) and rejects it (404) when it is gone: the row is read in its latest
+// version under the lock. The delete of an owner takes FOR UPDATE; a new
+// enrollment takes FOR SHARE, so creations don't wait for each other.
+export async function lockOwner(
+  em: EntityManager, owner: keyof typeof OWNERS, id: number, institutionId: number, mode: 'UPDATE' | 'SHARE',
+): Promise<void> {
+  const { table, notFound } = OWNERS[owner];
+  const [row] = await em.query(
+    `SELECT deleted_at FROM ${table} WHERE id = $1 AND institution_id = $2 FOR ${mode}`,
+    [id, institutionId],
+  );
+  if (!row || row.deleted_at !== null) throw Object.assign(new Error(notFound), { status: 404 });
+}
+
+// Deletes the live enrollments of a student, a course or an academic year,
+// for the delete of that owner. The owner's row is locked first: a new
+// enrollment locks its owners before it is written, so it either lands
+// before this lock (and is found below, empty, and deleted with the rest) or
+// waits and then finds the owner gone. The enrollments are locked next with a
+// single statement in id order, so two deletes sharing enrollments (a
+// student and their course) take the locks in the same order and one waits
+// for the other instead of deadlocking. Any enrollment with records rejects
+// the whole delete.
+export async function removeEmptyEnrollmentsOf(
+  em: EntityManager,
+  institutionId: number,
+  owner: { studentId: number } | { courseId: number } | { academicYearId: number },
+  actorUserId: number | null,
+): Promise<void> {
+  const [kind, value]: [keyof typeof OWNERS, number] = 'studentId' in owner ? ['student', owner.studentId]
+    : 'courseId' in owner ? ['course', owner.courseId]
+    : ['academicYear', owner.academicYearId];
+  await lockOwner(em, kind, value, institutionId, 'UPDATE');
+  const column = OWNERS[kind].column;
+  const locked: Array<{ id: number }> = await em.query(
+    `SELECT id FROM enrollments
+      WHERE ${column} = $1 AND institution_id = $2 AND deleted_at IS NULL
+      ORDER BY id FOR UPDATE`,
+    [value, institutionId],
+  );
+  const ids = locked.map((r) => Number(r.id));
+  await assertEnrollmentsHaveNoRecords(em, ids, ENROLLMENTS_HAVE_RECORDS_MESSAGE);
+  const enrollments = ids.length ? await em.find(Enrollment, { where: { id: In(ids) }, order: { id: 'ASC' } }) : [];
+  await softDeleteEnrollments(em, institutionId, enrollments, actorUserId);
 }
 
 async function assertOwnership(institutionId: number, courseIds: number[] | null, data: {
@@ -122,6 +209,17 @@ export async function create(institutionId: number, courseIds: number[] | null, 
   // same transaction: the event exists if and only if the enrollment was
   // created, and a failing event insert rolls the enrollment back.
   return AppDataSource.transaction(async (em) => {
+    // The owners are locked in a fixed order (academic year, course,
+    // student) and read again under the lock: an owner deleted since the
+    // check above is a 404, and a delete of an owner started now waits until
+    // this enrollment is committed, then deletes it with the owner's others.
+    // A missing id is left to the insert, as before.
+    const owners: Array<[keyof typeof OWNERS, number | undefined]> = [
+      ['academicYear', data.academicYearId], ['course', data.courseId], ['student', data.studentId],
+    ];
+    for (const [owner, id] of owners) {
+      if (id !== undefined && id !== null) await lockOwner(em, owner, id, institutionId, 'SHARE');
+    }
     if (!data.rosterNumber) {
       const [row] = await em.query(
         `SELECT COALESCE(MAX(roster_number), 0) + 1 AS next
@@ -247,17 +345,11 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
     // enrollment. A rejection throws, rolling the transaction back.
     await assertEnrollmentNotWithdrawn(id, em);
 
-    const before = enrollmentSnapshot(current);
+    // Also under the row lock: a record created before the lock is seen
+    // here, and one created after it waits and then finds the enrollment
+    // gone.
+    await assertEnrollmentsHaveNoRecords(em, [id], ENROLLMENT_HAS_RECORDS_MESSAGE);
 
-    await cascadeSoftDeleteEnrollment(em, id);
-
-    await recordEvents(em, [{
-      institutionId,
-      eventType: 'EnrollmentDeleted',
-      entityType: 'enrollment',
-      entityId: id,
-      actorUserId,
-      payload: { before, after: null },
-    }]);
+    await softDeleteEnrollments(em, institutionId, [current], actorUserId);
   });
 }

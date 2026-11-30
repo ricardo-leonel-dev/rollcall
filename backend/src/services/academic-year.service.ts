@@ -1,8 +1,7 @@
 import { IsNull } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { AcademicYear } from '../entities/AcademicYear';
-import { Enrollment } from '../entities/Enrollment';
-import { cascadeSoftDeleteEnrollment } from './enrollment.service';
+import { removeEmptyEnrollmentsOf } from './enrollment.service';
 import { assertQuartersFitAcademicYearRange, cascadeSoftDeleteQuarters, seedQuarters } from './quarter.service';
 
 const repo = () => AppDataSource.getRepository(AcademicYear);
@@ -64,11 +63,10 @@ export async function update(institutionId: number, id: number, data: Partial<{ 
   return repo().save(ay);
 }
 
-export async function remove(institutionId: number, id: number) {
+export async function remove(institutionId: number, id: number, actorUserId: number | null = null) {
   await findById(institutionId, id);
   await AppDataSource.transaction(async (em) => {
-    const enrollments = await em.find(Enrollment, { where: { academicYearId: id, deletedAt: IsNull() } });
-    for (const e of enrollments) await cascadeSoftDeleteEnrollment(em, e.id);
+    await removeEmptyEnrollmentsOf(em, institutionId, { academicYearId: id }, actorUserId);
     await cascadeSoftDeleteQuarters(em, id);
     await em.update(AcademicYear, { id }, { deletedAt: new Date(), isActive: false });
   });

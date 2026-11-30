@@ -5,14 +5,13 @@ import { CitationCitationReason } from '../entities/CitationCitationReason';
 import { CitationAttachment } from '../entities/CitationAttachment';
 import { CitationReason } from '../entities/CitationReason';
 import { Enrollment } from '../entities/Enrollment';
-import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn } from './enrollment-withdrawal';
+import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
 import { recordEvents } from './domain-event.service';
 import fs from 'fs';
 import path from 'path';
 
 const repo = () => AppDataSource.getRepository(Citation);
 const ccrRepo = () => AppDataSource.getRepository(CitationCitationReason);
-const attRepo = () => AppDataSource.getRepository(CitationAttachment);
 
 const ATTACHMENTS_DIR = path.join(process.cwd(), 'uploads', 'citaciones');
 const attachmentUrl = (fileName: string) => `/api/uploads/citaciones/${fileName}`;
@@ -36,20 +35,25 @@ const CITATION_FIELDS_SQL = `
   ), '[]') AS "attachments"
 `;
 
-async function assertEnrollmentInScope(institutionId: number, courseIds: number[] | null, enrollmentId: number): Promise<Enrollment> {
-  const enrollment = await AppDataSource.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
+async function assertEnrollmentInScope(
+  institutionId: number,
+  courseIds: number[] | null,
+  enrollmentId: number,
+  em: EntityManager = AppDataSource.manager,
+): Promise<Enrollment> {
+  const enrollment = await em.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
   if (!enrollment || (courseIds !== null && !courseIds.includes(enrollment.courseId))) {
     throw Object.assign(new Error('Enrollment not found'), { status: 404 });
   }
   return enrollment;
 }
 
-async function assertReasonIds(institutionId: number, reasonIds: unknown): Promise<number[]> {
+async function assertReasonIds(institutionId: number, reasonIds: unknown, em: EntityManager = AppDataSource.manager): Promise<number[]> {
   if (!Array.isArray(reasonIds) || reasonIds.length === 0) {
     throw Object.assign(new Error('Debe seleccionar al menos un motivo'), { status: 400 });
   }
   const ids = [...new Set(reasonIds.map(Number))];
-  const found = await AppDataSource.getRepository(CitationReason).find({
+  const found = await em.getRepository(CitationReason).find({
     where: { id: In(ids), institutionId, deletedAt: IsNull() },
   });
   if (found.length !== ids.length) {
@@ -65,8 +69,9 @@ async function assertNoGuardianConflict(
   time: string,
   courseIds: number[] | null,
   excludeId?: number,
+  em: EntityManager = AppDataSource.manager,
 ): Promise<void> {
-  const rows = await AppDataSource.query(
+  const rows = await em.query(
     `
     SELECT c.id, c.date::text AS "date", c.time::text AS "time",
            v.full_name      AS "studentName",
@@ -243,14 +248,17 @@ export async function create(institutionId: number, courseIds: number[] | null, 
     throw Object.assign(new Error('El campo date es obligatorio'), { status: 400 });
   }
   const enrollment = await assertEnrollmentInScope(institutionId, courseIds, data.enrollmentId);
-  await assertEnrollmentNotWithdrawn(data.enrollmentId);
-  if (enrollment.guardianId === null) {
-    throw Object.assign(new Error('La matrícula no tiene representante asignado'), { status: 400 });
-  }
-  await assertNoGuardianConflict(institutionId, enrollment.guardianId, data.date, data.time, courseIds);
-  const reasonIds = await assertReasonIds(institutionId, data.reasonIds);
 
   return AppDataSource.transaction(async (em) => {
+    // Checked behind the enrollment lock the withdrawal check takes. A
+    // rejection throws, rolling the transaction back.
+    await lockEnrollmentForNewRecord(data.enrollmentId, em);
+    if (enrollment.guardianId === null) {
+      throw Object.assign(new Error('La matrícula no tiene representante asignado'), { status: 400 });
+    }
+    await assertNoGuardianConflict(institutionId, enrollment.guardianId, data.date, data.time, courseIds, undefined, em);
+    const reasonIds = await assertReasonIds(institutionId, data.reasonIds, em);
+
     const c = em.create(Citation, {
       institutionId,
       enrollmentId: data.enrollmentId,
@@ -289,21 +297,6 @@ export async function update(institutionId: number, courseIds: number[] | null, 
     throw Object.assign(new Error('El campo time no puede estar vacío'), { status: 400 });
   }
 
-  // The checks stay outside the transaction: a rejected edit must leave no
-  // trace. The row and its reasons are read again under the row lock.
-  const c = await findOwned(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(c.enrollmentId);
-
-  if (c.guardianId === null) {
-    throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede editarse'), { status: 400 });
-  }
-
-  const nextDate = data.date ?? c.date;
-  const nextTime = data.time ?? c.time;
-  await assertNoGuardianConflict(institutionId, c.guardianId, nextDate, nextTime, courseIds, c.id);
-
-  const reasonIds = data.reasonIds !== undefined ? await assertReasonIds(institutionId, data.reasonIds) : undefined;
-
   // The values the request carries, taken out of the request: the narrowing
   // of the guard above does not survive inside the transaction.
   const newDate = data.date;
@@ -315,11 +308,26 @@ export async function update(institutionId: number, courseIds: number[] | null, 
   // insert rolls the edit and the relinking back. The row lock serializes
   // concurrent edits: each one reads the "before" the previous one left.
   return AppDataSource.transaction(async (em) => {
-    const current = await em.findOne(Citation, {
-      where: { id, institutionId, deletedAt: IsNull() },
-      lock: { mode: 'pessimistic_write' },
-    });
+    // Course scope first (a 404), then the enrollment lock and the citation;
+    // the withdrawal check runs under the enrollment lock, so the edit and its event never land on a
+    // withdrawn enrollment. A rejection throws, rolling the transaction back.
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
     if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+
+    if (current.guardianId === null) {
+      throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede editarse'), { status: 400 });
+    }
+
+    // The date and time of the edit come from the locked row, so the conflict
+    // is looked up against the values the edit starts from.
+    const nextDate = newDate ?? current.date;
+    const nextTime = newTime ?? current.time;
+    await assertNoGuardianConflict(institutionId, current.guardianId, nextDate, nextTime, courseIds, current.id, em);
+
+    const reasonIds = data.reasonIds !== undefined ? await assertReasonIds(institutionId, data.reasonIds, em) : undefined;
 
     const before = await citationState(em, id);
 
@@ -356,19 +364,20 @@ export async function update(institutionId: number, courseIds: number[] | null, 
 }
 
 export async function close(institutionId: number, courseIds: number[] | null, id: number, closedByUserId: number | null) {
-  const c = await findOwned(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(c.enrollmentId);
-
   // The row is read and written through the transaction's manager, so the
   // audit event and the closing share one fate: a failing event insert rolls
   // the closing back. The row lock serializes concurrent closings: only the
   // first one finds the citation open.
   return AppDataSource.transaction(async (em) => {
-    const current = await em.findOne(Citation, {
-      where: { id, institutionId, deletedAt: IsNull() },
-      lock: { mode: 'pessimistic_write' },
-    });
+    // Course scope first (a 404), then the enrollment lock and the citation;
+    // the withdrawal check runs under the enrollment lock, so the closing and its event never land on a
+    // withdrawn enrollment. A rejection throws, rolling the transaction back.
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
     if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+
     if (current.status === 'closed') {
       throw Object.assign(new Error('La citación ya está cerrada'), { status: 409 });
     }
@@ -397,18 +406,18 @@ export async function close(institutionId: number, courseIds: number[] | null, i
 }
 
 export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {
-  const c = await findOwned(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(c.enrollmentId);
-
   // The row is read and written through the transaction's manager, so the
   // audit event and the delete share one fate: a failing event insert rolls
   // the delete back. The row lock serializes concurrent deletes and keeps the
   // snapshot in step with the state the delete removed.
   await AppDataSource.transaction(async (em) => {
-    const current = await em.findOne(Citation, {
-      where: { id, institutionId, deletedAt: IsNull() },
-      lock: { mode: 'pessimistic_write' },
-    });
+    // Course scope first (a 404), then the enrollment lock and the citation;
+    // the withdrawal check runs under the enrollment lock, so the delete and its event never land on a
+    // withdrawn enrollment. A rejection throws, rolling the transaction back.
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
     if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
 
     const before = await citationState(em, id);
@@ -427,30 +436,35 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
 }
 
 export async function addAttachments(institutionId: number, courseIds: number[] | null, citationId: number, files: Express.Multer.File[]) {
+  let saved: CitationAttachment[];
   try {
     const c = await findOwned(institutionId, courseIds, citationId);
-    await assertEnrollmentNotWithdrawn(c.enrollmentId);
+    saved = await AppDataSource.transaction(async (em) => {
+      await assertEnrollmentNotWithdrawn(c.enrollmentId, em);
+      const rows = files.map(f => em.create(CitationAttachment, {
+        citationId,
+        fileName: f.filename,
+        originalName: f.originalname,
+        mimeType: f.mimetype,
+      }));
+      return em.save(rows);
+    });
   } catch (err) {
     // The upload is already on disk; a refused write must not leave it there.
     await Promise.allSettled(files.map(f => fs.promises.unlink(f.path)));
     throw err;
   }
-
-  const rows = files.map(f => attRepo().create({
-    citationId,
-    fileName: f.filename,
-    originalName: f.originalname,
-    mimeType: f.mimetype,
-  }));
-  const saved = await attRepo().save(rows);
   return saved.map(a => ({ ...a, url: attachmentUrl(a.fileName) }));
 }
 
 export async function removeAttachment(institutionId: number, courseIds: number[] | null, citationId: number, attachmentId: number) {
   const c = await findOwned(institutionId, courseIds, citationId);
-  await assertEnrollmentNotWithdrawn(c.enrollmentId);
-  const att = await attRepo().findOne({ where: { id: attachmentId, citationId } });
-  if (!att) throw Object.assign(new Error('Attachment not found'), { status: 404 });
-  await attRepo().remove(att);
+  const att = await AppDataSource.transaction(async (em) => {
+    await assertEnrollmentNotWithdrawn(c.enrollmentId, em);
+    const found = await em.findOne(CitationAttachment, { where: { id: attachmentId, citationId } });
+    if (!found) throw Object.assign(new Error('Attachment not found'), { status: 404 });
+    await em.remove(found);
+    return found;
+  });
   fs.unlink(path.join(ATTACHMENTS_DIR, att.fileName), () => {});
 }

@@ -6,7 +6,7 @@ import { JustificationAbsence } from '../entities/JustificationAbsence';
 import { Justification } from '../entities/Justification';
 import { recordEvents } from './domain-event.service';
 import type { DomainEventInput } from './domain-event.service';
-import { visibleRecordSql, assertEnrollmentNotWithdrawn } from './enrollment-withdrawal';
+import { visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
 
 const repo = () => AppDataSource.getRepository(Absence);
 
@@ -142,47 +142,50 @@ export async function createRange(institutionId: number, courseIds: number[] | n
     throw Object.assign(new Error('dateFrom must be on or before dateTo'), { status: 400 });
   }
   await assertEnrollmentInScope(institutionId, courseIds, data.enrollmentId);
-  await assertEnrollmentNotWithdrawn(data.enrollmentId);
+  // The whole read-then-write runs on one transaction behind the enrollment
+  // lock the withdrawal check takes, so a withdrawal cannot land between the
+  // check and the insert.
+  return AppDataSource.transaction(async (em) => {
+    await lockEnrollmentForNewRecord(data.enrollmentId, em);
 
-  const days = businessDaysInRange(data.dateFrom, data.dateTo);
-  if (!days.length) {
-    throw Object.assign(new Error('El rango no contiene días hábiles'), { status: 400 });
-  }
+    const days = businessDaysInRange(data.dateFrom, data.dateTo);
+    if (!days.length) {
+      throw Object.assign(new Error('El rango no contiene días hábiles'), { status: 400 });
+    }
 
-  const existingRows = await AppDataSource.query(
-    `SELECT date::text AS date, type FROM absences WHERE enrollment_id = $1 AND date = ANY($2) AND deleted_at IS NULL`,
-    [data.enrollmentId, days]
-  );
-  const existingTypeByDate = new Map<string, 'F' | 'AT'>(
-    existingRows.map((r: { date: string; type: 'F' | 'AT' }) => [r.date, r.type])
-  );
-  const existingDates = new Set(existingTypeByDate.keys());
-  const toCreate = days.filter(d => !existingDates.has(d));
-  const skippedDetails = days
-    .filter(d => existingDates.has(d))
-    .map(date => {
-      const existingType = existingTypeByDate.get(date)!;
-      return { date, existingType, conflict: existingType !== data.type };
-    });
+    const existingRows = await em.query(
+      `SELECT date::text AS date, type FROM absences WHERE enrollment_id = $1 AND date = ANY($2) AND deleted_at IS NULL`,
+      [data.enrollmentId, days]
+    );
+    const existingTypeByDate = new Map<string, 'F' | 'AT'>(
+      existingRows.map((r: { date: string; type: 'F' | 'AT' }) => [r.date, r.type])
+    );
+    const existingDates = new Set(existingTypeByDate.keys());
+    const toCreate = days.filter(d => !existingDates.has(d));
+    const skippedDetails = days
+      .filter(d => existingDates.has(d))
+      .map(date => {
+        const existingType = existingTypeByDate.get(date)!;
+        return { date, existingType, conflict: existingType !== data.type };
+      });
 
-  // Separate toCreate into: rows that were soft-deleted (restore them) vs truly new (insert).
-  // Without this, the unconditional UNIQUE(enrollment_id, date) constraint would reject the
-  // INSERT even though the prior row was logically deleted.
-  const softDeletedRows = toCreate.length
-    ? await AppDataSource.query(
-        `SELECT id, date::text AS date FROM absences
-         WHERE enrollment_id = $1 AND date = ANY($2) AND deleted_at IS NOT NULL`,
-        [data.enrollmentId, toCreate]
-      )
-    : [];
-  const softDeletedByDate = new Map<string, number>(
-    softDeletedRows.map((r: { id: number; date: string }) => [r.date, r.id])
-  );
-  const toRestore = toCreate.filter(d => softDeletedByDate.has(d));
-  const toInsert  = toCreate.filter(d => !softDeletedByDate.has(d));
+    // Separate toCreate into: rows that were soft-deleted (restore them) vs truly new (insert).
+    // Without this, the unconditional UNIQUE(enrollment_id, date) constraint would reject the
+    // INSERT even though the prior row was logically deleted.
+    const softDeletedRows = toCreate.length
+      ? await em.query(
+          `SELECT id, date::text AS date FROM absences
+           WHERE enrollment_id = $1 AND date = ANY($2) AND deleted_at IS NOT NULL`,
+          [data.enrollmentId, toCreate]
+        )
+      : [];
+    const softDeletedByDate = new Map<string, number>(
+      softDeletedRows.map((r: { id: number; date: string }) => [r.date, r.id])
+    );
+    const toRestore = toCreate.filter(d => softDeletedByDate.has(d));
+    const toInsert  = toCreate.filter(d => !softDeletedByDate.has(d));
 
-  if (toRestore.length || toInsert.length) {
-    await AppDataSource.transaction(async (em) => {
+    if (toRestore.length || toInsert.length) {
       const events: DomainEventInput[] = [];
       for (const date of toRestore) {
         const id = softDeletedByDate.get(date)!;
@@ -237,14 +240,14 @@ export async function createRange(institutionId: number, courseIds: number[] | n
         });
       }
       await recordEvents(em, events);
-    });
-  }
+    }
 
-  return {
-    created: toCreate.length,
-    skipped: days.length - toCreate.length,
-    skippedDetails,
-  };
+    return {
+      created: toCreate.length,
+      skipped: days.length - toCreate.length,
+      skippedDetails,
+    };
+  });
 }
 
 type AbsenceSnapshot = ReturnType<typeof absenceSnapshot>;
@@ -277,10 +280,19 @@ export async function update(institutionId: number, courseIds: number[] | null, 
   // audit event and the edit share one fate: a failing event insert rolls
   // the edit back.
   return AppDataSource.transaction(async (em) => {
-    const a = await em.findOne(Absence, { where: { id, institutionId, deletedAt: IsNull() } });
+    // Enrollment first, then the absence: the first read only learns the
+    // enrollment, the second one is taken under the enrollment lock. The
+    // absence row itself is not locked: the conditioned write below rejects
+    // an edit made by someone else in between instead of applying over it.
+    const where = { id, institutionId, deletedAt: IsNull() };
+    const seen = await em.findOne(Absence, { where });
+    if (!seen) throw Object.assign(new Error('Absence not found'), { status: 404 });
+    // Course scope before the lock and the withdrawal check: a record outside
+    // the caller's courses is a 404, whatever its enrollment's state.
+    if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, seen.enrollmentId, em);
+    await assertEnrollmentNotWithdrawn(seen.enrollmentId, em);
+    const a = await em.findOne(Absence, { where });
     if (!a) throw Object.assign(new Error('Absence not found'), { status: 404 });
-    if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, a.enrollmentId, em);
-    await assertEnrollmentNotWithdrawn(a.enrollmentId, em);
     if (data.type && !['F', 'AT'].includes(data.type)) {
       throw Object.assign(new Error('Invalid type. Only F or AT'), { status: 400 });
     }
@@ -328,9 +340,22 @@ export async function update(institutionId: number, courseIds: number[] | null, 
 }
 
 export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {
-  const a = await findById(institutionId, courseIds, id);
-  await assertEnrollmentNotWithdrawn(a.enrollmentId);
+  // The row is read and written through the transaction's manager, so the
+  // audit event and the delete share one fate: a failing event insert rolls
+  // the delete back. The row lock serializes concurrent deletes and keeps the
+  // snapshot in step with the state the delete removed.
   await AppDataSource.transaction(async (em) => {
+    // Course scope first (a 404), then the enrollment lock and the absence;
+    // the withdrawal check runs under the enrollment lock, so the delete and its event never land on a
+    // withdrawn enrollment. A rejection throws, rolling the transaction back.
+    const a = await lockRecordOfEnrollment(
+      em, Absence, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
+    if (!a) throw Object.assign(new Error('Absence not found'), { status: 404 });
+
+    const before = absenceSnapshot(a);
+
     await cascadeSoftDeleteAbsence(em, id);
     await recordEvents(em, [{
       institutionId,
@@ -338,7 +363,7 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
       entityType: 'absence',
       entityId: id,
       actorUserId,
-      payload: { before: absenceSnapshot(a), after: null },
+      payload: { before, after: null },
     }]);
   });
 }

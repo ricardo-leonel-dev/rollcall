@@ -28,6 +28,8 @@ rm -rf /tmp/test-build
   tests/enrollment-updated-event.test.ts \
   tests/enrollment-lifecycle-events.test.ts \
   tests/citation-domain-events.test.ts \
+  tests/mutation-checks-under-lock.test.ts \
+  tests/delete-only-empty-enrollments.test.ts \
   tests/drop-enrollment-is-enrolled.test.ts \
   tests/course-section.test.ts \
   tests/student-history-timeline.test.ts \
@@ -50,6 +52,8 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/enrollment-updated-event.test.js \
   /tmp/test-build/tests/enrollment-lifecycle-events.test.js \
   /tmp/test-build/tests/citation-domain-events.test.js \
+  /tmp/test-build/tests/mutation-checks-under-lock.test.js \
+  /tmp/test-build/tests/delete-only-empty-enrollments.test.js \
   /tmp/test-build/tests/drop-enrollment-is-enrolled.test.js \
   /tmp/test-build/tests/course-section.test.js \
   /tmp/test-build/tests/student-history-timeline.test.js

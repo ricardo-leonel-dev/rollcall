@@ -2556,12 +2556,12 @@ test('R9: GET /api/student-withdrawals/stats counts the withdrawals by reason', 
 });
 
 // ─────────────────────────────────────────────────────────────────────
-// P1 — deleting a student keeps its behavior
+// Deleting a student with a withdrawal
 // ─────────────────────────────────────────────────────────────────────
-test('P1: deleting a student keeps its behavior and hides its withdrawals', async (t) => {
+test('a student with a withdrawn enrollment cannot be deleted', async (t) => {
   const cases: Array<{ name: string; run: () => Promise<void> }> = [
     {
-      name: 'the student, its enrollments and absences are soft deleted and its withdrawal stays',
+      name: 'the delete is refused and the student, its enrollment, absence and withdrawal stay',
       run: async () => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id);
@@ -2589,14 +2589,15 @@ test('P1: deleting a student keeps its behavior and hides its withdrawals', asyn
           token,
           institutionId: fx.institution.id,
         });
-        assert.equal(res.status, 204);
+        assert.equal(res.status, 409, JSON.stringify(res.body));
+        assert.match(res.body.error, /retire/i, 'the answer points to the withdrawal instead');
 
         const [storedStudent] = await AppDataSource.query(`SELECT deleted_at FROM students WHERE id = $1`, [student.id]);
-        assert.notEqual(storedStudent.deleted_at, null, 'the student is soft deleted');
+        assert.equal(storedStudent.deleted_at, null, 'the student is still there');
         const [storedEnrollment] = await AppDataSource.query(`SELECT deleted_at FROM enrollments WHERE id = $1`, [enrollment.id]);
-        assert.notEqual(storedEnrollment.deleted_at, null, 'the enrollment is soft deleted');
+        assert.equal(storedEnrollment.deleted_at, null, 'the enrollment is still there');
         const absences = await AppDataSource.query(`SELECT deleted_at FROM absences WHERE enrollment_id = $1`, [enrollment.id]);
-        assert.notEqual(absences[0].deleted_at, null, 'the absence is soft deleted');
+        assert.equal(absences[0].deleted_at, null, 'the absence is still there');
 
         const rows = await withdrawalsOf(fx.institution.id);
         assert.equal(rows.length, 1, 'the withdrawal row is still there');
@@ -2604,19 +2605,7 @@ test('P1: deleting a student keeps its behavior and hides its withdrawals', asyn
 
         const list = await request('GET', '/api/student-withdrawals', { token, institutionId: fx.institution.id });
         assert.equal(list.status, 200);
-        assert.deepEqual(list.body, [], 'the withdrawal is not listed anymore');
-
-        const history = await request('GET', `/api/student-withdrawals/students/${student.id}/history`, {
-          token,
-          institutionId: fx.institution.id,
-        });
-        // The student is soft deleted, so its history is not visible at all.
-        assert.equal(history.status, 404);
-        assert.equal(history.body.error, 'Student not found');
-
-        const stats = await request('GET', '/api/student-withdrawals/stats', { token, institutionId: fx.institution.id });
-        assert.equal(stats.status, 200);
-        assert.equal(stats.body.total, 0, 'the withdrawal is not counted');
+        assert.equal(list.body.length, 1, 'the withdrawal is still listed');
       },
     },
   ];

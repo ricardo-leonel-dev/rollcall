@@ -63,6 +63,96 @@ their first use.
   destined for an unexpected-error path; give it a `status` if it's an
   expected, user-facing condition.
 
+## Transactions and Locking
+
+- A mutation that reads a row before changing it locks that row inside the
+  transaction (`em.findOne(..., { lock: { mode: 'pessimistic_write' } })`)
+  and works on the locked copy, not on one read before the transaction.
+- Every check that depends on state another request can change (the
+  enrollment being withdrawn, the record's status, guardian conflicts,
+  ownership) runs **inside the transaction, after the lock, through `em`**
+  — e.g. `assertEnrollmentNotWithdrawn(id, em)`. A check run before the lock
+  can pass and then be invalidated before the write lands.
+- Don't keep checks outside the transaction "so a rejected operation leaves
+  no trace": throwing inside the transaction rolls everything back,
+  including the `domain_events` row. Only pure input validation (missing or
+  malformed fields) belongs before the transaction.
+- The withdrawal check serializes with a withdrawal **only through the
+  `enrollments` row lock**. A withdrawal just inserts into
+  `student_withdrawals`; its foreign key to `enrollments` takes `FOR KEY
+  SHARE` on the enrollment row, which conflicts only with `FOR UPDATE` (not
+  with `FOR SHARE` nor `FOR NO KEY UPDATE`). Locking the record being
+  changed (the citation, the absence, the justification) is not enough: the
+  withdrawal never touches it, so it can commit between the check and the
+  write.
+- `assertEnrollmentNotWithdrawn(enrollmentId, em)` takes that lock itself
+  (`SELECT 1 FROM enrollments WHERE id = $1 FOR UPDATE`) before reading
+  `student_withdrawals`, and `em` is required. Every mutation of an
+  enrollment's data calls it inside the same transaction as its write —
+  creations and attachment uploads included. A withdrawal started after the
+  check waits until that transaction ends; one committed before it is seen.
+- **Lock order: the enrollment first, then its records** (absences,
+  citations, justifications, their links and attachments). A mutation of a
+  record uses
+  `lockRecordOfEnrollment(em, Entity, where, checkScope)`: it reads the record
+  without a lock to learn its `enrollmentId` (it never changes), runs the
+  caller's course-scope check on it (a 404 comes before the 409 of a
+  withdrawn enrollment, and no lock is taken on an enrollment outside the
+  caller's courses), runs the withdrawal
+  check (which locks the enrollment), then locks the record and reads it
+  again — `null` (a 404) when it is gone by then. Locking the record first
+  and the enrollment second deadlocks against a concurrent enrollment
+  delete. The absence edit (`absence.service` `update()`) keeps its
+  optimistic conditioned write instead of the record lock, but reads the
+  absence again after the withdrawal check, so it follows the same order.
+- **Deleting an enrollment never deletes its records.** An enrollment is
+  deleted only while it is empty: no absence or tardy, justification or
+  citation not deleted, and no withdrawal (active or reverted); otherwise
+  the delete answers 409 and the user withdraws the student instead. The
+  check runs under the enrollment lock, and every record creation locks its
+  enrollment first through `lockEnrollmentForNewRecord(id, em)`, which also
+  rejects (404) an enrollment deleted meanwhile — so a record and the delete
+  of its enrollment never both land. The student, course and academic-year
+  deletes go through `removeEmptyEnrollmentsOf(em, ...)`: it locks all their
+  live enrollments with **one** `SELECT ... ORDER BY id FOR UPDATE` (several
+  enrollments are always locked in id order, so two deletes sharing
+  enrollments wait instead of deadlocking), rejects the whole delete when
+  any has records, and records one `EnrollmentDeleted` per enrollment.
+- **Full lock order: owner -> enrollment -> records.** The owners of an
+  enrollment are its academic year, course and student. Their deletes lock
+  their own row `FOR UPDATE` first (inside `removeEmptyEnrollmentsOf`, which
+  answers the owner's 404 when it is gone meanwhile) and only then their
+  enrollments. `enrollment.service` `create()` locks the owners `FOR SHARE`
+  inside its transaction, always in the order academic year, course,
+  student, and answers the same 404 the owner check gives ('Academic year
+  not found', 'Course not found', 'Student not found') when one is deleted;
+  a delete of the owner started after that waits for the new enrollment and
+  deletes it with the others (it is empty). `FOR SHARE` keeps concurrent
+  creations from waiting on each other while still blocking the delete.
+  The roster import (`import.service` `importRoster()`, one transaction for
+  the whole workbook) follows the same rule: it locks the active academic
+  year `FOR SHARE` when it starts, each sheet's existing course `FOR SHARE`
+  before that sheet's rows, and each matched student `FOR SHARE` before
+  writing it or its enrollment; a deleted year or course fails the whole
+  import with the owner's 404, a deleted student fails only its row. The
+  rule every enrollment writer must keep: lock the enrollment's owners
+  before writing any enrollment of that owner. An enrollment `INSERT` also
+  takes `KEY SHARE` on its owners through the foreign keys, so a
+  transaction that holds enrollment rows and then inserts another one
+  without having locked that owner first can deadlock with the owner's
+  delete (which holds the owner and waits for its enrollments).
+- A withdrawal (`student-withdrawal.service` `withdraw()`) locks its
+  enrollment `FOR UPDATE` inside its transaction, answers 404 'Enrollment
+  not found' when it is deleted by then, and looks up the active withdrawal
+  under that lock (409); the partial unique index on active withdrawals
+  stays as the backstop. Without the lock its insert would wait for a
+  concurrent enrollment delete through the foreign key and then land on the
+  soft-deleted row.
+- The domain event is written with `recordEvents(em, ...)` on the same
+  transaction as the mutation. Reference implementations: `citation.service`
+  `update()`/`close()`/`remove()`, `absence.service` `createRange()`/`remove()`
+  and `enrollment.service` `update()`/`remove()`.
+
 ## Comments
 
 By default, comments are **not** written. They are only allowed when they
