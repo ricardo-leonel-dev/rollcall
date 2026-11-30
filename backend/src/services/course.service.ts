@@ -1,8 +1,7 @@
 import { AppDataSource } from '../data-source';
 import { Course } from '../entities/Course';
-import { Enrollment } from '../entities/Enrollment';
 import { In, IsNull } from 'typeorm';
-import { cascadeSoftDeleteEnrollment } from './enrollment.service';
+import { removeEmptyEnrollmentsOf } from './enrollment.service';
 
 const repo = () => AppDataSource.getRepository(Course);
 
@@ -54,11 +53,10 @@ export async function update(institutionId: number, courseIds: number[] | null, 
   return repo().save(c);
 }
 
-export async function remove(institutionId: number, courseIds: number[] | null, id: number) {
+export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {
   await findById(institutionId, courseIds, id);
   await AppDataSource.transaction(async (em) => {
-    const enrollments = await em.find(Enrollment, { where: { courseId: id, deletedAt: IsNull() } });
-    for (const e of enrollments) await cascadeSoftDeleteEnrollment(em, e.id);
+    await removeEmptyEnrollmentsOf(em, institutionId, { courseId: id }, actorUserId);
     await em.update(Course, { id }, { deletedAt: new Date(), isActive: false });
   });
 }

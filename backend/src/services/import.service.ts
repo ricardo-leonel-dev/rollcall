@@ -7,7 +7,7 @@ import { Guardian } from '../entities/Guardian';
 import { Enrollment } from '../entities/Enrollment';
 import { AcademicYear } from '../entities/AcademicYear';
 import { buildWhatsappLink } from './guardian.service';
-import { enrollmentSnapshot } from './enrollment.service';
+import { enrollmentSnapshot, lockOwner } from './enrollment.service';
 import { recordEvents } from './domain-event.service';
 import type { DomainEventInput } from './domain-event.service';
 
@@ -57,6 +57,12 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
 
     const activeYear = await ayRepo.findOne({ where: { institutionId, isActive: true, deletedAt: IsNull() } });
     if (!activeYear) throw Object.assign(new Error('No active academic year found'), { status: 400 });
+    // The owners of an enrollment are locked before any enrollment is
+    // written, in the order academic year, course, student, as every other
+    // enrollment writer does. A delete of one of them locks the owner first
+    // and then its enrollments, so it either waits for the import or the
+    // import finds the owner gone (404) instead of both deadlocking.
+    await lockOwner(em, 'academicYear', activeYear.id, institutionId, 'SHARE');
 
     for (const sheetName of wb.SheetNames) {
       const ws = wb.Sheets[sheetName];
@@ -89,6 +95,8 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
       if (!course) {
         course = courseRepo.create({ institutionId, name: courseName, shift: 'MATUTINA' });
         course = await courseRepo.save(course);
+      } else {
+        await lockOwner(em, 'course', course.id, institutionId, 'SHARE');
       }
       stats.coursesProcessed++;
 
@@ -139,6 +147,7 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
           if (!student) student = await studentRepo.findOne({ where: { institutionId, name: rawName, deletedAt: IsNull() } });
 
           if (student) {
+            await lockOwner(em, 'student', student.id, institutionId, 'SHARE');
             student.name = rawName;
             if (idNumber)  student.idNumber  = idNumber;
             if (gender)    student.gender    = gender;

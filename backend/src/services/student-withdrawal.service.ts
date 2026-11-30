@@ -281,15 +281,27 @@ export async function withdraw(
   );
   if (!reasons.length) throw badRequest('Motivo de retiro inválido');
 
-  const active = await AppDataSource.query(
-    `SELECT 1 FROM student_withdrawals WHERE enrollment_id = $1 AND reverted_at IS NULL LIMIT 1`,
-    [enrollmentId],
-  );
-  if (active.length) throw conflict('La matrícula ya está retirada');
-
   let withdrawalId = 0;
   try {
     withdrawalId = await AppDataSource.transaction(async (em) => {
+      // The insert below takes FOR KEY SHARE on the enrollment through its
+      // foreign key, which waits for a delete of the enrollment but then
+      // lands on the soft-deleted row. Locking the enrollment FOR UPDATE
+      // first and reading it under the lock rejects an enrollment deleted
+      // meanwhile, and a delete started after the lock waits and then finds
+      // the withdrawal. The active withdrawal is looked up under the same
+      // lock (the partial unique index stays as the backstop).
+      const [locked] = await em.query(
+        `SELECT deleted_at FROM enrollments WHERE id = $1 FOR UPDATE`,
+        [enrollmentId],
+      );
+      if (!locked || locked.deleted_at !== null) throw notFound('Enrollment not found');
+      const active = await em.query(
+        `SELECT 1 FROM student_withdrawals WHERE enrollment_id = $1 AND reverted_at IS NULL LIMIT 1`,
+        [enrollmentId],
+      );
+      if (active.length) throw conflict('La matrícula ya está retirada');
+
       const inserted = rowsOf(await em.query(
         `INSERT INTO student_withdrawals (institution_id, enrollment_id, reason_id, withdrawal_date, notes, stats_visibility, withdrawn_by_user_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
