@@ -69,6 +69,44 @@ not a mock.
    job and confirm the corresponding row lands in its log table
    (`voice_absence_logs`/equivalent) with `status: 'completed'`.
 
+### Level 4 — Collation check before applying the student roster ordering
+
+The student roster is ordered with the `es-EC-x-icu` collation, so that
+database has to provide it before the migration that assigns it is
+applied. Check it first — the migration refuses to run when the collation
+is missing:
+
+```bash
+psql "$DATABASE_URL" -c "SELECT collname FROM pg_collation WHERE collname = 'es-EC-x-icu';"
+```
+
+The query must return exactly one row (`es-EC-x-icu`). If it returns
+nothing, the database has no ICU collation available and the migration
+must not be applied.
+
+To see which collation the column is using right now:
+
+```bash
+psql "$DATABASE_URL" -c "
+SELECT a.attname, c.collname
+  FROM pg_attribute a
+  JOIN pg_class t ON t.oid = a.attrelid
+  JOIN pg_namespace n ON n.oid = t.relnamespace
+  LEFT JOIN pg_collation c ON c.oid = a.attcollation
+ WHERE n.nspname = 'attendance'
+   AND t.relname = 'students'
+   AND a.attname = 'name';"
+```
+
+And to apply the migration:
+
+```bash
+psql "$DATABASE_URL" -f postgres/34_students_name_es_ec_collation.sql
+```
+
+These commands are documented here only. They are run by hand against
+Supabase; no test, script or automated job applies them.
+
 ## Anti-patterns (do not do)
 
 - "I added the feature, it should work." → missing executable proof (at
