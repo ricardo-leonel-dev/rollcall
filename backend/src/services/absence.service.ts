@@ -7,6 +7,7 @@ import { Justification } from '../entities/Justification';
 import { recordEvents } from './domain-event.service';
 import type { DomainEventInput } from './domain-event.service';
 import { visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
+import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 
 const repo = () => AppDataSource.getRepository(Absence);
 
@@ -46,14 +47,33 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
     'a.institution_id = $1',
     visibleRecordSql('a.enrollment_id', 'a.date'),
   ];
+  // The classes the listing covers. They narrow the cohort of the roster
+  // numbers, without touching the numbering of any of them.
+  const scope: string[] = [];
   const params: any[] = [institutionId];
   let i = 2;
+  let dateFromIdx: number | undefined;
 
-  if (courseIds !== null)     { conditions.push(`m.course_id = ANY($${i++})`); params.push(courseIds); }
+  if (courseIds !== null) {
+    const idx = i++;
+    conditions.push(`m.course_id = ANY($${idx})`);
+    scope.push(`m.course_id = ANY($${idx})`);
+    params.push(courseIds);
+  }
   if (filters.enrollmentId)   { conditions.push(`a.enrollment_id = $${i++}`);   params.push(filters.enrollmentId); }
-  if (filters.courseId)       { conditions.push(`m.course_id = $${i++}`);        params.push(filters.courseId); }
-  if (filters.academicYearId) { conditions.push(`m.academic_year_id = $${i++}`); params.push(filters.academicYearId); }
-  if (filters.dateFrom)       { conditions.push(`a.date >= $${i++}`);            params.push(filters.dateFrom); }
+  if (filters.courseId) {
+    const idx = i++;
+    conditions.push(`m.course_id = $${idx}`);
+    scope.push(`m.course_id = $${idx}`);
+    params.push(filters.courseId);
+  }
+  if (filters.academicYearId) {
+    const idx = i++;
+    conditions.push(`m.academic_year_id = $${idx}`);
+    scope.push(`m.academic_year_id = $${idx}`);
+    params.push(filters.academicYearId);
+  }
+  if (filters.dateFrom)       { dateFromIdx = i; conditions.push(`a.date >= $${i++}`); params.push(filters.dateFrom); }
   if (filters.dateTo)         { conditions.push(`a.date <= $${i++}`);            params.push(filters.dateTo); }
   if (filters.type)           { conditions.push(`a.type = $${i++}`);             params.push(filters.type.toUpperCase()); }
 
@@ -62,11 +82,15 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
     filters.isJustified === 'false' ? 'AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)' :
     '';
 
-  const sql = `
+  const sql = `${rosterNumberCte({
+    institutionId: '$1',
+    visibleAt: dateFromIdx ? `$${dateFromIdx}::date` : `'-infinity'::date`,
+    scope,
+  })}
     SELECT
       a.id, a.enrollment_id AS "enrollmentId", a.date::text AS date, a.type,
       a.notes, a.photo_source AS "photoSource", a.is_active AS "isActive",
-      e.name AS "studentName", m.roster_number AS "rosterNumber",
+      e.name AS "studentName", rn.roster_number AS "rosterNumber",
       c.name AS course, al.name AS "academicYear",
       g.phone AS "guardianPhone", g.whatsapp_link AS "whatsappLink",
       EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id) AS "isJustified"
@@ -76,6 +100,7 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
     JOIN courses c           ON c.id = m.course_id
     JOIN academic_years al   ON al.id = m.academic_year_id
     LEFT JOIN guardians g    ON g.id = m.guardian_id
+    ${rosterNumberJoin('m.id')}
     WHERE ${conditions.join(' AND ')}
     ${justifiedFilter}
     ORDER BY a.date DESC, e.name

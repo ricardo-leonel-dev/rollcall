@@ -1,5 +1,6 @@
 import { AppDataSource } from '../data-source';
 import { visibleRecordSql } from './enrollment-withdrawal';
+import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 
 export async function getSummary(institutionId: number, courseIds: number[] | null, courseId?: number, academicYearId?: number, dateFrom?: string, dateTo?: string) {
   const filters: string[] = [
@@ -8,11 +9,30 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
     'a.institution_id = $1',
     visibleRecordSql('a.enrollment_id', 'a.date'),
   ];
+  // The classes the summary covers. They narrow the cohort of the roster
+  // numbers to the same classes, without touching the numbering of any of
+  // them.
+  const scope: string[] = [];
   const params: any[] = [institutionId];
   let i = 2;
-  if (courseIds !== null) { filters.push(`m.course_id = ANY($${i++})`); params.push(courseIds); }
-  if (courseId)       { filters.push(`m.course_id = $${i++}`);        params.push(courseId); }
-  if (academicYearId) { filters.push(`m.academic_year_id = $${i++}`); params.push(academicYearId); }
+  if (courseIds !== null) {
+    const idx = i++;
+    filters.push(`m.course_id = ANY($${idx})`);
+    scope.push(`m.course_id = ANY($${idx})`);
+    params.push(courseIds);
+  }
+  if (courseId) {
+    const idx = i++;
+    filters.push(`m.course_id = $${idx}`);
+    scope.push(`m.course_id = $${idx}`);
+    params.push(courseId);
+  }
+  if (academicYearId) {
+    const idx = i++;
+    filters.push(`m.academic_year_id = $${idx}`);
+    scope.push(`m.academic_year_id = $${idx}`);
+    params.push(academicYearId);
+  }
   let dateFromIdx: number | undefined;
   let dateToIdx: number | undefined;
   if (dateFrom)        { dateFromIdx = i; filters.push(`a.date >= $${i++}`); params.push(dateFrom); }
@@ -31,9 +51,13 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
     WHERE ${where}
   `, params);
 
-  const topStudents = await AppDataSource.query(`
+  const topStudents = await AppDataSource.query(`${rosterNumberCte({
+    institutionId: '$1',
+    visibleAt: dateFromIdx ? `$${dateFromIdx}::date` : `'-infinity'::date`,
+    scope,
+  })}
     SELECT
-      e.name AS "studentName", m.roster_number AS "rosterNumber", c.id AS "courseId", c.name AS course,
+      e.name AS "studentName", rn.roster_number AS "rosterNumber", c.id AS "courseId", c.name AS course,
       COUNT(*) FILTER (WHERE a.type = 'F'  AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalAbsences",
       COUNT(*) FILTER (WHERE a.type = 'AT' AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalTardies",
       COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalJustified",
@@ -53,8 +77,9 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
     JOIN enrollments m     ON m.id = a.enrollment_id
     JOIN students e        ON e.id = m.student_id
     JOIN courses c         ON c.id = m.course_id
+    ${rosterNumberJoin('m.id')}
     WHERE ${where}
-    GROUP BY e.id, e.name, m.roster_number, m.id, c.id, c.name
+    GROUP BY e.id, e.name, rn.roster_number, m.id, c.id, c.name
     HAVING COUNT(*) FILTER (WHERE a.type = 'F'  AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) > 0
         OR COUNT(*) FILTER (WHERE a.type = 'AT' AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) > 0
     ORDER BY "totalAbsences" DESC, "totalTardies" DESC
