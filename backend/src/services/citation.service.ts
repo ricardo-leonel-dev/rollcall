@@ -6,6 +6,7 @@ import { CitationAttachment } from '../entities/CitationAttachment';
 import { CitationReason } from '../entities/CitationReason';
 import { Enrollment } from '../entities/Enrollment';
 import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
+import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 import { recordEvents } from './domain-event.service';
 import fs from 'fs';
 import path from 'path';
@@ -169,10 +170,13 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
   if (courseIds !== null && !courseIds.includes(courseId)) {
     throw Object.assign(new Error('Course not found'), { status: 404 });
   }
-  const sql = `
+  const sql = `${rosterNumberCte({
+    institutionId: '$1',
+    scope: ['m.course_id = $2', 'm.academic_year_id = $3'],
+  })}
     SELECT
       v.enrollment_id AS "enrollmentId",
-      v.roster_number AS "rosterNumber",
+      rn.roster_number AS "rosterNumber",
       v.full_name AS "studentName",
       v.guardian_id AS "guardianId",
       v.guardian_name AS "guardianName",
@@ -200,9 +204,10 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
         WHERE c.enrollment_id = v.enrollment_id AND c.deleted_at IS NULL
       ), '[]') AS citations
     FROM v_enrollments_detail v
+    ${rosterNumberJoin('v.enrollment_id')}
     WHERE v.institution_id = $1 AND v.course_id = $2 AND v.academic_year_id = $3
       AND ${notWithdrawnSql('v', 'enrollment_id')}
-    ORDER BY v.roster_number
+    ORDER BY rn.roster_number
   `;
   const rows = await AppDataSource.query(sql, [institutionId, courseId, academicYearId]);
   return rows.map((r: any) => ({

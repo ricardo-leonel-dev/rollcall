@@ -1,6 +1,7 @@
 import { AppDataSource } from '../data-source';
 import { Enrollment } from '../entities/Enrollment';
 import { LOCAL_TIME_ZONE } from './domain-event.service';
+import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 
 interface DateRange {
   dateFrom?: string;
@@ -17,20 +18,33 @@ async function assertEnrollmentInScope(institutionId: number, courseIds: number[
   return enrollment;
 }
 
-async function getEnrollmentDetail(enrollmentId: number) {
+// The roster number of the enrollment is the position of the student in the
+// class of the course and the academic year of the enrollment. The cohort is
+// the class of the whole year — the day before any withdrawal — so a
+// withdrawn student that still counts keeps its place in it.
+async function getEnrollmentDetail(institutionId: number, enrollmentId: number) {
   const rows = await AppDataSource.query(
-    `SELECT
-       enrollment_id    AS "enrollmentId",
-       full_name        AS "studentName",
-       id_number        AS "idNumber",
-       roster_number    AS "rosterNumber",
-       course_id        AS "courseId",
-       course           AS "courseName",
-       academic_year_id AS "academicYearId",
-       academic_year    AS "academicYear"
-     FROM v_enrollments_detail
-     WHERE enrollment_id = $1`,
-    [enrollmentId]
+    `${rosterNumberCte({
+      institutionId: '$1',
+      visibleAt: `'-infinity'::date`,
+      scope: [
+        'm.course_id = (SELECT course_id FROM enrollments WHERE id = $2)',
+        'm.academic_year_id = (SELECT academic_year_id FROM enrollments WHERE id = $2)',
+      ],
+    })}
+     SELECT
+       v.enrollment_id    AS "enrollmentId",
+       v.full_name        AS "studentName",
+       v.id_number        AS "idNumber",
+       rn.roster_number   AS "rosterNumber",
+       v.course_id        AS "courseId",
+       v.course           AS "courseName",
+       v.academic_year_id AS "academicYearId",
+       v.academic_year    AS "academicYear"
+     FROM v_enrollments_detail v
+     ${rosterNumberJoin('v.enrollment_id')}
+     WHERE v.enrollment_id = $2`,
+    [institutionId, enrollmentId]
   );
   return rows[0];
 }
@@ -161,7 +175,7 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
   await assertEnrollmentInScope(institutionId, courseIds, enrollmentId);
 
   const [enrollment, absences, tardies, justifications, citations, withdrawal] = await Promise.all([
-    getEnrollmentDetail(enrollmentId),
+    getEnrollmentDetail(institutionId, enrollmentId),
     fetchAbsenceSummary(institutionId, enrollmentId, 'F', range),
     fetchAbsenceSummary(institutionId, enrollmentId, 'AT', range),
     fetchJustificationSummary(institutionId, enrollmentId, range),
@@ -239,7 +253,7 @@ const CREATOR_SELECT = `u.full_name AS "createdByName", u.username AS "createdBy
 
 export async function getTimeline(institutionId: number, courseIds: number[] | null, enrollmentId: number, range: DateRange): Promise<TimelineEvent[]> {
   await assertEnrollmentInScope(institutionId, courseIds, enrollmentId);
-  const enrollment = await getEnrollmentDetail(enrollmentId);
+  const enrollment = await getEnrollmentDetail(institutionId, enrollmentId);
 
   const enrollmentRow = await AppDataSource.query(
     `SELECT e.created_at AS "createdAt",

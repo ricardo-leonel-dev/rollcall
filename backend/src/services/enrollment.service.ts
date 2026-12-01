@@ -7,6 +7,7 @@ import { AcademicYear } from '../entities/AcademicYear';
 import { Guardian } from '../entities/Guardian';
 import { recordEvents } from './domain-event.service';
 import { notWithdrawnSql, assertEnrollmentNotWithdrawn } from './enrollment-withdrawal';
+import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 
 const repo = () => AppDataSource.getRepository(Enrollment);
 
@@ -130,42 +131,44 @@ async function assertOwnership(institutionId: number, courseIds: number[] | null
 }
 
 export async function findAll(institutionId: number, courseIds: number[] | null, courseId?: number, academicYearId?: number, studentId?: number, courseIdsFilter?: number[]) {
-  const conditions: string[] = ['institution_id = $1', notWithdrawnSql('v_enrollments_detail', 'enrollment_id')];
+  const conditions: string[] = ['v.institution_id = $1', notWithdrawnSql('v', 'enrollment_id')];
   const params: any[] = [institutionId];
   let i = 2;
-  if (courseIds !== null)  { conditions.push(`course_id = ANY($${i++})`); params.push(courseIds); }
-  if (courseId)       { conditions.push(`course_id = $${i++}`);        params.push(courseId); }
-  if (academicYearId) { conditions.push(`academic_year_id = $${i++}`); params.push(academicYearId); }
-  if (studentId)      { conditions.push(`student_id = $${i++}`);       params.push(studentId); }
-  if (courseIdsFilter && courseIdsFilter.length) { conditions.push(`course_id = ANY($${i++})`); params.push(courseIdsFilter); }
+  if (courseIds !== null)  { conditions.push(`v.course_id = ANY($${i++})`); params.push(courseIds); }
+  if (courseId)       { conditions.push(`v.course_id = $${i++}`);        params.push(courseId); }
+  if (academicYearId) { conditions.push(`v.academic_year_id = $${i++}`); params.push(academicYearId); }
+  if (studentId)      { conditions.push(`v.student_id = $${i++}`);       params.push(studentId); }
+  if (courseIdsFilter && courseIdsFilter.length) { conditions.push(`v.course_id = ANY($${i++})`); params.push(courseIdsFilter); }
 
   return AppDataSource.query(
-    `SELECT
-       enrollment_id   AS "enrollmentId",
-       academic_year_id AS "academicYearId",
-       academic_year   AS "academicYear",
-       course_id       AS "courseId",
-       course,
-       teacher,
-       student_id      AS "studentId",
-       roster_number   AS "rosterNumber",
-       id_number       AS "idNumber",
-       full_name       AS "fullName",
-       gender,
-       birth_date      AS "birthDate",
-       age,
-       student_phone   AS "studentPhone",
-       student_email   AS "studentEmail",
-       guardian_id     AS "guardianId",
-       guardian_name   AS "guardianName",
-       guardian_phone  AS "guardianPhone",
-       whatsapp_link   AS "whatsappLink",
-       guardian_email  AS "guardianEmail",
-       guardian_id_number AS "guardianIdNumber",
-       is_active       AS "isActive"
-     FROM v_enrollments_detail
+    `${rosterNumberCte({ institutionId: '$1' })}
+     SELECT
+       v.enrollment_id   AS "enrollmentId",
+       v.academic_year_id AS "academicYearId",
+       v.academic_year   AS "academicYear",
+       v.course_id       AS "courseId",
+       v.course,
+       v.teacher,
+       v.student_id      AS "studentId",
+       rn.roster_number  AS "rosterNumber",
+       v.id_number       AS "idNumber",
+       v.full_name       AS "fullName",
+       v.gender,
+       v.birth_date      AS "birthDate",
+       v.age,
+       v.student_phone   AS "studentPhone",
+       v.student_email   AS "studentEmail",
+       v.guardian_id     AS "guardianId",
+       v.guardian_name   AS "guardianName",
+       v.guardian_phone  AS "guardianPhone",
+       v.whatsapp_link   AS "whatsappLink",
+       v.guardian_email  AS "guardianEmail",
+       v.guardian_id_number AS "guardianIdNumber",
+       v.is_active       AS "isActive"
+     FROM v_enrollments_detail v
+     ${rosterNumberJoin('v.enrollment_id')}
      WHERE ${conditions.join(' AND ')}
-     ORDER BY academic_year_id DESC, course, roster_number NULLS LAST, full_name`,
+     ORDER BY v.academic_year_id DESC, v.course, rn.roster_number, v.full_name`,
     params
   );
 }

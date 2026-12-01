@@ -1412,7 +1412,7 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
       },
     },
     {
-      name: 'the roster keeps its stored numbers and the gap left by a withdrawal',
+      name: 'the roster numbers the class by name and the gap of a withdrawal closes',
       run: async () => {
         const fx = await createFixture();
         const enrollments: Enrollment[] = [];
@@ -1438,18 +1438,26 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
           `/api/enrollments?course_id=${fx.rosterCourse.id}&academic_year_id=${fx.year.id}`,
           { token: fx.token, institutionId: fx.institution.id },
         );
-        assert.deepEqual(after.body.map((e: any) => e.rosterNumber), [1, 2, 3, 5]);
+        assert.deepEqual(
+          after.body.map((e: any) => e.fullName),
+          ['NUMERO 1', 'NUMERO 2', 'NUMERO 3', 'NUMERO 5'],
+        );
+        assert.deepEqual(
+          after.body.map((e: any) => e.rosterNumber),
+          [1, 2, 3, 4],
+          'the numbers of the class are continuous',
+        );
 
         const roster = await request(
           'GET',
           `/api/citations?course_id=${fx.rosterCourse.id}&academic_year_id=${fx.year.id}`,
           { token: fx.token, institutionId: fx.institution.id },
         );
-        assert.deepEqual(roster.body.map((e: any) => e.rosterNumber), [1, 2, 3, 5]);
+        assert.deepEqual(roster.body.map((e: any) => e.rosterNumber), [1, 2, 3, 4]);
       },
     },
     {
-      name: 'an enrollment without a stored number is listed last, by name',
+      name: 'the students without a stored number are numbered like the others',
       run: async () => {
         const fx = await createFixture();
         const numbered = await createStudent(fx.institution.id, 'CON NUMERO');
@@ -1465,11 +1473,11 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
           { token: fx.token, institutionId: fx.institution.id },
         );
         assert.equal(listed.status, 200);
-        assert.deepEqual(listed.body.map((e: any) => e.rosterNumber), [7, null, null]);
         assert.deepEqual(
-          listed.body.slice(1).map((e: any) => e.fullName),
-          ['SIN NUMERO ALFA', 'SIN NUMERO BRAVO'],
+          listed.body.map((e: any) => e.fullName),
+          ['CON NUMERO', 'SIN NUMERO ALFA', 'SIN NUMERO BRAVO'],
         );
+        assert.deepEqual(listed.body.map((e: any) => e.rosterNumber), [1, 2, 3]);
       },
     },
     {
@@ -1493,7 +1501,7 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
         assert.equal(listed.status, 200);
         const found = listed.body.find((e: any) => e.enrollmentId === enrollment.id);
         assert.ok(found, 'the enrollment is listed again');
-        assert.equal(found.rosterNumber, 3);
+        assert.equal(found.rosterNumber, 1, 'the number of the class of the student');
       },
     },
   ];
