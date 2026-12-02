@@ -133,15 +133,40 @@ async function assertOwnership(institutionId: number, courseIds: number[] | null
 export async function findAll(institutionId: number, courseIds: number[] | null, courseId?: number, academicYearId?: number, studentId?: number, courseIdsFilter?: number[]) {
   const conditions: string[] = ['v.institution_id = $1', notWithdrawnSql('v', 'enrollment_id')];
   const params: any[] = [institutionId];
+  // The cohort is narrowed to the classes the listing is about, so a request
+  // does not number every enrollment of the institution. The student is not
+  // part of the scope: the number belongs to the class, so a listing
+  // narrowed to one student keeps the number of that class.
+  const scope: string[] = [];
   let i = 2;
-  if (courseIds !== null)  { conditions.push(`v.course_id = ANY($${i++})`); params.push(courseIds); }
-  if (courseId)       { conditions.push(`v.course_id = $${i++}`);        params.push(courseId); }
-  if (academicYearId) { conditions.push(`v.academic_year_id = $${i++}`); params.push(academicYearId); }
+  if (courseIds !== null) {
+    const p = `$${i++}`;
+    conditions.push(`v.course_id = ANY(${p})`);
+    scope.push(`m.course_id = ANY(${p})`);
+    params.push(courseIds);
+  }
+  if (courseId) {
+    const p = `$${i++}`;
+    conditions.push(`v.course_id = ${p}`);
+    scope.push(`m.course_id = ${p}`);
+    params.push(courseId);
+  }
+  if (academicYearId) {
+    const p = `$${i++}`;
+    conditions.push(`v.academic_year_id = ${p}`);
+    scope.push(`m.academic_year_id = ${p}`);
+    params.push(academicYearId);
+  }
   if (studentId)      { conditions.push(`v.student_id = $${i++}`);       params.push(studentId); }
-  if (courseIdsFilter && courseIdsFilter.length) { conditions.push(`v.course_id = ANY($${i++})`); params.push(courseIdsFilter); }
+  if (courseIdsFilter && courseIdsFilter.length) {
+    const p = `$${i++}`;
+    conditions.push(`v.course_id = ANY(${p})`);
+    scope.push(`m.course_id = ANY(${p})`);
+    params.push(courseIdsFilter);
+  }
 
   return AppDataSource.query(
-    `${rosterNumberCte({ institutionId: '$1' })}
+    `${rosterNumberCte({ institutionId: '$1', scope })}
      SELECT
        v.enrollment_id   AS "enrollmentId",
        v.academic_year_id AS "academicYearId",
