@@ -20,13 +20,28 @@ async function assertEnrollmentInScope(institutionId: number, courseIds: number[
 
 // The roster number of the enrollment is the position of the student in the
 // class of the course and the academic year of the enrollment. The cohort is
-// the class of the whole year — the day before any withdrawal — so a
-// withdrawn student that still counts keeps its place in it.
-async function getEnrollmentDetail(institutionId: number, enrollmentId: number) {
+// the class of the period the history covers — the day the period starts —
+// so the numbers are the ones the report of the same period shows; without a
+// period the cohort is the class of the whole year, the day before any
+// withdrawal.
+//
+// A student the cohort does not cover — withdrawn for the whole year, or
+// withdrawn before the period started — keeps a number anyway: the position
+// it would have among the members of the cohort, so the history never shows
+// a blank where the class list shows a number. The members of the cohort
+// keep the number the cohort gives them.
+async function getEnrollmentDetail(institutionId: number, enrollmentId: number, range: DateRange) {
+  const params: any[] = [institutionId, enrollmentId];
+  let visibleAt = `'-infinity'::date`;
+  if (range.dateFrom) {
+    params.push(range.dateFrom);
+    visibleAt = `$${params.length}::date`;
+  }
+
   const rows = await AppDataSource.query(
     `${rosterNumberCte({
       institutionId: '$1',
-      visibleAt: `'-infinity'::date`,
+      visibleAt,
       scope: [
         'm.course_id = (SELECT course_id FROM enrollments WHERE id = $2)',
         'm.academic_year_id = (SELECT academic_year_id FROM enrollments WHERE id = $2)',
@@ -36,7 +51,13 @@ async function getEnrollmentDetail(institutionId: number, enrollmentId: number) 
        v.enrollment_id    AS "enrollmentId",
        v.full_name        AS "studentName",
        v.id_number        AS "idNumber",
-       rn.roster_number   AS "rosterNumber",
+       COALESCE(rn.roster_number, (
+         SELECT COUNT(*)::integer + 1
+           FROM roster_numbered r2
+           JOIN enrollments m2 ON m2.id = r2.enrollment_id
+           JOIN students s2 ON s2.id = m2.student_id
+          WHERE (s2.name, s2.id) < (v.full_name, v.student_id)
+       )) AS "rosterNumber",
        v.course_id        AS "courseId",
        v.course           AS "courseName",
        v.academic_year_id AS "academicYearId",
@@ -44,7 +65,7 @@ async function getEnrollmentDetail(institutionId: number, enrollmentId: number) 
      FROM v_enrollments_detail v
      ${rosterNumberJoin('v.enrollment_id')}
      WHERE v.enrollment_id = $2`,
-    [institutionId, enrollmentId]
+    params
   );
   return rows[0];
 }
@@ -175,7 +196,7 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
   await assertEnrollmentInScope(institutionId, courseIds, enrollmentId);
 
   const [enrollment, absences, tardies, justifications, citations, withdrawal] = await Promise.all([
-    getEnrollmentDetail(institutionId, enrollmentId),
+    getEnrollmentDetail(institutionId, enrollmentId, range),
     fetchAbsenceSummary(institutionId, enrollmentId, 'F', range),
     fetchAbsenceSummary(institutionId, enrollmentId, 'AT', range),
     fetchJustificationSummary(institutionId, enrollmentId, range),
@@ -253,7 +274,7 @@ const CREATOR_SELECT = `u.full_name AS "createdByName", u.username AS "createdBy
 
 export async function getTimeline(institutionId: number, courseIds: number[] | null, enrollmentId: number, range: DateRange): Promise<TimelineEvent[]> {
   await assertEnrollmentInScope(institutionId, courseIds, enrollmentId);
-  const enrollment = await getEnrollmentDetail(institutionId, enrollmentId);
+  const enrollment = await getEnrollmentDetail(institutionId, enrollmentId, range);
 
   const enrollmentRow = await AppDataSource.query(
     `SELECT e.created_at AS "createdAt",

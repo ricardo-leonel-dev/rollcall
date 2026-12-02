@@ -35,6 +35,7 @@ rm -rf /tmp/test-build
   tests/student-history-timeline.test.ts \
   tests/students-name-collation.test.ts \
   tests/alphabetical-roster-numbering.test.ts \
+  tests/history-roster-number-period-cohort.test.ts \
   tests/helpers/test-app.ts \
   tests/helpers/test-users.ts \
   tests/helpers/test-templates.ts \
@@ -60,4 +61,5 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/course-section.test.js \
   /tmp/test-build/tests/student-history-timeline.test.js \
   /tmp/test-build/tests/students-name-collation.test.js \
-  /tmp/test-build/tests/alphabetical-roster-numbering.test.js
+  /tmp/test-build/tests/alphabetical-roster-numbering.test.js \
+  /tmp/test-build/tests/history-roster-number-period-cohort.test.js
