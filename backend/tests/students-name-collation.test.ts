@@ -72,6 +72,18 @@ function migrationSql(filename: string): string {
   return fs.readFileSync(p, 'utf8');
 }
 
+// The migration recreates the roster and the absence views, and its DDL names
+// the number of the list. The migration that removes that column comes later,
+// so the projection is left out when the column is gone and the migration
+// still runs on a database that has already been migrated.
+let rosterNumberColumnExists = false;
+
+function migrationSqlForShape(): string {
+  const sql = migrationSql(MIGRATION_FILE);
+  if (rosterNumberColumnExists) return sql;
+  return sql.replace(/^[ \t]*m\.roster_number,[ \t]*\r?\n/gm, '');
+}
+
 function scratchUrl(): string {
   const url = new URL(process.env.DATABASE_URL as string);
   url.pathname = `/${SCRATCH_DB}`;
@@ -105,6 +117,23 @@ async function tableColumns(table: string): Promise<string> {
   ));
   if (!rows[0]?.cols) throw new Error(`table ${SCHEMA}.${table} not found`);
   return rows[0].cols;
+}
+
+// The names of the columns of a live table.
+async function tableColumnNames(table: string): Promise<string[]> {
+  const rows = await resultRows<{ attname: string }>(await AppDataSource.query(
+    `SELECT a.attname
+       FROM pg_attribute a
+       JOIN pg_class t ON t.oid = a.attrelid
+       JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = $1
+        AND t.relname = $2
+        AND a.attnum > 0
+        AND NOT a.attisdropped
+      ORDER BY a.attnum`,
+    [SCHEMA, table],
+  ));
+  return rows.map(r => r.attname);
 }
 
 async function buildScratchSchema(source: DataSource): Promise<void> {
@@ -199,7 +228,8 @@ before(async () => {
 
   // The live database gets the migration, so the suite does not depend on
   // it having been applied by hand.
-  await AppDataSource.query(migrationSql(MIGRATION_FILE));
+  rosterNumberColumnExists = (await tableColumnNames('enrollments')).includes('roster_number');
+  await AppDataSource.query(migrationSqlForShape());
 
   await dropScratchDatabase();
   await AppDataSource.query(`CREATE DATABASE ${SCRATCH_DB}`);
@@ -232,10 +262,10 @@ test('the migration gives the students name column the es-EC collation and can r
   const source = scratch as DataSource;
   assert.equal(await nameCollation(source, SCHEMA), 'default');
 
-  await source.query(migrationSql(MIGRATION_FILE));
+  await source.query(migrationSqlForShape());
   assert.equal(await nameCollation(source, SCHEMA), 'es-EC-x-icu');
 
-  await source.query(migrationSql(MIGRATION_FILE));
+  await source.query(migrationSqlForShape());
   assert.equal(await nameCollation(source, SCHEMA), 'es-EC-x-icu');
 
   const views = await resultRows<{ viewname: string }>(await source.query(
@@ -291,8 +321,8 @@ test('the roster and the absence views keep returning the students', async () =>
     [`${TEST_VIEW_STUDENT_PREFIX}ROSTER`, institutionId],
   ));
   const enrollments = await resultRows<{ id: number }>(await AppDataSource.query(
-    `INSERT INTO enrollments (student_id, course_id, academic_year_id, institution_id, roster_number, is_active)
-     VALUES ($1, $2, $3, $4, 1, true) RETURNING id`,
+    `INSERT INTO enrollments (student_id, course_id, academic_year_id, institution_id, is_active)
+     VALUES ($1, $2, $3, $4, true) RETURNING id`,
     [students[0].id, courses[0].id, years[0].id, institutionId],
   ));
   await AppDataSource.query(

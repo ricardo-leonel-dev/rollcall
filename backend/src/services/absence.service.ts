@@ -90,7 +90,7 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
     SELECT
       a.id, a.enrollment_id AS "enrollmentId", a.date::text AS date, a.type,
       a.notes, a.photo_source AS "photoSource", a.is_active AS "isActive",
-      e.name AS "studentName", rn.roster_number AS "rosterNumber",
+      e.name AS "studentName", rn.roster_position AS "rosterNumber",
       c.name AS course, al.name AS "academicYear",
       g.phone AS "guardianPhone", g.whatsapp_link AS "whatsappLink",
       EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id) AS "isJustified"

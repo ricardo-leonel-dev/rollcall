@@ -51,9 +51,9 @@ async function getEnrollmentDetail(institutionId: number, enrollmentId: number, 
        v.enrollment_id    AS "enrollmentId",
        v.full_name        AS "studentName",
        v.id_number        AS "idNumber",
-       COALESCE(rn.roster_number, (
+       COALESCE(rn.roster_position, (
          SELECT COUNT(*)::integer + 1
-           FROM roster_numbered r2
+           FROM roster_positions r2
            JOIN enrollments m2 ON m2.id = r2.enrollment_id
            JOIN students s2 ON s2.id = m2.student_id
           WHERE (s2.name, s2.id) < (v.full_name, v.student_id)

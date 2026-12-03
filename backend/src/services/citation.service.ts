@@ -176,7 +176,7 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
   })}
     SELECT
       v.enrollment_id AS "enrollmentId",
-      rn.roster_number AS "rosterNumber",
+      rn.roster_position AS "rosterNumber",
       v.full_name AS "studentName",
       v.guardian_id AS "guardianId",
       v.guardian_name AS "guardianName",
@@ -207,7 +207,7 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
     ${rosterNumberJoin('v.enrollment_id')}
     WHERE v.institution_id = $1 AND v.course_id = $2 AND v.academic_year_id = $3
       AND ${notWithdrawnSql('v', 'enrollment_id')}
-    ORDER BY rn.roster_number
+    ORDER BY rn.roster_position
   `;
   const rows = await AppDataSource.query(sql, [institutionId, courseId, academicYearId]);
   return rows.map((r: any) => ({

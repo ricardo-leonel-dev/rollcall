@@ -42,7 +42,7 @@ export async function getStudentSummary(
        c.name           AS "courseName",
        e.id             AS "studentId",
        e.name           AS "studentName",
-       rn.roster_number AS "rosterNumber",
+       rn.roster_position AS "rosterNumber",
        COUNT(a.id) FILTER (WHERE a.type = 'F')  AS "absences",
        COUNT(a.id) FILTER (WHERE a.type = 'AT') AS "tardies",
        COUNT(a.id) FILTER (WHERE EXISTS (
@@ -63,8 +63,8 @@ export async function getStudentSummary(
        AND m.academic_year_id = $2
        AND m.course_id = ANY($3)
        AND ${visibleRecordSql('m.id', '$4::date')}
-     GROUP BY c.id, c.name, e.id, e.name, rn.roster_number
-     ORDER BY c.name, rn.roster_number, e.name`,
+     GROUP BY c.id, c.name, e.id, e.name, rn.roster_position
+     ORDER BY c.name, rn.roster_position, e.name`,
     [institutionId, academicYearId, courseIdsToQuery, dateFrom, dateTo],
   );
 

@@ -1,3 +1,4 @@
+import { AppDataSource } from '../data-source';
 import { notWithdrawnSql, visibleRecordSql } from './enrollment-withdrawal';
 
 // The roster number is the position of the student in the class list of their
@@ -34,12 +35,12 @@ export function rosterNumberCte(cohort: RosterCohort): string {
     : notWithdrawnSql('m', 'id');
   const scope = (cohort.scope ?? []).map(c => `     AND ${c}`).join('\n');
 
-  return `WITH roster_numbered AS MATERIALIZED (
+  return `WITH roster_positions AS MATERIALIZED (
   SELECT m.id AS enrollment_id,
          ROW_NUMBER() OVER (
            PARTITION BY m.course_id, m.academic_year_id
            ORDER BY e.name, e.id
-         )::integer AS roster_number
+         )::integer AS roster_position
     FROM enrollments m
     JOIN students e ON e.id = m.student_id
    WHERE m.deleted_at IS NULL
@@ -54,5 +55,26 @@ ${scope}
 // It is a left join so a row the cohort does not cover keeps its place in
 // the listing instead of disappearing from it.
 export function rosterNumberJoin(enrollmentIdExpr: string): string {
-  return `LEFT JOIN roster_numbered rn ON rn.enrollment_id = ${enrollmentIdExpr}`;
+  return `LEFT JOIN roster_positions rn ON rn.enrollment_id = ${enrollmentIdExpr}`;
+}
+
+// The number of a single enrollment: the position of its student in the
+// class list of the course and the academic year of the enrollment. It is
+// null when the enrollment is not part of the class the cohort covers — a
+// student withdrawn for the whole year keeps no place in the list.
+export async function rosterNumberOf(institutionId: number, enrollmentId: number): Promise<number | null> {
+  const rows = await AppDataSource.query(
+    `${rosterNumberCte({
+      institutionId: '$1',
+      scope: [
+        'm.course_id = (SELECT course_id FROM enrollments WHERE id = $2)',
+        'm.academic_year_id = (SELECT academic_year_id FROM enrollments WHERE id = $2)',
+      ],
+    })}
+     SELECT rp.roster_position
+       FROM roster_positions rp
+      WHERE rp.enrollment_id = $2`,
+    [institutionId, enrollmentId],
+  );
+  return rows.length ? Number(rows[0].roster_position) : null;
 }

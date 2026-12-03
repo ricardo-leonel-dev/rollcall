@@ -96,7 +96,6 @@ async function createGuardian(institutionId: number): Promise<number> {
   );
 }
 
-const ROSTER_NUMBER = 7;
 const STUDENT_PHONE = '0999999999';
 const STUDENT_EMAIL = 'alumno@example.test';
 
@@ -109,9 +108,9 @@ async function createEnrollment(
 ): Promise<number> {
   return insertRow(
     `INSERT INTO enrollments (student_id, course_id, academic_year_id, institution_id, guardian_id,
-                              roster_number, student_phone, student_email, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true) RETURNING id`,
-    [studentId, courseId, yearId, institutionId, guardianId, ROSTER_NUMBER, STUDENT_PHONE, STUDENT_EMAIL],
+                              student_phone, student_email, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING id`,
+    [studentId, courseId, yearId, institutionId, guardianId, STUDENT_PHONE, STUDENT_EMAIL],
   );
 }
 
@@ -150,7 +149,7 @@ async function eventsOf(institutionId: number): Promise<any[]> {
 
 async function enrollmentRow(id: number): Promise<any> {
   const [row] = await AppDataSource.query(
-    `SELECT id, student_id, course_id, academic_year_id, guardian_id, roster_number,
+    `SELECT id, student_id, course_id, academic_year_id, guardian_id,
             student_phone, student_email, is_active
        FROM enrollments WHERE id = $1`,
     [id],
@@ -185,14 +184,13 @@ async function createFixture(): Promise<Fixture> {
 }
 
 // The values the audit snapshot has to carry for the enrollment of a fixture.
-function snapshotOf(fx: Fixture, rosterNumber: number = ROSTER_NUMBER) {
+function snapshotOf(fx: Fixture) {
   return {
     id: fx.enrollmentId,
     studentId: fx.studentId,
     courseId: fx.courseId,
     academicYearId: fx.yearId,
     guardianId: fx.guardianId,
-    rosterNumber,
     studentPhone: STUDENT_PHONE,
     studentEmail: STUDENT_EMAIL,
     isActive: true,
@@ -256,7 +254,7 @@ beforeEach(cleanup);
 test('editing an enrollment records one event with both snapshots and the actor', async () => {
   const fx = await createFixture();
 
-  const res = await put(fx.token, fx.institutionId, fx.enrollmentId, { rosterNumber: 12 });
+  const res = await put(fx.token, fx.institutionId, fx.enrollmentId, { studentPhone: '0988888888' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
 
   const events = await eventsOf(fx.institutionId);
@@ -268,8 +266,20 @@ test('editing an enrollment records one event with both snapshots and the actor'
   assert.equal(Number(event.actor_user_id), fx.userId, 'the event names the caller');
   assert.deepEqual(event.payload, {
     before: snapshotOf(fx),
-    after: snapshotOf(fx, 12),
+    after: { ...snapshotOf(fx), studentPhone: '0988888888' },
   });
+});
+
+test('a number of the list sent in the body is ignored', async () => {
+  const fx = await createFixture();
+
+  const res = await put(fx.token, fx.institutionId, fx.enrollmentId, { rosterNumber: 12 });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.rosterNumber, 1, 'the answer carries the number of the class list');
+
+  assert.equal((await eventsOf(fx.institutionId)).length, 0, 'no event was recorded');
+  const row = await enrollmentRow(fx.enrollmentId);
+  assert.equal(row.student_phone, STUDENT_PHONE, 'the enrollment keeps its values');
 });
 
 test('editing a single field of an enrollment records the change of that field', async () => {
@@ -283,8 +293,8 @@ test('editing a single field of an enrollment records the change of that field',
   assert.equal(event.event_type, 'EnrollmentUpdated');
   assert.equal(event.payload.before.studentPhone, STUDENT_PHONE);
   assert.equal(event.payload.after.studentPhone, '0988888888');
-  assert.equal(event.payload.after.rosterNumber, ROSTER_NUMBER, 'the untouched fields keep their value');
-  assert.equal(event.payload.before.rosterNumber, ROSTER_NUMBER);
+  assert.equal(event.payload.before.studentEmail, STUDENT_EMAIL, 'the untouched fields keep their value');
+  assert.ok(!('rosterNumber' in event.payload.after), 'the snapshot carries no number');
 });
 
 test('changing the guardian of an enrollment is recorded', async () => {
@@ -303,7 +313,7 @@ test('changing the guardian of an enrollment is recorded', async () => {
 
 test('an edit that changes no field of the snapshot records no event', async (t) => {
   const cases: Array<{ name: string; body: (fx: Fixture) => unknown }> = [
-    { name: 'the same roster number again', body: () => ({ rosterNumber: ROSTER_NUMBER }) },
+    { name: 'a number of the list', body: () => ({ rosterNumber: 7 }) },
     { name: 'the same guardian again', body: (fx) => ({ guardianId: fx.guardianId }) },
     { name: 'the same phone again', body: () => ({ studentPhone: STUDENT_PHONE }) },
     { name: 'an empty body', body: () => ({}) },
@@ -319,8 +329,7 @@ test('an edit that changes no field of the snapshot records no event', async (t)
 
       assert.equal((await eventsOf(fx.institutionId)).length, 0, 'no event was recorded');
       const row = await enrollmentRow(fx.enrollmentId);
-      assert.equal(row.roster_number, ROSTER_NUMBER, 'the enrollment keeps its values');
-      assert.equal(row.student_phone, STUDENT_PHONE);
+      assert.equal(row.student_phone, STUDENT_PHONE, 'the enrollment keeps its values');
       assert.equal(row.guardian_id, fx.guardianId);
     });
   }
@@ -337,7 +346,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
     {
       name: 'an unknown enrollment',
       target: async () => 99999999,
-      body: () => ({ rosterNumber: 12 }),
+      body: () => ({ studentPhone: '0988888888' }),
       status: 404,
       message: 'Enrollment not found',
     },
@@ -350,7 +359,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
         const otherStudent = await createStudent(otherInstitution);
         return createEnrollment(otherInstitution, otherCourse, otherYear, otherStudent);
       },
-      body: () => ({ rosterNumber: 12 }),
+      body: () => ({ studentPhone: '0988888888' }),
       status: 404,
       message: 'Enrollment not found',
     },
@@ -377,7 +386,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
         await withdrawEnrollment(fx.institutionId, fx.enrollmentId);
         return fx.enrollmentId;
       },
-      body: () => ({ rosterNumber: 12 }),
+      body: () => ({ studentPhone: '0988888888' }),
       status: 409,
       message: 'La matrícula está retirada',
     },
@@ -398,7 +407,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
 
       assert.equal((await eventsOf(fx.institutionId)).length, 0, 'no event was recorded');
       const row = await enrollmentRow(fx.enrollmentId);
-      assert.equal(row.roster_number, ROSTER_NUMBER, 'the enrollment keeps its values');
+      assert.equal(row.student_phone, STUDENT_PHONE, 'the enrollment keeps its values');
       assert.equal(row.guardian_id, fx.guardianId);
     });
   }
@@ -422,7 +431,7 @@ test('an enrollment outside the course scope of the caller is rejected and recor
     [userId, otherCourseId, yearId],
   );
 
-  const res = await put(token, institutionId, enrollmentId, { rosterNumber: 12 });
+  const res = await put(token, institutionId, enrollmentId, { studentPhone: '0988888888' });
   assert.equal(res.status, 404, JSON.stringify(res.body));
   assert.ok(
     String(res.body?.error).includes('Enrollment not found'),
@@ -431,19 +440,18 @@ test('an enrollment outside the course scope of the caller is rejected and recor
 
   assert.equal((await eventsOf(institutionId)).length, 0, 'no event was recorded');
   const row = await enrollmentRow(enrollmentId);
-  assert.equal(row.roster_number, ROSTER_NUMBER, 'the enrollment keeps its values');
+  assert.equal(row.student_phone, STUDENT_PHONE, 'the enrollment keeps its values');
 });
 
 test('a failing event insert rolls the edit back', async () => {
   const fx = await createFixture();
   await installFailingEventTrigger(fx.institutionId);
   try {
-    const res = await put(fx.token, fx.institutionId, fx.enrollmentId, { rosterNumber: 12 });
+    const res = await put(fx.token, fx.institutionId, fx.enrollmentId, { studentPhone: '0988888888' });
     assert.equal(res.status, 500, 'the failing insert surfaces as a server error');
 
     const row = await enrollmentRow(fx.enrollmentId);
-    assert.equal(row.roster_number, ROSTER_NUMBER, 'the edit was rolled back');
-    assert.equal(row.student_phone, STUDENT_PHONE);
+    assert.equal(row.student_phone, STUDENT_PHONE, 'the edit was rolled back');
     assert.equal((await eventsOf(fx.institutionId)).length, 0, 'no event was stored');
   } finally {
     await removeFailingEventTrigger();
@@ -468,7 +476,7 @@ test('the answer of an edit keeps the shape of the enrollment', async () => {
   assert.equal(res.body.academicYearId, fx.yearId);
   assert.equal(res.body.institutionId, fx.institutionId);
   assert.equal(res.body.guardianId, fx.guardianId);
-  assert.equal(res.body.rosterNumber, 12, 'the answer carries the new value');
+  assert.equal(res.body.rosterNumber, 1, 'the answer carries the number of the class list');
   assert.equal(res.body.studentPhone, STUDENT_PHONE);
   assert.equal(res.body.studentEmail, STUDENT_EMAIL);
   assert.equal(res.body.isActive, true);

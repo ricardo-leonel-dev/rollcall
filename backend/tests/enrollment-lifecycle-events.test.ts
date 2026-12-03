@@ -97,10 +97,10 @@ async function createAcademicYear(institutionId: number, active: boolean): Promi
   );
 }
 
-async function createStudent(institutionId: number): Promise<number> {
+async function createStudent(institutionId: number, name: string): Promise<number> {
   return insertRow(
     `INSERT INTO students (name, institution_id, is_active) VALUES ($1, $2, true) RETURNING id`,
-    [uniqueName('ALUMNO '), institutionId],
+    [name, institutionId],
   );
 }
 
@@ -111,7 +111,6 @@ async function createGuardian(institutionId: number): Promise<number> {
   );
 }
 
-const ROSTER_NUMBER = 7;
 const STUDENT_PHONE = '0999999999';
 const STUDENT_EMAIL = 'alumno@example.test';
 
@@ -124,9 +123,9 @@ async function createEnrollment(
 ): Promise<number> {
   return insertRow(
     `INSERT INTO enrollments (student_id, course_id, academic_year_id, institution_id, guardian_id,
-                              roster_number, student_phone, student_email, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true) RETURNING id`,
-    [studentId, courseId, yearId, institutionId, guardianId, ROSTER_NUMBER, STUDENT_PHONE, STUDENT_EMAIL],
+                              student_phone, student_email, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING id`,
+    [studentId, courseId, yearId, institutionId, guardianId, STUDENT_PHONE, STUDENT_EMAIL],
   );
 }
 
@@ -157,10 +156,12 @@ async function createFixture(): Promise<Fixture> {
   const institutionId = await createInstitution();
   const courseId = await createCourse(institutionId);
   const yearId = await createAcademicYear(institutionId, true);
-  const studentId = await createStudent(institutionId);
+  // The names fix the order of the class list: the student of the fixture
+  // comes last and the free one first, so the number of each is known.
+  const studentId = await createStudent(institutionId, 'ALUMNO Z');
   // A student without an enrollment: the creation of one for it cannot run
   // into the unique constraint of the enrollment.
-  const freeStudentId = await createStudent(institutionId);
+  const freeStudentId = await createStudent(institutionId, 'ALUMNO A');
   const guardianId = await createGuardian(institutionId);
   const enrollmentId = await createEnrollment(institutionId, courseId, yearId, studentId, guardianId);
   const { token, id: userId } = await createTestUser({
@@ -179,7 +180,6 @@ function snapshotOf(fx: Fixture) {
     courseId: fx.courseId,
     academicYearId: fx.yearId,
     guardianId: fx.guardianId,
-    rosterNumber: ROSTER_NUMBER,
     studentPhone: STUDENT_PHONE,
     studentEmail: STUDENT_EMAIL,
     isActive: true,
@@ -237,16 +237,18 @@ async function eventsOf(institutionId: number): Promise<any[]> {
 
 async function enrollmentRows(institutionId: number): Promise<any[]> {
   return AppDataSource.query(
-    `SELECT id, student_id, course_id, academic_year_id, guardian_id, roster_number,
-            student_phone, student_email, is_active, deleted_at
-       FROM enrollments WHERE institution_id = $1 ORDER BY id`,
+    `SELECT en.id, en.student_id, en.course_id, en.academic_year_id, en.guardian_id,
+            en.student_phone, en.student_email, en.is_active, en.deleted_at, s.name AS student_name
+       FROM enrollments en
+       JOIN students s ON s.id = en.student_id
+      WHERE en.institution_id = $1 ORDER BY en.id`,
     [institutionId],
   );
 }
 
 async function enrollmentRow(id: number): Promise<any> {
   const [row] = await AppDataSource.query(
-    `SELECT id, student_id, course_id, academic_year_id, guardian_id, roster_number,
+    `SELECT id, student_id, course_id, academic_year_id, guardian_id,
             student_phone, student_email, is_active, deleted_at
        FROM enrollments WHERE id = $1`,
     [id],
@@ -376,9 +378,11 @@ function rosterWorkbook(rows: string[][]): Buffer {
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
 }
 
-function rosterRow(rosterNumber: string, idNumber: string, name: string, phone: string, email: string): string[] {
+// The first column of the sheet is the number of the list: the import reads
+// no number from it.
+function rosterRow(listNumber: string, idNumber: string, name: string, phone: string, email: string): string[] {
   return [
-    rosterNumber, idNumber, name, 'M', '04/05/2010', 'LOPEZ LOPEZ ANA',
+    listNumber, idNumber, name, 'M', '04/05/2010', 'LOPEZ LOPEZ ANA',
     phone, email, '0992222222', 'ana@example.test',
   ];
 }
@@ -437,27 +441,27 @@ test('creating an enrollment records one event with the snapshot and the actor',
     courseId: fx.courseId,
     academicYearId: fx.yearId,
     guardianId: fx.guardianId,
-    rosterNumber: 12,
     studentPhone: STUDENT_PHONE,
     studentEmail: STUDENT_EMAIL,
     isActive: true,
   });
 });
 
-test('creating an enrollment without a roster number keeps the number the course gives it', async () => {
+test('the answer of a creation carries the number of the class list', async () => {
   const fx = await createFixture();
 
   const res = await post(fx.token, fx.institutionId, {
     studentId: fx.freeStudentId,
     courseId: fx.courseId,
     academicYearId: fx.yearId,
+    rosterNumber: 12,
   });
   assert.equal(res.status, 201, JSON.stringify(res.body));
-  assert.equal(res.body.rosterNumber, ROSTER_NUMBER + 1, 'the enrollment takes the next number of the course');
+  assert.equal(res.body.rosterNumber, 1, 'the student comes first in the class list by name');
 
   const [event] = await eventsOf(fx.institutionId);
   assert.equal(event.event_type, 'EnrollmentCreated');
-  assert.equal(event.payload.after.rosterNumber, ROSTER_NUMBER + 1, 'the event carries the number it was given');
+  assert.ok(!('rosterNumber' in event.payload.after), 'the event carries no number');
 });
 
 test('deleting an enrollment records one event with the snapshot and the actor', async () => {
@@ -499,7 +503,7 @@ test('the roster import records one event per created enrollment, written in a s
   }
 
   const rows = await enrollmentRows(fx.institutionId);
-  const created = rows.filter((r: any) => r.roster_number === 1 || r.roster_number === 2);
+  const created = rows.filter((r: any) => r.student_name === FIRST_STUDENT || r.student_name === SECOND_STUDENT);
   assert.equal(created.length, 2, 'the import wrote both enrollments');
   const ids = events.map((e: any) => Number(e.entity_id)).sort((a: number, b: number) => a - b);
   assert.deepEqual(ids, created.map((r: any) => Number(r.id)).sort((a: number, b: number) => a - b),
@@ -521,14 +525,13 @@ test('the roster import records the enrollment it created with the values of the
 
   const [event] = await eventsOf(fx.institutionId);
   assert.equal(event.event_type, 'EnrollmentCreated');
-  const [row] = (await enrollmentRows(fx.institutionId)).filter((r: any) => r.roster_number === 1);
+  const [row] = (await enrollmentRows(fx.institutionId)).filter((r: any) => r.student_name === FIRST_STUDENT);
   assert.deepEqual(event.payload.after, {
     id: Number(row.id),
     studentId: Number(row.student_id),
     courseId: Number(row.course_id),
     academicYearId: Number(row.academic_year_id),
     guardianId: Number(row.guardian_id),
-    rosterNumber: 1,
     studentPhone: '0991111111',
     studentEmail: 'juan@example.test',
     isActive: true,
@@ -578,7 +581,7 @@ test('a rejected operation records no event', async (t) => {
         const otherInstitution = await createInstitution();
         const otherCourse = await createCourse(otherInstitution);
         const otherYear = await createAcademicYear(otherInstitution, true);
-        const otherStudent = await createStudent(otherInstitution);
+        const otherStudent = await createStudent(otherInstitution, 'ALUMNO OTO');
         const otherEnrollment = await createEnrollment(otherInstitution, otherCourse, otherYear, otherStudent);
         return del(fx.token, fx.institutionId, otherEnrollment);
       },
@@ -630,7 +633,7 @@ test('a failing event insert rolls the creation back', async () => {
 
     const rows = await enrollmentRows(fx.institutionId);
     assert.equal(rows.length, 1, 'the enrollment of the fixture is the only one there');
-    assert.equal(rows[0].roster_number, ROSTER_NUMBER, 'the created enrollment was rolled back');
+    assert.equal(Number(rows[0].id), fx.enrollmentId, 'the created enrollment was rolled back');
     assert.equal((await eventsOf(fx.institutionId)).length, 0, 'no event was stored');
   } finally {
     await removeFailingEventTrigger();
@@ -687,7 +690,7 @@ test('a row that fails in the roster import undoes only itself', async () => {
 
     const rows = await enrollmentRows(fx.institutionId);
     assert.equal(rows.length, 2, 'the enrollment of the fixture and the one of the row that worked');
-    assert.equal(rows[1].roster_number, 1, 'the row that worked kept its enrollment');
+    assert.equal(rows[1].student_name, FIRST_STUDENT, 'the row that worked kept its enrollment');
 
     const events = await eventsOf(fx.institutionId);
     assert.equal(events.length, 1, 'only the row that worked left an event');
@@ -713,8 +716,10 @@ test('the counters of the import count only the work that survived', async () =>
       [fx.institutionId, FIRST_STUDENT, SECOND_STUDENT],
     );
     const enrollments = await AppDataSource.query(
-      `SELECT roster_number FROM enrollments WHERE institution_id = $1 AND roster_number IN (1, 2)`,
-      [fx.institutionId],
+      `SELECT en.id FROM enrollments en
+         JOIN students s ON s.id = en.student_id
+        WHERE en.institution_id = $1 AND s.name IN ($2, $3)`,
+      [fx.institutionId, FIRST_STUDENT, SECOND_STUDENT],
     );
 
     assert.equal(students.length, 1, 'the student of the row that failed did not survive');
@@ -759,7 +764,7 @@ test('the answer of a creation keeps the shape of the enrollment', async () => {
   assert.equal(res.body.academicYearId, fx.yearId);
   assert.equal(res.body.institutionId, fx.institutionId);
   assert.equal(res.body.guardianId, fx.guardianId);
-  assert.equal(res.body.rosterNumber, 12);
+  assert.equal(res.body.rosterNumber, 1, 'the answer carries the number of the class list');
   assert.equal(res.body.studentPhone, STUDENT_PHONE);
   assert.equal(res.body.studentEmail, STUDENT_EMAIL);
   assert.equal(res.body.isActive, true);

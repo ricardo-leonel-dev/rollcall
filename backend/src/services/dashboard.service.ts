@@ -57,7 +57,7 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
     scope,
   })}
     SELECT
-      e.name AS "studentName", rn.roster_number AS "rosterNumber", c.id AS "courseId", c.name AS course,
+      e.name AS "studentName", rn.roster_position AS "rosterNumber", c.id AS "courseId", c.name AS course,
       COUNT(*) FILTER (WHERE a.type = 'F'  AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalAbsences",
       COUNT(*) FILTER (WHERE a.type = 'AT' AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalTardies",
       COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalJustified",
@@ -79,7 +79,7 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
     JOIN courses c         ON c.id = m.course_id
     ${rosterNumberJoin('m.id')}
     WHERE ${where}
-    GROUP BY e.id, e.name, rn.roster_number, m.id, c.id, c.name
+    GROUP BY e.id, e.name, rn.roster_position, m.id, c.id, c.name
     HAVING COUNT(*) FILTER (WHERE a.type = 'F'  AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) > 0
         OR COUNT(*) FILTER (WHERE a.type = 'AT' AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) > 0
     ORDER BY "totalAbsences" DESC, "totalTardies" DESC

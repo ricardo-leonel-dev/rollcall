@@ -75,7 +75,6 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
       const colIndexAll = (...needles: string[]) => headers.findIndex(h => needles.every(n => h.includes(n)));
       const colIndex = (name: string) => colIndexAll(name);
 
-      const colNum    = colIndex('N°') >= 0 ? colIndex('N°') : colIndex('NO');
       const colCed    = colIndex('CEDULA');
       const colName   = colIndex('APELLIDOS');
       const colSex    = colIndex('SEXO');
@@ -200,8 +199,6 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
             },
           });
 
-          const num = colNum >= 0 ? parseInt(String(row[colNum] ?? '0')) || null : null;
-
           if (!existing) {
             const created = await enrollRepo.save(enrollRepo.create({
               institutionId,
@@ -209,7 +206,6 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
               courseId: course.id,
               academicYearId: activeYear.id,
               guardianId: guardian?.id ?? null,
-              rosterNumber: num,
               studentPhone,
               studentEmail,
               createdByUserId,
@@ -225,7 +221,6 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
             });
           } else {
             let enrollmentChanged = false;
-            if (num !== null && existing.rosterNumber !== num) { existing.rosterNumber = num; enrollmentChanged = true; }
             if (studentPhone && existing.studentPhone !== studentPhone) { existing.studentPhone = studentPhone; enrollmentChanged = true; }
             if (studentEmail && existing.studentEmail !== studentEmail) { existing.studentEmail = studentEmail; enrollmentChanged = true; }
             if (guardian && existing.guardianId !== guardian.id) { existing.guardianId = guardian.id; enrollmentChanged = true; }

@@ -344,7 +344,6 @@ async function createEnrollment(
     academicYearId,
     institutionId,
     guardianId: null,
-    rosterNumber: null,
     studentPhone: null,
     studentEmail: null,
     createdByUserId: null,
