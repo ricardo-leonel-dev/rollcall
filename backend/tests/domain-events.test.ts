@@ -1756,16 +1756,57 @@ test('GET /api/audit-events answers the events of one enrollment', async (t) => 
         assert.ok(enrollmentIndexes.length > 0, `the migration adds an index for the enrollment filter: ${names.join(', ')}`);
 
         const { text, params } = await buildAuditEventSql(fx.institution.id, null, { enrollment_id: String(fx.enrollment.id) });
-        // The planner is not allowed to fall back to a sequential scan, so the
-        // plan shows the index the filter can be answered from.
-        const plan = await AppDataSource.transaction(async (em) => {
-          await em.query(`SET LOCAL enable_seqscan = off`);
-          return em.query(`EXPLAIN ${text}`, params);
+        const countEvents = async () =>
+          Number((await AppDataSource.query(`SELECT COUNT(*)::int AS n FROM domain_events`))[0].n);
+        const before = await countEvents();
+
+        // With only a handful of rows the planner rightly prefers a sequential
+        // scan, so the plan is taken over a realistic history: 20k events of the
+        // institution spread over many enrollments, on both sides of the
+        // payload, plus enrollment events and events without an enrollment.
+        // The transaction is rolled back, so none of these rows is kept.
+        const rollback = new Error('rollback');
+        let plan: any[] = [];
+        await AppDataSource.transaction(async (em) => {
+          await em.query(
+            `INSERT INTO domain_events (institution_id, event_type, entity_type, entity_id, payload)
+             SELECT $1,
+                    'seeded',
+                    CASE WHEN g % 10 = 0 THEN 'enrollment' ELSE 'absence' END,
+                    g,
+                    CASE
+                      WHEN g % 10 = 0 THEN '{}'::jsonb
+                      WHEN g % 7 = 0 THEN jsonb_build_object('after', jsonb_build_object('note', g))
+                      WHEN g % 3 = 0 THEN jsonb_build_object(
+                        'before', jsonb_build_object('enrollmentId', (900000 + g % 2000)::text),
+                        'after', jsonb_build_object('enrollmentId', (900000 + (g + 1) % 2000)::text))
+                      ELSE jsonb_build_object('after', jsonb_build_object('enrollmentId', (900000 + g % 2000)::text))
+                    END
+               FROM generate_series(1, 20000) AS g`,
+            [fx.institution.id],
+          );
+          await em.query(`ANALYZE domain_events`);
+          plan = await em.query(`EXPLAIN ${text}`, params);
+          throw rollback;
+        }).catch((err) => {
+          if (err !== rollback) throw err;
         });
+        assert.equal(await countEvents(), before, 'the seeded history is rolled back');
+
         const planText = plan.map((r: any) => r['QUERY PLAN']).join('\n');
-        assert.ok(
-          enrollmentIndexes.some((n) => planText.includes(n)),
-          `the plan answers the filter from the index: ${planText}`,
+        assert.match(planText, /BitmapOr/, `the plan joins the branches of the filter from their indexes: ${planText}`);
+        // Both indexes take part: the one on the COALESCE of both sides and the
+        // one on the 'before' side. The first name is a prefix of the second, so
+        // it only counts when it is not followed by '_before'.
+        assert.match(
+          planText,
+          /\bidx_domain_events_enrollment\b(?!_before)/,
+          `the plan answers the COALESCE branch from its index: ${planText}`,
+        );
+        assert.match(
+          planText,
+          /\bidx_domain_events_enrollment_before\b/,
+          `the plan answers the 'before' branch from its index: ${planText}`,
         );
       },
     },

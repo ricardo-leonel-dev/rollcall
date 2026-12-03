@@ -142,6 +142,11 @@ function parseLimit(value: unknown): number {
 // The first branch is the expression the index carries, and the second the
 // one the index of the 'before' side carries, so the planner answers the
 // filter from the indexes instead of walking the whole history.
+//
+// A course-scoped caller filtering by an enrollment in its scope may see the
+// 'after' (or 'before') side of a record that moved to or from an enrollment
+// outside its scope. This is accepted on purpose: it only reveals the other
+// enrollment id and the record's own fields, which the caller already knew.
 function enrollmentCondition(textParam: string, idParam: string): string {
   return `(
     COALESCE(e.payload->'after'->>'enrollmentId', e.payload->'before'->>'enrollmentId') = ${textParam}::text
