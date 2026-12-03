@@ -44,7 +44,9 @@ func (r *withdrawal) visibleOn(d time.Time) bool {
 }
 
 type absenceRecord struct {
-	studentName         string
+	// enrollmentID identifica la matrícula del estudiante: es lo que une la
+	// falta con su fila de la nómina.
+	enrollmentID        int
 	date                time.Time
 	typ                 string
 	notes               string
@@ -54,12 +56,23 @@ type absenceRecord struct {
 }
 
 type rosterStudent struct {
-	studentName string
+	// enrollmentID identifica la matrícula del estudiante en el curso.
+	enrollmentID int
+	studentName  string
 	// Número de lista: la posición del estudiante entre los que el export
 	// muestra, contada desde 1. No viene de la base: lo calcula la nómina
 	// visible.
 	rosterNumber *int
 	withdrawal   *withdrawal // nil si la matrícula no tiene retiro activo
+}
+
+// rosterRow es una fila de la nómina con todo lo que hay que escribir en el
+// Excel: la fila que ocupa, el estudiante (número de lista, nombre y retiro)
+// y las faltas que le corresponden.
+type rosterRow struct {
+	row     int
+	student rosterStudent
+	records []absenceRecord
 }
 
 type courseData struct {
@@ -118,36 +131,42 @@ func getColumnMap(f *excelize.File, sheet string) (map[string]map[int]int, error
 	return colMap, nil
 }
 
-func getStudentRowMap(f *excelize.File, sheet string) (map[string]int, error) {
-	rowMap := map[string]int{}
-	for r := rosterFirstRow; r <= rosterLastRow; r++ {
-		cellRef, _ := excelize.CoordinatesToCellName(2, r)
-		v, err := f.GetCellValue(sheet, cellRef)
-		if err != nil {
-			return nil, err
-		}
-		v = strings.TrimSpace(v)
-		if v != "" {
-			rowMap[normalizeName(v)] = r
-		}
+// buildRosterRows arma las filas de la nómina: una por cada estudiante
+// visible, en el orden en que se muestran, con las faltas agrupadas por id de
+// matrícula. Las faltas de una matrícula que no está en la nómina se
+// descartan.
+func buildRosterRows(roster []rosterStudent, records []absenceRecord) []rosterRow {
+	byEnrollment := make(map[int][]absenceRecord, len(records))
+	for _, rec := range records {
+		byEnrollment[rec.enrollmentID] = append(byEnrollment[rec.enrollmentID], rec)
 	}
-	return rowMap, nil
-}
-
-func writeRoster(f *excelize.File, sheet string, roster []rosterStudent) error {
+	rows := make([]rosterRow, 0, len(roster))
 	for idx, student := range roster {
 		row := rosterFirstRow + idx
 		if row > rosterLastRow {
 			break
 		}
-		cellA, _ := excelize.CoordinatesToCellName(1, row)
-		cellB, _ := excelize.CoordinatesToCellName(2, row)
-		if student.rosterNumber != nil {
-			if err := f.SetCellValue(sheet, cellA, *student.rosterNumber); err != nil {
+		rows = append(rows, rosterRow{
+			row:     row,
+			student: student,
+			records: byEnrollment[student.enrollmentID],
+		})
+	}
+	return rows
+}
+
+// writeRoster escribe la nómina: cada estudiante visible ocupa su fila, con su
+// número de lista y su nombre —con la marca del retiro cuando corresponde—.
+func writeRoster(f *excelize.File, sheet string, rows []rosterRow) error {
+	for _, r := range rows {
+		if r.student.rosterNumber != nil {
+			cellA, _ := excelize.CoordinatesToCellName(1, r.row)
+			if err := f.SetCellValue(sheet, cellA, *r.student.rosterNumber); err != nil {
 				return err
 			}
 		}
-		if err := f.SetCellValue(sheet, cellB, student.studentName); err != nil {
+		cellB, _ := excelize.CoordinatesToCellName(2, r.row)
+		if err := f.SetCellValue(sheet, cellB, nameWithWithdrawalMark(r.student)); err != nil {
 			return err
 		}
 	}
@@ -828,7 +847,9 @@ outerBorder:
 	styleATNote, _ := f.NewStyle(&excelize.Style{Border: noteBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFEB9C"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
 	styleJNote, _ := f.NewStyle(&excelize.Style{Border: noteBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"C6EFCE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
 
-	if err := writeRoster(f, base, cd.roster); err != nil {
+	rows := buildRosterRows(cd.roster, cd.records)
+
+	if err := writeRoster(f, base, rows); err != nil {
 		f.Close()
 		os.Remove(tempPath)
 		return "", err
@@ -839,92 +860,73 @@ outerBorder:
 		writeSigners(f, base, signers)
 	}
 
-	rowMap, err := getStudentRowMap(f, base)
-	if err != nil {
-		f.Close()
-		os.Remove(tempPath)
-		return "", err
-	}
-	rowMapKeys := make(map[string]bool, len(rowMap))
-	for k := range rowMap {
-		rowMapKeys[k] = true
-	}
-
 	marked := map[[2]int]bool{}
 
-	for _, reg := range cd.records {
-		monthName := monthNames[int(reg.date.Month())-1]
-		cols, ok := colMap[monthName]
-		if !ok {
-			continue
-		}
-		col, ok := cols[reg.date.Day()]
-		if !ok {
-			continue
-		}
-		matched, ok := matchName(reg.studentName, rowMapKeys)
-		if !ok {
-			continue
-		}
-		row := rowMap[matched]
-
-		displayType := reg.typ
-		if reg.justified {
-			displayType = "J"
-		}
-		cellRef, _ := excelize.CoordinatesToCellName(col, row)
-		f.SetCellValue(base, cellRef, displayType) // unconditional, same as today — R9
-
-		var parts []string
-		if reg.notes != "" {
-			parts = append(parts, "Nota: "+reg.notes)
-		}
-		if reg.justificationReason != nil && *reg.justificationReason != "" {
-			parts = append(parts, "Justificación: "+*reg.justificationReason)
-		}
-		hasNote := len(parts) > 0
-
-		switch displayType {
-		case "F":
-			if hasNote {
-				f.SetCellStyle(base, cellRef, cellRef, styleFNote)
-			} else {
-				f.SetCellStyle(base, cellRef, cellRef, styleF)
+	for _, r := range rows {
+		for _, reg := range r.records {
+			monthName := monthNames[int(reg.date.Month())-1]
+			cols, ok := colMap[monthName]
+			if !ok {
+				continue
 			}
-		case "AT":
-			if hasNote {
-				f.SetCellStyle(base, cellRef, cellRef, styleATNote)
-			} else {
-				f.SetCellStyle(base, cellRef, cellRef, styleAT)
+			col, ok := cols[reg.date.Day()]
+			if !ok {
+				continue
 			}
-		case "J":
-			if hasNote {
-				f.SetCellStyle(base, cellRef, cellRef, styleJNote)
-			} else {
-				f.SetCellStyle(base, cellRef, cellRef, styleJ)
-			}
-		}
-		marked[[2]int{row, col}] = true
 
-		if hasNote {
-			text := strings.Join(parts, "\n")
-			width, height := commentBoxSize(text)
-			f.AddComment(base, excelize.Comment{
-				Cell:      cellRef,
-				Author:    "Sistema",
-				Width:     width,
-				Height:    height,
-				Paragraph: []excelize.RichTextRun{{Text: text}},
-			})
+			displayType := reg.typ
+			if reg.justified {
+				displayType = "J"
+			}
+			cellRef, _ := excelize.CoordinatesToCellName(col, r.row)
+			f.SetCellValue(base, cellRef, displayType) // unconditional, same as today — R9
+
+			var parts []string
+			if reg.notes != "" {
+				parts = append(parts, "Nota: "+reg.notes)
+			}
+			if reg.justificationReason != nil && *reg.justificationReason != "" {
+				parts = append(parts, "Justificación: "+*reg.justificationReason)
+			}
+			hasNote := len(parts) > 0
+
+			switch displayType {
+			case "F":
+				if hasNote {
+					f.SetCellStyle(base, cellRef, cellRef, styleFNote)
+				} else {
+					f.SetCellStyle(base, cellRef, cellRef, styleF)
+				}
+			case "AT":
+				if hasNote {
+					f.SetCellStyle(base, cellRef, cellRef, styleATNote)
+				} else {
+					f.SetCellStyle(base, cellRef, cellRef, styleAT)
+				}
+			case "J":
+				if hasNote {
+					f.SetCellStyle(base, cellRef, cellRef, styleJNote)
+				} else {
+					f.SetCellStyle(base, cellRef, cellRef, styleJ)
+				}
+			}
+			marked[[2]int{r.row, col}] = true
+
+			if hasNote {
+				text := strings.Join(parts, "\n")
+				width, height := commentBoxSize(text)
+				f.AddComment(base, excelize.Comment{
+					Cell:      cellRef,
+					Author:    "Sistema",
+					Width:     width,
+					Height:    height,
+					Paragraph: []excelize.RichTextRun{{Text: text}},
+				})
+			}
 		}
 	}
 
-	for _, student := range cd.roster {
-		matched, ok := matchName(student.studentName, rowMapKeys)
-		if !ok {
-			continue
-		}
-		row := rowMap[matched]
+	for _, r := range rows {
 		for _, businessDay := range rangeDays {
 			monthName := monthNames[int(businessDay.Month())-1]
 			cols, ok := colMap[monthName]
@@ -935,36 +937,21 @@ outerBorder:
 			if !ok {
 				continue
 			}
-			if marked[[2]int{row, col}] {
+			if marked[[2]int{r.row, col}] {
 				continue
 			}
-			cellRef, _ := excelize.CoordinatesToCellName(col, row)
-			if student.withdrawal != nil && !student.withdrawal.visibleOn(businessDay) {
+			cellRef, _ := excelize.CoordinatesToCellName(col, r.row)
+			if r.student.withdrawal != nil && !r.student.withdrawal.visibleOn(businessDay) {
 				// El día ya no cuenta para el estudiante retirado: se borra la
 				// "A" que trae la plantilla para que no entre en los totales.
 				f.SetCellValue(base, cellRef, "")
-				marked[[2]int{row, col}] = true
+				marked[[2]int{r.row, col}] = true
 				continue
 			}
 			f.SetCellValue(base, cellRef, "A")
 			f.SetCellStyle(base, cellRef, cellRef, styleP)
-			marked[[2]int{row, col}] = true
+			marked[[2]int{r.row, col}] = true
 		}
-	}
-
-	// La marca del retiro va en la celda del nombre, después de escribir la
-	// nómina, para que las claves de coincidencia de nombres sigan siendo las
-	// del nombre guardado.
-	for idx, student := range cd.roster {
-		if student.withdrawal == nil {
-			continue
-		}
-		row := rosterFirstRow + idx
-		if row > rosterLastRow {
-			break
-		}
-		cellB, _ := excelize.CoordinatesToCellName(2, row)
-		f.SetCellValue(base, cellB, nameWithWithdrawalMark(student))
 	}
 
 	if err := f.SetSheetName(base, sheetName); err != nil {
@@ -1119,9 +1106,12 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 				return
 			}
 
+			// Las faltas se piden por matrícula y fecha: cada una vuelve a la
+			// fila de su estudiante por id de matrícula, sin volver a leer
+			// nombres del Excel.
 			rows, err := pool.Query(ctx, `
 				SELECT
-				  e.name AS student_name,
+				  m.id AS enrollment_id,
 				  a.date,
 				  a.type,
 				  COALESCE(a.notes, '') AS notes,
@@ -1134,7 +1124,6 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 				`+withdrawalColumnsSQL+`
 				FROM absences a
 				JOIN enrollments m ON m.id = a.enrollment_id
-				JOIN students e    ON e.id = m.student_id
 				LEFT JOIN student_withdrawals w
 				       ON w.enrollment_id = m.id AND w.reverted_at IS NULL
 				WHERE m.course_id = $1
@@ -1143,7 +1132,7 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 				  AND m.institution_id = $5
 				  AND a.deleted_at IS NULL
 				  AND m.deleted_at IS NULL
-				ORDER BY e.name, e.id, a.date
+				ORDER BY m.id, a.date
 			`, courseID, academicYearID, dateFrom, dateTo, institutionID)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -1152,7 +1141,7 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 			for rows.Next() {
 				var rec absenceRecord
 				var withdrawalDate, lastVisible *time.Time
-				if err := rows.Scan(&rec.studentName, &rec.date, &rec.typ, &rec.notes, &rec.justified, &rec.justificationReason, &withdrawalDate, &lastVisible); err != nil {
+				if err := rows.Scan(&rec.enrollmentID, &rec.date, &rec.typ, &rec.notes, &rec.justified, &rec.justificationReason, &withdrawalDate, &lastVisible); err != nil {
 					rows.Close()
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
@@ -1170,7 +1159,8 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 			// la N y la O; el id desempata a los nombres repetidos para que el
 			// número no cambie entre exportaciones.
 			rosterRows, err := pool.Query(ctx, `
-				SELECT e.name AS student_name,
+				SELECT m.id AS enrollment_id,
+				       e.name AS student_name,
 				`+withdrawalColumnsSQL+`
 				FROM enrollments m
 				JOIN students e ON e.id = m.student_id
@@ -1190,7 +1180,7 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 			for rosterRows.Next() {
 				var student rosterStudent
 				var withdrawalDate, lastVisible *time.Time
-				if err := rosterRows.Scan(&student.studentName, &withdrawalDate, &lastVisible); err != nil {
+				if err := rosterRows.Scan(&student.enrollmentID, &student.studentName, &withdrawalDate, &lastVisible); err != nil {
 					rosterRows.Close()
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return

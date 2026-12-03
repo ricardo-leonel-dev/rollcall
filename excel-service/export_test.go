@@ -75,15 +75,15 @@ func TestProcessCourse_DistinctAnchorsForDifferentHeights(t *testing.T) {
 	}
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-		{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+		{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+		{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
 	}
 	cd := courseData{
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", date: dateShort, typ: "F", notes: shortText[len("Nota: "):]},
-			{studentName: "ALUMNO DOS", date: dateLong, typ: "F", notes: longText[len("Nota: "):]},
+			{enrollmentID: 1, date: dateShort, typ: "F", notes: shortText[len("Nota: "):]},
+			{enrollmentID: 2, date: dateLong, typ: "F", notes: longText[len("Nota: "):]},
 		},
 	}
 
@@ -131,20 +131,20 @@ func TestProcessCourse_DiagonalBorderOnNotedCells(t *testing.T) {
 	colFnote, colFn, colAT, colJ := cols[0], cols[1], cols[2], cols[3]
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-		{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
-		{studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
-		{studentName: "ALUMNO CUATRO", rosterNumber: intPtr(4)},
-		{studentName: "ALUMNO CINCO", rosterNumber: intPtr(5)},
+		{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+		{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+		{enrollmentID: 3, studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
+		{enrollmentID: 4, studentName: "ALUMNO CUATRO", rosterNumber: intPtr(4)},
+		{enrollmentID: 5, studentName: "ALUMNO CINCO", rosterNumber: intPtr(5)},
 	}
 	cd := courseData{
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", date: dateFnote, typ: "F", notes: "F with note"},
-			{studentName: "ALUMNO DOS", date: dateFn, typ: "F"}, // F, no note
-			{studentName: "ALUMNO TRES", date: dateAT, typ: "AT", notes: "AT with note"},
-			{studentName: "ALUMNO CUATRO", date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
+			{enrollmentID: 1, date: dateFnote, typ: "F", notes: "F with note"},
+			{enrollmentID: 2, date: dateFn, typ: "F"}, // F, no note
+			{enrollmentID: 3, date: dateAT, typ: "AT", notes: "AT with note"},
+			{enrollmentID: 4, date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
 			// ALUMNO CINCO has no absence record -> rangeDays fallback writes styleP at rosterFirstRow+4
 		},
 	}
@@ -437,15 +437,15 @@ func TestProcessCourse_FRecordComment_NoCommentForATEmptyFields(t *testing.T) {
 	col := cols[0]
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-		{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+		{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+		{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
 	}
 	cd := courseData{
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", date: date, typ: "F", notes: "F note"},
-			{studentName: "ALUMNO DOS", date: date, typ: "AT"},
+			{enrollmentID: 1, date: date, typ: "F", notes: "F note"},
+			{enrollmentID: 2, date: date, typ: "AT"},
 		},
 	}
 
@@ -496,17 +496,17 @@ func TestProcessCourse_F_AT_J_ThreeDistinctShapeIDs(t *testing.T) {
 	colF, colAT, colJ := cols[0], cols[1], cols[2]
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-		{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
-		{studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
+		{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+		{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+		{enrollmentID: 3, studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
 	}
 	cd := courseData{
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", date: dateF, typ: "F", notes: "F note"},
-			{studentName: "ALUMNO DOS", date: dateAT, typ: "AT", notes: "AT note"},
-			{studentName: "ALUMNO TRES", date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
+			{enrollmentID: 1, date: dateF, typ: "F", notes: "F note"},
+			{enrollmentID: 2, date: dateAT, typ: "AT", notes: "AT note"},
+			{enrollmentID: 3, date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
 		},
 	}
 
@@ -587,14 +587,17 @@ func wholeYearWithdrawal(date time.Time) *withdrawal {
 // buildRoster returns a five-student roster in the order the export shows it
 // (by name); the withdrawal of each student is taken from withdrawals
 // (nil = none). The students carry no roster number: the number is computed
-// from the position in the visible roster, not read from the database.
+// from the position in the visible roster, not read from the database. Each
+// student gets its own enrollment id: that is what ties a student to the
+// absences that belong to them.
 func buildRoster(withdrawals []*withdrawal) []rosterStudent {
 	names := []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"}
 	roster := make([]rosterStudent, 0, len(names))
 	for i, name := range names {
 		roster = append(roster, rosterStudent{
-			studentName: name,
-			withdrawal:  withdrawals[i],
+			enrollmentID: i + 1,
+			studentName:  name,
+			withdrawal:   withdrawals[i],
 		})
 	}
 	return roster
@@ -602,7 +605,7 @@ func buildRoster(withdrawals []*withdrawal) []rosterStudent {
 
 // absenceLabel describes an absence record compactly for comparisons.
 func absenceLabel(rec absenceRecord) string {
-	return fmt.Sprintf("%s|%s|%s", rec.studentName, rec.typ, rec.date.Format("2006-01-02"))
+	return fmt.Sprintf("%d|%s|%s", rec.enrollmentID, rec.typ, rec.date.Format("2006-01-02"))
 }
 
 func TestWithdrawalVisibleOn(t *testing.T) {
@@ -751,7 +754,7 @@ func TestVisibleCourseData(t *testing.T) {
 				nil, nil, nil, octoberWithdrawal, nil,
 			}),
 			records: []absenceRecord{
-				{studentName: "ALUMNO CUATRO", date: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC), typ: "F", notes: "posterior", withdrawal: octoberWithdrawal},
+				{enrollmentID: 4, date: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC), typ: "F", notes: "posterior", withdrawal: octoberWithdrawal},
 			},
 			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
 			wantNumbers:  []int{1, 2, 3, 4, 5},
@@ -764,11 +767,11 @@ func TestVisibleCourseData(t *testing.T) {
 				nil, nil, nil, octoberWithdrawal, nil,
 			}),
 			records: []absenceRecord{
-				{studentName: "ALUMNO CUATRO", date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: octoberWithdrawal},
+				{enrollmentID: 4, date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: octoberWithdrawal},
 			},
 			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
 			wantNumbers:  []int{1, 2, 3, 4, 5},
-			wantAbsences: []string{"ALUMNO CUATRO|F|2026-10-15"},
+			wantAbsences: []string{"4|F|2026-10-15"},
 		},
 		{
 			name: "an absence between the last visible day and the withdrawal date is dropped",
@@ -777,7 +780,7 @@ func TestVisibleCourseData(t *testing.T) {
 				nil, nil, nil, decemberWithdrawal, nil,
 			}),
 			records: []absenceRecord{
-				{studentName: "ALUMNO CUATRO", date: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: decemberWithdrawal},
+				{enrollmentID: 4, date: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: decemberWithdrawal},
 			},
 			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
 			wantNumbers:  []int{1, 2, 3, 4, 5},
@@ -790,7 +793,7 @@ func TestVisibleCourseData(t *testing.T) {
 				nil, nil, nil, yearLongWithdrawal, nil,
 			}),
 			records: []absenceRecord{
-				{studentName: "ALUMNO CUATRO", date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: yearLongWithdrawal},
+				{enrollmentID: 4, date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: yearLongWithdrawal},
 			},
 			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
 			wantNumbers:  []int{1, 2, 3, 4},
@@ -800,11 +803,11 @@ func TestVisibleCourseData(t *testing.T) {
 			name: "the absences of a dropped student never reach a student sharing their name",
 			from: september,
 			roster: []rosterStudent{
-				{studentName: "PEREZ LOPEZ JUAN"},
-				{studentName: "PEREZ LOPEZ PEDRO", withdrawal: yearLongWithdrawal},
+				{enrollmentID: 1, studentName: "PEREZ LOPEZ JUAN"},
+				{enrollmentID: 2, studentName: "PEREZ LOPEZ PEDRO", withdrawal: yearLongWithdrawal},
 			},
 			records: []absenceRecord{
-				{studentName: "PEREZ LOPEZ PEDRO", date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: yearLongWithdrawal},
+				{enrollmentID: 2, date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: yearLongWithdrawal},
 			},
 			wantNames:    []string{"PEREZ LOPEZ JUAN"},
 			wantNumbers:  []int{1},
@@ -815,14 +818,14 @@ func TestVisibleCourseData(t *testing.T) {
 			from:   september,
 			roster: buildRoster([]*withdrawal{nil, nil, nil, nil, nil}),
 			records: []absenceRecord{
-				{studentName: "ALUMNO CUATRO", date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F"},
-				{studentName: "ALUMNO UNO", date: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC), typ: "AT"},
+				{enrollmentID: 4, date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F"},
+				{enrollmentID: 1, date: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC), typ: "AT"},
 			},
 			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
 			wantNumbers: []int{1, 2, 3, 4, 5},
 			wantAbsences: []string{
-				"ALUMNO CUATRO|F|2026-09-15",
-				"ALUMNO UNO|AT|2026-10-20",
+				"4|F|2026-09-15",
+				"1|AT|2026-10-20",
 			},
 		},
 	}
@@ -874,10 +877,10 @@ func TestVisibleCourseData_NumbersTheVisibleRosterConsecutively(t *testing.T) {
 	october := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO A"},
-		{studentName: "ALUMNO B", withdrawal: withdrawalUntil(october, september)},
-		{studentName: "ALUMNO C", withdrawal: wholeYearWithdrawal(october)},
-		{studentName: "ALUMNO D"},
+		{enrollmentID: 1, studentName: "ALUMNO A"},
+		{enrollmentID: 2, studentName: "ALUMNO B", withdrawal: withdrawalUntil(october, september)},
+		{enrollmentID: 3, studentName: "ALUMNO C", withdrawal: wholeYearWithdrawal(october)},
+		{enrollmentID: 4, studentName: "ALUMNO D"},
 	}
 
 	got := visibleCourseData(courseData{id: 1, name: "CURSO DE PRUEBA", roster: roster}, september)
@@ -1030,18 +1033,18 @@ func TestProcessCourse_WithdrawnStudent(t *testing.T) {
 	withdrawalAfterPeriod := withdrawalUntil(day5, day5)
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO RETIRADO", rosterNumber: intPtr(1), withdrawal: withdrawalUntilDay2},
-		{studentName: "ALUMNO TRIMESTRE", rosterNumber: intPtr(2), withdrawal: withdrawalUntilTrimesterStart},
-		{studentName: "ALUMNO POSTERIOR", rosterNumber: intPtr(3), withdrawal: withdrawalAfterPeriod},
-		{studentName: "ALUMNO NORMAL", rosterNumber: intPtr(4)},
+		{enrollmentID: 1, studentName: "ALUMNO RETIRADO", rosterNumber: intPtr(1), withdrawal: withdrawalUntilDay2},
+		{enrollmentID: 2, studentName: "ALUMNO TRIMESTRE", rosterNumber: intPtr(2), withdrawal: withdrawalUntilTrimesterStart},
+		{enrollmentID: 3, studentName: "ALUMNO POSTERIOR", rosterNumber: intPtr(3), withdrawal: withdrawalAfterPeriod},
+		{enrollmentID: 4, studentName: "ALUMNO NORMAL", rosterNumber: intPtr(4)},
 	}
 	cd := courseData{
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO RETIRADO", date: day2, typ: "F", notes: "gripe", withdrawal: withdrawalUntilDay2},
-			{studentName: "ALUMNO RETIRADO", date: day3, typ: "F", notes: "posterior al retiro", withdrawal: withdrawalUntilDay2},
-			{studentName: "ALUMNO TRIMESTRE", date: day3, typ: "F", notes: "entre el trimestre y el retiro", withdrawal: withdrawalUntilTrimesterStart},
+			{enrollmentID: 1, date: day2, typ: "F", notes: "gripe", withdrawal: withdrawalUntilDay2},
+			{enrollmentID: 1, date: day3, typ: "F", notes: "posterior al retiro", withdrawal: withdrawalUntilDay2},
+			{enrollmentID: 2, date: day3, typ: "F", notes: "entre el trimestre y el retiro", withdrawal: withdrawalUntilTrimesterStart},
 		},
 	}
 
@@ -1173,16 +1176,16 @@ func TestProcessCourse_WithdrawnStudentKeepsEarlierRecords(t *testing.T) {
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA",
 		roster: []rosterStudent{
-			{studentName: "ALUMNO RETIRADO", rosterNumber: intPtr(1), withdrawal: withdrawalUntilDay3},
-			{studentName: "ALUMNO NORMAL", rosterNumber: intPtr(2)},
+			{enrollmentID: 1, studentName: "ALUMNO RETIRADO", rosterNumber: intPtr(1), withdrawal: withdrawalUntilDay3},
+			{enrollmentID: 2, studentName: "ALUMNO NORMAL", rosterNumber: intPtr(2)},
 		},
 		records: []absenceRecord{
-			{studentName: "ALUMNO RETIRADO", date: day1, typ: "F", notes: "gripe", withdrawal: withdrawalUntilDay3},
-			{studentName: "ALUMNO RETIRADO", date: day2, typ: "AT", withdrawal: withdrawalUntilDay3},
-			{studentName: "ALUMNO RETIRADO", date: day3, typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad"), withdrawal: withdrawalUntilDay3},
-			{studentName: "ALUMNO NORMAL", date: day1, typ: "F", notes: "gripe"},
-			{studentName: "ALUMNO NORMAL", date: day2, typ: "AT"},
-			{studentName: "ALUMNO NORMAL", date: day3, typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad")},
+			{enrollmentID: 1, date: day1, typ: "F", notes: "gripe", withdrawal: withdrawalUntilDay3},
+			{enrollmentID: 1, date: day2, typ: "AT", withdrawal: withdrawalUntilDay3},
+			{enrollmentID: 1, date: day3, typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad"), withdrawal: withdrawalUntilDay3},
+			{enrollmentID: 2, date: day1, typ: "F", notes: "gripe"},
+			{enrollmentID: 2, date: day2, typ: "AT"},
+			{enrollmentID: 2, date: day3, typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad")},
 		},
 	}
 
@@ -1269,14 +1272,14 @@ func TestProcessCourse_NoWithdrawalsUnchanged(t *testing.T) {
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA",
 		roster: []rosterStudent{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
-			{studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
+			{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+			{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+			{enrollmentID: 3, studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
 		},
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", date: days[0], typ: "F", notes: "gripe"},
-			{studentName: "ALUMNO DOS", date: days[1], typ: "AT"},
-			{studentName: "ALUMNO TRES", date: days[2], typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad")},
+			{enrollmentID: 1, date: days[0], typ: "F", notes: "gripe"},
+			{enrollmentID: 2, date: days[1], typ: "AT"},
+			{enrollmentID: 3, date: days[2], typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad")},
 		},
 	}
 
@@ -1320,5 +1323,95 @@ func TestProcessCourse_NoWithdrawalsUnchanged(t *testing.T) {
 	unfilteredComments := readCommentsPart(t, pUnfiltered)
 	if !bytes.Equal(filteredComments, unfilteredComments) {
 		t.Fatalf("the comments of a course without withdrawals must not change")
+	}
+}
+
+// ── homónimos: dos estudiantes con el mismo nombre en el mismo curso ─────────
+
+// Dos estudiantes con el mismo nombre exacto en un mismo curso son dos
+// matrículas distintas: cada una recibe sus propias faltas. Con el nombre
+// como única clave las dos faltas caían en la fila del último homónimo.
+func TestProcessCourse_HomonymsGetTheirOwnAbsences(t *testing.T) {
+	sheet, dates, cols := probeTemplate(t, 2)
+	day1, day2 := dates[0], dates[1]
+	col1, col2 := cols[0], cols[1]
+
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
+		shift: "MAÑANA",
+		roster: []rosterStudent{
+			{enrollmentID: 101, studentName: "PEREZ LOPEZ JUAN", rosterNumber: intPtr(1)},
+			{enrollmentID: 102, studentName: "PEREZ LOPEZ JUAN", rosterNumber: intPtr(2)},
+		},
+		records: []absenceRecord{
+			{enrollmentID: 101, date: day1, typ: "F", notes: "falta del primero"},
+			{enrollmentID: 102, date: day2, typ: "AT", notes: "falta del segundo"},
+		},
+	}
+
+	outputDir := t.TempDir()
+	ts := time.Now().Format("20060102_150405")
+	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, cd, sheet, 0, []time.Time{day1, day2}, nil)
+	if err != nil {
+		t.Fatalf("processCourse: %v", err)
+	}
+
+	f, err := excelize.OpenFile(p)
+	if err != nil {
+		t.Fatalf("open %s: %v", p, err)
+	}
+	defer f.Close()
+
+	value := func(row, col int) string {
+		t.Helper()
+		ref, _ := excelize.CoordinatesToCellName(col, row)
+		v, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		return v
+	}
+
+	// Las dos filas muestran el mismo nombre: solo la matrícula las distingue.
+	for _, row := range []int{rosterFirstRow, rosterFirstRow + 1} {
+		ref, _ := excelize.CoordinatesToCellName(2, row)
+		got, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		if got != "PEREZ LOPEZ JUAN" {
+			t.Fatalf("name cell of row %d: got %q, want %q", row, got, "PEREZ LOPEZ JUAN")
+		}
+	}
+
+	// Cada falta cae en la fila de su matrícula y el día sin falta de cada uno
+	// sigue siendo una A.
+	for _, tc := range []struct {
+		row  int
+		col  int
+		want string
+	}{
+		{rosterFirstRow, col1, "F"},
+		{rosterFirstRow + 1, col2, "AT"},
+		{rosterFirstRow, col2, "A"},
+		{rosterFirstRow + 1, col1, "A"},
+	} {
+		if got := value(tc.row, tc.col); got != tc.want {
+			t.Fatalf("cell of row %d and column %d: got %q, want %q", tc.row, tc.col, got, tc.want)
+		}
+	}
+
+	// Cada comentario acompaña a la falta de su fila.
+	commentsXML := readCommentsPart(t, p)
+	if commentsXML == nil {
+		t.Fatalf("xl/comments1.xml missing in output")
+	}
+	firstRef, _ := excelize.CoordinatesToCellName(col1, rosterFirstRow)
+	secondRef, _ := excelize.CoordinatesToCellName(col2, rosterFirstRow+1)
+	if got := commentTextFor(commentsXML, firstRef); !strings.Contains(got, "falta del primero") {
+		t.Fatalf("comment of %s: got %q, want the note of the first student", firstRef, got)
+	}
+	if got := commentTextFor(commentsXML, secondRef); !strings.Contains(got, "falta del segundo") {
+		t.Fatalf("comment of %s: got %q, want the note of the second student", secondRef, got)
 	}
 }

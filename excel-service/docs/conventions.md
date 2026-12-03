@@ -43,12 +43,20 @@ ordered within each group.
 
 ## Tests
 
-- **Test file location/naming:** none exist yet — no `*_test.go` files.
-- **Test framework:** none set up; would be Go's built-in `testing` package
-  (`go test ./...`) if added — `names.go`'s pure helpers
-  (`normalizeName`/`wordSet`/`matchName`) are the obvious first candidate,
-  since they have no DB/HTTP dependency.
-- **Fixture/isolation convention:** N/A until tests exist.
+- **Test file location/naming:** `export_test.go` at the repo root — same flat
+  `package main` as the code under test (no `_test` package suffix). Test
+  names are English and describe the behavior under test:
+  `TestProcessCourse_<Behavior>`.
+- **Test framework:** Go's built-in `testing` package (`go test ./...`), no
+  third-party assertion library — assert with plain `if` plus
+  `t.Fatalf`/`t.Errorf`. Use `go test -count=1 ./...` to bypass the test
+  cache when the suite must actually re-run.
+- **Fixture/isolation convention:** fixtures are built in memory (e.g.
+  `buildSyntheticTrimesterWorkbook`) or reuse the real
+  `plantilla_asistencia.xlsx` from the repo root; generated output always
+  goes to `t.TempDir()`, never to a fixed path. Tests assert on the produced
+  `.xlsx` (cell values and styles via `excelize`, comments via the
+  `xl/comments*.xml` part), not on internal bookkeeping.
 
 ## Error Handling
 
