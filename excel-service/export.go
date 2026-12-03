@@ -45,7 +45,6 @@ func (r *withdrawal) visibleOn(d time.Time) bool {
 
 type absenceRecord struct {
 	studentName         string
-	rosterNumber        *int
 	date                time.Time
 	typ                 string
 	notes               string
@@ -55,7 +54,10 @@ type absenceRecord struct {
 }
 
 type rosterStudent struct {
-	studentName  string
+	studentName string
+	// Número de lista: la posición del estudiante entre los que el export
+	// muestra, contada desde 1. No viene de la base: lo calcula la nómina
+	// visible.
 	rosterNumber *int
 	withdrawal   *withdrawal // nil si la matrícula no tiene retiro activo
 }
@@ -152,11 +154,16 @@ func writeRoster(f *excelize.File, sheet string, roster []rosterStudent) error {
 	return nil
 }
 
-// filterWithdrawn deja la nómina solo con los estudiantes que todavía
-// cuentan en el periodo exportado (desde <= último día visible del retiro) y
-// descarta las ausencias fechadas después de ese último día visible.
+// visibleCourseData deja el curso con lo que el export muestra para un periodo
+// que empieza en from: la nómina con los estudiantes que todavía cuentan ese
+// día (desde <= último día visible del retiro) y las ausencias fechadas
+// dentro de la ventana de cada retiro.
+// La nómina llega ordenada por nombre —el orden lo pone la collation de la
+// base— y sale numerada de forma consecutiva: el número de lista es la
+// posición del estudiante entre los que el export muestra, así que un
+// estudiante que no se muestra no ocupa número.
 // Devuelve una copia: no muta los slices de la entrada.
-func filterWithdrawn(cd courseData, from time.Time) courseData {
+func visibleCourseData(cd courseData, from time.Time) courseData {
 	filtered := cd
 
 	var roster []rosterStudent
@@ -164,6 +171,10 @@ func filterWithdrawn(cd courseData, from time.Time) courseData {
 		if student.withdrawal == nil || student.withdrawal.visibleOn(from) {
 			roster = append(roster, student)
 		}
+	}
+	for i := range roster {
+		number := i + 1
+		roster[i].rosterNumber = &number
 	}
 	filtered.roster = roster
 
@@ -1111,7 +1122,6 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 			rows, err := pool.Query(ctx, `
 				SELECT
 				  e.name AS student_name,
-				  m.roster_number,
 				  a.date,
 				  a.type,
 				  COALESCE(a.notes, '') AS notes,
@@ -1133,7 +1143,7 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 				  AND m.institution_id = $5
 				  AND a.deleted_at IS NULL
 				  AND m.deleted_at IS NULL
-				ORDER BY m.roster_number, a.date
+				ORDER BY e.name, e.id, a.date
 			`, courseID, academicYearID, dateFrom, dateTo, institutionID)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -1142,7 +1152,7 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 			for rows.Next() {
 				var rec absenceRecord
 				var withdrawalDate, lastVisible *time.Time
-				if err := rows.Scan(&rec.studentName, &rec.rosterNumber, &rec.date, &rec.typ, &rec.notes, &rec.justified, &rec.justificationReason, &withdrawalDate, &lastVisible); err != nil {
+				if err := rows.Scan(&rec.studentName, &rec.date, &rec.typ, &rec.notes, &rec.justified, &rec.justificationReason, &withdrawalDate, &lastVisible); err != nil {
 					rows.Close()
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
@@ -1154,8 +1164,13 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 			}
 			rows.Close()
 
+			// La nómina se pide ordenada por nombre: el número de lista es la
+			// posición del estudiante en esa lista. El orden sale de la
+			// collation de students.name (es-EC-x-icu), que coloca la Ñ entre
+			// la N y la O; el id desempata a los nombres repetidos para que el
+			// número no cambie entre exportaciones.
 			rosterRows, err := pool.Query(ctx, `
-				SELECT e.name AS student_name, m.roster_number,
+				SELECT e.name AS student_name,
 				`+withdrawalColumnsSQL+`
 				FROM enrollments m
 				JOIN students e ON e.id = m.student_id
@@ -1166,7 +1181,7 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 				  AND m.institution_id = $3
 				  AND m.deleted_at IS NULL
 				  AND e.deleted_at IS NULL
-				ORDER BY m.roster_number NULLS LAST, e.name
+				ORDER BY e.name, e.id
 			`, courseID, academicYearID, institutionID)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -1175,7 +1190,7 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 			for rosterRows.Next() {
 				var student rosterStudent
 				var withdrawalDate, lastVisible *time.Time
-				if err := rosterRows.Scan(&student.studentName, &student.rosterNumber, &withdrawalDate, &lastVisible); err != nil {
+				if err := rosterRows.Scan(&student.studentName, &withdrawalDate, &lastVisible); err != nil {
 					rosterRows.Close()
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
@@ -1187,7 +1202,7 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 			}
 			rosterRows.Close()
 
-			cd = filterWithdrawn(cd, dateFrom)
+			cd = visibleCourseData(cd, dateFrom)
 			courses = append(courses, cd)
 		}
 
