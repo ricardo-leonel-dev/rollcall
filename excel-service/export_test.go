@@ -82,8 +82,8 @@ func TestProcessCourse_DistinctAnchorsForDifferentHeights(t *testing.T) {
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1), date: dateShort, typ: "F", notes: shortText[len("Nota: "):]},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2), date: dateLong, typ: "F", notes: longText[len("Nota: "):]},
+			{studentName: "ALUMNO UNO", date: dateShort, typ: "F", notes: shortText[len("Nota: "):]},
+			{studentName: "ALUMNO DOS", date: dateLong, typ: "F", notes: longText[len("Nota: "):]},
 		},
 	}
 
@@ -141,10 +141,10 @@ func TestProcessCourse_DiagonalBorderOnNotedCells(t *testing.T) {
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1), date: dateFnote, typ: "F", notes: "F with note"},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2), date: dateFn, typ: "F"}, // F, no note
-			{studentName: "ALUMNO TRES", rosterNumber: intPtr(3), date: dateAT, typ: "AT", notes: "AT with note"},
-			{studentName: "ALUMNO CUATRO", rosterNumber: intPtr(4), date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
+			{studentName: "ALUMNO UNO", date: dateFnote, typ: "F", notes: "F with note"},
+			{studentName: "ALUMNO DOS", date: dateFn, typ: "F"}, // F, no note
+			{studentName: "ALUMNO TRES", date: dateAT, typ: "AT", notes: "AT with note"},
+			{studentName: "ALUMNO CUATRO", date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
 			// ALUMNO CINCO has no absence record -> rangeDays fallback writes styleP at rosterFirstRow+4
 		},
 	}
@@ -444,8 +444,8 @@ func TestProcessCourse_FRecordComment_NoCommentForATEmptyFields(t *testing.T) {
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1), date: date, typ: "F", notes: "F note"},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2), date: date, typ: "AT"},
+			{studentName: "ALUMNO UNO", date: date, typ: "F", notes: "F note"},
+			{studentName: "ALUMNO DOS", date: date, typ: "AT"},
 		},
 	}
 
@@ -504,9 +504,9 @@ func TestProcessCourse_F_AT_J_ThreeDistinctShapeIDs(t *testing.T) {
 		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
 		records: []absenceRecord{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1), date: dateF, typ: "F", notes: "F note"},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2), date: dateAT, typ: "AT", notes: "AT note"},
-			{studentName: "ALUMNO TRES", rosterNumber: intPtr(3), date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
+			{studentName: "ALUMNO UNO", date: dateF, typ: "F", notes: "F note"},
+			{studentName: "ALUMNO DOS", date: dateAT, typ: "AT", notes: "AT note"},
+			{studentName: "ALUMNO TRES", date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
 		},
 	}
 
@@ -584,16 +584,17 @@ func wholeYearWithdrawal(date time.Time) *withdrawal {
 	return &withdrawal{date: date, lastVisibleDay: nil}
 }
 
-// buildRoster returns a five-student roster whose stored roster numbers are
-// 1..5; the withdrawal of each student is taken from withdrawals (nil = none).
+// buildRoster returns a five-student roster in the order the export shows it
+// (by name); the withdrawal of each student is taken from withdrawals
+// (nil = none). The students carry no roster number: the number is computed
+// from the position in the visible roster, not read from the database.
 func buildRoster(withdrawals []*withdrawal) []rosterStudent {
 	names := []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"}
 	roster := make([]rosterStudent, 0, len(names))
 	for i, name := range names {
 		roster = append(roster, rosterStudent{
-			studentName:  name,
-			rosterNumber: intPtr(i + 1),
-			withdrawal:   withdrawals[i],
+			studentName: name,
+			withdrawal:  withdrawals[i],
 		})
 	}
 	return roster
@@ -646,7 +647,7 @@ func TestWithdrawalVisibleOn(t *testing.T) {
 	}
 }
 
-func TestFilterWithdrawn(t *testing.T) {
+func TestVisibleCourseData(t *testing.T) {
 	september := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	november := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 	december := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
@@ -711,7 +712,7 @@ func TestFilterWithdrawn(t *testing.T) {
 			wantNumbers: []int{1, 2, 3, 4, 5},
 		},
 		{
-			name: "a withdrawal whose last visible day is before the period drops the student and leaves a gap in the numbers",
+			name: "a withdrawal whose last visible day is before the period drops the student and the rest keep consecutive numbers",
 			from: september,
 			roster: buildRoster([]*withdrawal{
 				nil, nil, nil,
@@ -719,10 +720,10 @@ func TestFilterWithdrawn(t *testing.T) {
 				nil,
 			}),
 			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
-			wantNumbers: []int{1, 2, 3, 5},
+			wantNumbers: []int{1, 2, 3, 4},
 		},
 		{
-			name: "a withdrawal for the whole year drops the student and leaves a gap in the numbers",
+			name: "a withdrawal for the whole year drops the student and the rest keep consecutive numbers",
 			from: september,
 			roster: buildRoster([]*withdrawal{
 				nil, nil, nil,
@@ -730,7 +731,7 @@ func TestFilterWithdrawn(t *testing.T) {
 				nil,
 			}),
 			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
-			wantNumbers: []int{1, 2, 3, 5},
+			wantNumbers: []int{1, 2, 3, 4},
 		},
 		{
 			name: "the period start decides who is listed",
@@ -741,7 +742,7 @@ func TestFilterWithdrawn(t *testing.T) {
 				nil,
 			}),
 			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
-			wantNumbers: []int{1, 2, 3, 5},
+			wantNumbers: []int{1, 2, 3, 4},
 		},
 		{
 			name: "an absence after the last visible day is dropped",
@@ -792,15 +793,15 @@ func TestFilterWithdrawn(t *testing.T) {
 				{studentName: "ALUMNO CUATRO", date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: yearLongWithdrawal},
 			},
 			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
-			wantNumbers:  []int{1, 2, 3, 5},
+			wantNumbers:  []int{1, 2, 3, 4},
 			wantAbsences: nil,
 		},
 		{
 			name: "the absences of a dropped student never reach a student sharing their name",
 			from: september,
 			roster: []rosterStudent{
-				{studentName: "PEREZ LOPEZ JUAN", rosterNumber: intPtr(1)},
-				{studentName: "PEREZ LOPEZ PEDRO", rosterNumber: intPtr(2), withdrawal: yearLongWithdrawal},
+				{studentName: "PEREZ LOPEZ JUAN"},
+				{studentName: "PEREZ LOPEZ PEDRO", withdrawal: yearLongWithdrawal},
 			},
 			records: []absenceRecord{
 				{studentName: "PEREZ LOPEZ PEDRO", date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: yearLongWithdrawal},
@@ -829,7 +830,7 @@ func TestFilterWithdrawn(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cd := courseData{id: 1, name: "CURSO DE PRUEBA", roster: tc.roster, records: tc.records}
-			got := filterWithdrawn(cd, tc.from)
+			got := visibleCourseData(cd, tc.from)
 
 			var names []string
 			var numbers []int
@@ -862,6 +863,49 @@ func TestFilterWithdrawn(t *testing.T) {
 				t.Fatalf("input absences were mutated: got %d entries, want %d", len(cd.records), len(tc.records))
 			}
 		})
+	}
+}
+
+// El número de lista es la posición del estudiante entre los que el export
+// muestra: los números van del 1 al último sin huecos, el estudiante retirado
+// que todavía cuenta conserva el suyo y el que no se muestra no ocupa número.
+func TestVisibleCourseData_NumbersTheVisibleRosterConsecutively(t *testing.T) {
+	september := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	october := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
+
+	roster := []rosterStudent{
+		{studentName: "ALUMNO A"},
+		{studentName: "ALUMNO B", withdrawal: withdrawalUntil(october, september)},
+		{studentName: "ALUMNO C", withdrawal: wholeYearWithdrawal(october)},
+		{studentName: "ALUMNO D"},
+	}
+
+	got := visibleCourseData(courseData{id: 1, name: "CURSO DE PRUEBA", roster: roster}, september)
+
+	wantNames := []string{"ALUMNO A", "ALUMNO B", "ALUMNO D"}
+	var names []string
+	var numbers []int
+	for _, student := range got.roster {
+		names = append(names, student.studentName)
+		if student.rosterNumber == nil {
+			t.Fatalf("student %q has no roster number", student.studentName)
+		}
+		numbers = append(numbers, *student.rosterNumber)
+	}
+	if !reflect.DeepEqual(names, wantNames) {
+		t.Fatalf("roster names: got %v, want %v", names, wantNames)
+	}
+	if !reflect.DeepEqual(numbers, []int{1, 2, 3}) {
+		t.Fatalf("roster numbers: got %v, want [1 2 3]", numbers)
+	}
+
+	// El estudiante retirado que todavía cuenta conserva su número y su marca.
+	withdrawn := got.roster[1]
+	if withdrawn.withdrawal == nil {
+		t.Fatalf("student %q lost its withdrawal", withdrawn.studentName)
+	}
+	if mark := nameWithWithdrawalMark(withdrawn); mark != "ALUMNO B (RETIRADO 15/10/2026)" {
+		t.Fatalf("withdrawal mark: got %q", mark)
 	}
 }
 
@@ -1001,7 +1045,7 @@ func TestProcessCourse_WithdrawnStudent(t *testing.T) {
 		},
 	}
 
-	cd = filterWithdrawn(cd, day1)
+	cd = visibleCourseData(cd, day1)
 
 	outputDir := t.TempDir()
 	ts := time.Now().Format("20060102_150405")
@@ -1059,7 +1103,7 @@ func TestProcessCourse_WithdrawnStudent(t *testing.T) {
 		}
 	}
 
-	// El número de nómina guardado se respeta.
+	// El número de lista es la posición del estudiante en la nómina exportada.
 	for i, row := range []int{rosterFirstRow, rosterFirstRow + 1, rosterFirstRow + 2, rosterFirstRow + 3} {
 		ref, _ := excelize.CoordinatesToCellName(1, row)
 		got, err := f.GetCellValue(sheet, ref)
@@ -1142,7 +1186,7 @@ func TestProcessCourse_WithdrawnStudentKeepsEarlierRecords(t *testing.T) {
 		},
 	}
 
-	cd = filterWithdrawn(cd, day1)
+	cd = visibleCourseData(cd, day1)
 
 	outputDir := t.TempDir()
 	ts := time.Now().Format("20060102_150405")
@@ -1239,7 +1283,7 @@ func TestProcessCourse_NoWithdrawalsUnchanged(t *testing.T) {
 	outputDir := t.TempDir()
 	ts := time.Now().Format("20060102_150405")
 
-	filtered := filterWithdrawn(cd, days[0])
+	filtered := visibleCourseData(cd, days[0])
 	filtered.id = 11
 	pFiltered, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, filtered, sheet, 0, days, nil)
 	if err != nil {
