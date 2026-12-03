@@ -25,10 +25,11 @@ import { RolePermission } from '../src/entities/RolePermission';
 import { Student } from '../src/entities/Student';
 import { UserCourse } from '../src/entities/UserCourse';
 import { createTestUser, deleteTestUsersByPrefix } from './helpers/test-users';
-import { recordEvents } from '../src/services/domain-event.service';
+import { recordEvents, buildAuditEventSql } from '../src/services/domain-event.service';
 import type { DomainEventInput } from '../src/services/domain-event.service';
 
 const MIGRATION_FILE = '28_domain_events.sql';
+const ENROLLMENT_FILTER_MIGRATION_FILE = '36_audit_events_enrollment_filter.sql';
 
 const TEST_INST_PREFIX = '__test_de_inst_';
 const TEST_ROLE_PREFIX = '__test_de_role_';
@@ -56,8 +57,8 @@ function migrationPath(filename: string): string {
   return p;
 }
 
-async function runMigration(): Promise<void> {
-  await AppDataSource.query(fs.readFileSync(migrationPath(MIGRATION_FILE), 'utf8'));
+async function runMigration(filename: string = MIGRATION_FILE): Promise<void> {
+  await AppDataSource.query(fs.readFileSync(migrationPath(filename), 'utf8'));
 }
 
 function isAppendOnlyError(err: unknown): boolean {
@@ -244,6 +245,51 @@ async function createFixture(): Promise<Fixture> {
   return { institution, year, course, student, enrollment };
 }
 
+// A second enrollment of the same institution, in another course of the same
+// year: the caller scoped to the first course may not see it.
+async function createSecondEnrollment(fx: Fixture): Promise<Fixture> {
+  const course = await AppDataSource.getRepository(Course).save(
+    AppDataSource.getRepository(Course).create({
+      name: uniqueName('__test_de_course2_'),
+      fullName: null,
+      section: null,
+      institutionId: fx.institution.id,
+      shift: 'MATUTINA',
+      isActive: true,
+      deletedAt: null,
+    }),
+  );
+
+  const student = await AppDataSource.getRepository(Student).save(
+    AppDataSource.getRepository(Student).create({
+      idNumber: null,
+      name: uniqueName('__test_de_student2_'),
+      institutionId: fx.institution.id,
+      gender: null,
+      birthDate: null,
+      isActive: true,
+      deletedAt: null,
+    }),
+  );
+
+  const enrollment = await AppDataSource.getRepository(Enrollment).save(
+    AppDataSource.getRepository(Enrollment).create({
+      studentId: student.id,
+      courseId: course.id,
+      academicYearId: fx.year.id,
+      institutionId: fx.institution.id,
+      guardianId: null,
+      studentPhone: null,
+      studentEmail: null,
+      createdByUserId: null,
+      isActive: true,
+      deletedAt: null,
+    }),
+  );
+
+  return { institution: fx.institution, year: fx.year, course, student, enrollment };
+}
+
 async function request(
   method: string,
   urlPath: string,
@@ -288,6 +334,7 @@ before(async () => {
      )`,
   );
   await runMigration();
+  await runMigration(ENROLLMENT_FILTER_MIGRATION_FILE);
 
   const app = express();
   app.use(express.json({ limit: '10mb' }));
@@ -1507,6 +1554,219 @@ test('R9: GET /api/audit-events is guarded by the audit-events read permission',
           assert.equal(row.can_update, false, `${row.name} cannot update`);
           assert.equal(row.can_delete, false, `${row.name} cannot delete`);
         }
+      },
+    },
+  ];
+
+  for (const c of cases) {
+    await t.test(c.name, c.run);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// The audit events of one enrollment
+// ─────────────────────────────────────────────────────────────────────
+test('GET /api/audit-events answers the events of one enrollment', async (t) => {
+  const cases: Array<{ name: string; run: () => Promise<void> }> = [
+    {
+      name: 'the events of the enrollment and of its records come back',
+      run: async () => {
+        const fx = await createFixture();
+        const other = await createSecondEnrollment(fx);
+        const role = await createTestRole([{ resource: 'audit-events', canRead: true }]);
+        const { token } = await createUser(role.name, fx.institution.id);
+
+        await AppDataSource.transaction(async (em) => {
+          await recordEvents(em, [
+            // the enrollment's own event: its entity row carries the id
+            { institutionId: fx.institution.id, eventType: 'EnrollmentCreated', entityType: 'enrollment', entityId: fx.enrollment.id, actorUserId: null, payload: { before: null, after: { id: fx.enrollment.id, studentId: fx.student.id, courseId: fx.course.id } } },
+            // an absence created for the enrollment
+            { institutionId: fx.institution.id, eventType: 'AbsenceRecorded', entityType: 'absence', entityId: 501, actorUserId: null, payload: { before: null, after: { id: 501, enrollmentId: fx.enrollment.id } } },
+            // a deleted absence: only the 'before' side names the enrollment
+            { institutionId: fx.institution.id, eventType: 'AbsenceDeleted', entityType: 'absence', entityId: 502, actorUserId: null, payload: { before: { id: 502, enrollmentId: fx.enrollment.id }, after: null } },
+            // a justification
+            { institutionId: fx.institution.id, eventType: 'JustificationCreated', entityType: 'justification', entityId: 601, actorUserId: null, payload: { before: null, after: { id: 601, enrollmentId: fx.enrollment.id } } },
+            // a citation updated inside the enrollment
+            { institutionId: fx.institution.id, eventType: 'CitationUpdated', entityType: 'citation', entityId: 701, actorUserId: null, payload: { before: { id: 701, enrollmentId: fx.enrollment.id }, after: { id: 701, enrollmentId: fx.enrollment.id } } },
+            // a withdrawal
+            { institutionId: fx.institution.id, eventType: 'StudentWithdrawn', entityType: 'student_withdrawal', entityId: 801, actorUserId: null, payload: { before: null, after: { id: 801, enrollmentId: fx.enrollment.id } } },
+            // a record that changed enrollment: the event belongs to the one it left
+            { institutionId: fx.institution.id, eventType: 'AbsenceUpdated', entityType: 'absence', entityId: 503, actorUserId: null, payload: { before: { id: 503, enrollmentId: fx.enrollment.id }, after: { id: 503, enrollmentId: other.enrollment.id } } },
+            // an event of the other enrollment
+            { institutionId: fx.institution.id, eventType: 'AbsenceRecorded', entityType: 'absence', entityId: 504, actorUserId: null, payload: { before: null, after: { id: 504, enrollmentId: other.enrollment.id } } },
+          ]);
+        });
+
+        const res = await request('GET', `/api/audit-events?enrollment_id=${fx.enrollment.id}`, { token, institutionId: fx.institution.id });
+        assert.equal(res.status, 200);
+        assert.deepEqual(
+          res.body.items.map((i: any) => i.eventType).sort(),
+          ['AbsenceDeleted', 'AbsenceRecorded', 'AbsenceUpdated', 'CitationUpdated', 'EnrollmentCreated', 'JustificationCreated', 'StudentWithdrawn'],
+          'the events of the enrollment and of its records come back',
+        );
+        assert.equal(
+          res.body.items.some((i: any) => i.entityId === 504),
+          false,
+          'the event of the other enrollment does not come back',
+        );
+
+        const otherRes = await request('GET', `/api/audit-events?enrollment_id=${other.enrollment.id}`, { token, institutionId: fx.institution.id });
+        assert.equal(otherRes.status, 200);
+        assert.deepEqual(
+          otherRes.body.items.map((i: any) => i.eventType).sort(),
+          ['AbsenceRecorded', 'AbsenceUpdated'],
+          'the record that changed enrollment is an event of both enrollments',
+        );
+      },
+    },
+    {
+      name: 'a malformed enrollment id is rejected',
+      run: async () => {
+        const fx = await createFixture();
+        const role = await createTestRole([{ resource: 'audit-events', canRead: true }]);
+        const { token } = await createUser(role.name, fx.institution.id);
+
+        for (const query of ['enrollment_id=abc', 'enrollment_id=0', 'enrollment_id=-1', 'enrollment_id=1.5', 'enrollment_id=']) {
+          const res = await request('GET', `/api/audit-events?${query}`, { token, institutionId: fx.institution.id });
+          assert.equal(res.status, 400, `${query} is rejected`);
+          assert.equal(res.body.error, 'Parámetros de consulta inválidos');
+        }
+      },
+    },
+    {
+      name: 'an enrollment of another institution is not found',
+      run: async () => {
+        const fx = await createFixture();
+        const other = await createFixture();
+        const role = await createTestRole([{ resource: 'audit-events', canRead: true }]);
+        const { token } = await createUser(role.name, fx.institution.id);
+
+        const res = await request('GET', `/api/audit-events?enrollment_id=${other.enrollment.id}`, { token, institutionId: fx.institution.id });
+        assert.equal(res.status, 404);
+        assert.equal(res.body.error, 'Enrollment not found');
+      },
+    },
+    {
+      name: 'an enrollment that does not exist is not found',
+      run: async () => {
+        const fx = await createFixture();
+        const role = await createTestRole([{ resource: 'audit-events', canRead: true }]);
+        const { token } = await createUser(role.name, fx.institution.id);
+
+        const res = await request('GET', '/api/audit-events?enrollment_id=987654321', { token, institutionId: fx.institution.id });
+        assert.equal(res.status, 404);
+        assert.equal(res.body.error, 'Enrollment not found');
+      },
+    },
+    {
+      name: 'a course-scoped caller reaches the enrollment of its course and not the one of another course',
+      run: async () => {
+        const fx = await createFixture();
+        const other = await createSecondEnrollment(fx);
+        const role = await createTestRole([{ resource: 'audit-events', canRead: true }]);
+        const { token, id: userId } = await createUser(role.name, fx.institution.id);
+        await AppDataSource.getRepository(UserCourse).save(
+          AppDataSource.getRepository(UserCourse).create({
+            userId,
+            courseId: fx.course.id,
+            academicYearId: fx.year.id,
+          }),
+        );
+
+        await AppDataSource.transaction(async (em) => {
+          await recordEvents(em, [
+            { institutionId: fx.institution.id, eventType: 'AbsenceRecorded', entityType: 'absence', entityId: 511, actorUserId: null, payload: { before: null, after: { id: 511, enrollmentId: fx.enrollment.id } } },
+            { institutionId: fx.institution.id, eventType: 'AbsenceRecorded', entityType: 'absence', entityId: 512, actorUserId: null, payload: { before: null, after: { id: 512, enrollmentId: other.enrollment.id } } },
+          ]);
+        });
+
+        const own = await request('GET', `/api/audit-events?enrollment_id=${fx.enrollment.id}`, { token, institutionId: fx.institution.id });
+        assert.equal(own.status, 200, 'the enrollment of its own course is answered');
+        assert.deepEqual(own.body.items.map((i: any) => i.entityId), [511]);
+
+        const outside = await request('GET', `/api/audit-events?enrollment_id=${other.enrollment.id}`, { token, institutionId: fx.institution.id });
+        assert.equal(outside.status, 404, 'the enrollment of another course is not found');
+        assert.equal(outside.body.error, 'Enrollment not found');
+
+        const list = await request('GET', '/api/audit-events', { token, institutionId: fx.institution.id });
+        assert.equal(list.status, 403, 'the listing without the filter stays institution-wide');
+        assert.equal(list.body.error, 'El historial de auditoría requiere acceso a toda la institución');
+      },
+    },
+    {
+      name: 'the filter combines with the event type, the date range and the cursor',
+      run: async () => {
+        const fx = await createFixture();
+        const role = await createTestRole([{ resource: 'audit-events', canRead: true }]);
+        const { token } = await createUser(role.name, fx.institution.id);
+
+        const [todayRow] = await AppDataSource.query(`SELECT (now() AT TIME ZONE 'America/Guayaquil')::date::text AS today`);
+        const today = todayRow.today;
+
+        await AppDataSource.transaction(async (em) => {
+          await recordEvents(em, [
+            { institutionId: fx.institution.id, eventType: 'AbsenceRecorded', entityType: 'absence', entityId: 521, actorUserId: null, payload: { before: null, after: { id: 521, enrollmentId: fx.enrollment.id } } },
+            { institutionId: fx.institution.id, eventType: 'JustificationCreated', entityType: 'justification', entityId: 522, actorUserId: null, payload: { before: null, after: { id: 522, enrollmentId: fx.enrollment.id } } },
+            { institutionId: fx.institution.id, eventType: 'CitationCreated', entityType: 'citation', entityId: 523, actorUserId: null, payload: { before: null, after: { id: 523, enrollmentId: fx.enrollment.id } } },
+          ]);
+        });
+        await AppDataSource.query(
+          `INSERT INTO domain_events (institution_id, event_type, entity_type, entity_id, payload, occurred_at)
+           VALUES ($1, 'AbsenceRecorded', 'absence', 524,
+                   jsonb_build_object('before', NULL, 'after', jsonb_build_object('enrollmentId', $2::text)), now() - interval '2 days')`,
+          [fx.institution.id, String(fx.enrollment.id)],
+        );
+
+        const byType = await request('GET', `/api/audit-events?enrollment_id=${fx.enrollment.id}&event_type=AbsenceRecorded`, { token, institutionId: fx.institution.id });
+        assert.equal(byType.status, 200);
+        assert.deepEqual(byType.body.items.map((i: any) => i.entityId).sort((a: number, b: number) => a - b), [521, 524]);
+
+        const byDate = await request('GET', `/api/audit-events?enrollment_id=${fx.enrollment.id}&date_from=${today}&date_to=${today}`, { token, institutionId: fx.institution.id });
+        assert.equal(byDate.status, 200);
+        assert.deepEqual(byDate.body.items.map((i: any) => i.entityId).sort((a: number, b: number) => a - b), [521, 522, 523], 'the events of the day come back');
+
+        const first = await request('GET', `/api/audit-events?enrollment_id=${fx.enrollment.id}&limit=2`, { token, institutionId: fx.institution.id });
+        assert.equal(first.status, 200);
+        assert.equal(first.body.items.length, 2);
+        assert.equal(first.body.nextBeforeId, first.body.items[1].id, 'the cursor is the last item');
+
+        const second = await request('GET', `/api/audit-events?enrollment_id=${fx.enrollment.id}&limit=2&before_id=${first.body.nextBeforeId}`, { token, institutionId: fx.institution.id });
+        assert.equal(second.status, 200);
+        assert.equal(second.body.items.length, 2);
+
+        const third = await request('GET', `/api/audit-events?enrollment_id=${fx.enrollment.id}&limit=2&before_id=${second.body.nextBeforeId}`, { token, institutionId: fx.institution.id });
+        assert.equal(third.status, 200);
+        assert.equal(third.body.items.length, 0, 'there is nothing left to page');
+        assert.equal(third.body.nextBeforeId, null);
+
+        const paged = [...first.body.items, ...second.body.items].map((i: any) => i.entityId);
+        assert.deepEqual(paged.sort((a: number, b: number) => a - b), [521, 522, 523, 524], 'the pages walk the events of the enrollment');
+      },
+    },
+    {
+      name: 'the migration adds the index the planner answers the filter from',
+      run: async () => {
+        const fx = await createFixture();
+        const indexes = await AppDataSource.query(
+          `SELECT indexname FROM pg_indexes
+            WHERE schemaname = current_schema() AND tablename = 'domain_events'`,
+        );
+        const names: string[] = indexes.map((i: any) => i.indexname);
+        const enrollmentIndexes = names.filter((n) => n.includes('enrollment'));
+        assert.ok(enrollmentIndexes.length > 0, `the migration adds an index for the enrollment filter: ${names.join(', ')}`);
+
+        const { text, params } = await buildAuditEventSql(fx.institution.id, null, { enrollment_id: String(fx.enrollment.id) });
+        // The planner is not allowed to fall back to a sequential scan, so the
+        // plan shows the index the filter can be answered from.
+        const plan = await AppDataSource.transaction(async (em) => {
+          await em.query(`SET LOCAL enable_seqscan = off`);
+          return em.query(`EXPLAIN ${text}`, params);
+        });
+        const planText = plan.map((r: any) => r['QUERY PLAN']).join('\n');
+        assert.ok(
+          enrollmentIndexes.some((n) => planText.includes(n)),
+          `the plan answers the filter from the index: ${planText}`,
+        );
       },
     },
   ];
