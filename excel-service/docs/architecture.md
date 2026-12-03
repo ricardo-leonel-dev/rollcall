@@ -22,12 +22,6 @@
      `export_template.go`, `export_query.go`) is reasonable, but stay in
      `package main` rather than inventing an internal package layout that
      doesn't exist yet.
-   - `names.go` — pure helpers (`normalizeName`, `wordSet`, `matchName`) used
-     by `export.go` to reconcile student names between the roster read from
-     the `.xlsx` template and the names stored in Postgres (OCR/manual-entry
-     spelling drift). Keep these here, and keep them pure (no DB/HTTP
-     access) — they're the one part of this service worth unit testing in
-     isolation.
    Don't introduce a subpackage or a web framework — this is deliberately a
    flat, single-binary service.
 2. **Dependencies.** Minimal by design: stdlib `net/http` (no framework —
@@ -61,9 +55,10 @@ GET /export/excel?institution_id=&course_ids=&academic_year_id=
   -> exportExcelHandler: parse + validate query params
   -> per course_id: query Postgres (courses, roster, absence records)
   -> per course: excelize.OpenFile(plantillaPath) -> getColumnMap locates
-     month/day columns by scanning the template's header rows -> matchName
-     reconciles roster names against DB names -> write attendance cells ->
-     SaveAs a temp .xlsx in OUTPUT_DIR
+     month/day columns by scanning the template's header rows -> the roster
+     and the absences are joined by enrollment id, so each student is written
+     straight into its own row -> write attendance cells -> SaveAs a temp
+     .xlsx in OUTPUT_DIR
   -> if multiple courses: mergeWorkbooks combines them into one file
   -> stripExternalLinks (avoids Excel's "update links" prompt on open)
   -> http.ServeFile with Content-Disposition: attachment
@@ -121,6 +116,6 @@ those institutions rather than error, which is easy to miss in review.
 - Don't skip `stripExternalLinks` on a new export path that reuses the
   template — it's there to suppress a real Excel UX problem (the "update
   links" dialog), not incidental.
-- Don't put DB or HTTP calls inside `names.go` — those helpers are pure by
-  design and are the easiest part of this service to unit test; keep them
-  that way.
+- Don't locate a student's attendance row by name — the roster and the
+  absences both carry the enrollment id (`enrollments.id`), and two students
+  can share the same name in the same course.
