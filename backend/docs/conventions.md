@@ -42,11 +42,22 @@ their first use.
 
 ## Tests
 
-- **Test file location/naming:** none exist yet — no `*.spec.ts`/`*.test.ts`
-  files and no test script in `package.json`.
-- **Test framework:** not set up. If one is added, record the exact run
-  command in `docs/verification.md` and `.harness.json`'s `verify_command`.
-- **Fixture/isolation convention:** N/A until a framework is chosen.
+- **Test file location/naming:** `tests/<behavior>.test.ts` — one file per
+  behavior, named after the behavior it checks. No `*.spec.ts`.
+- **Test framework:** Node's built-in `node:test` runner — no third-party
+  framework and no dependency. `package.json` has no `test` script: run the
+  suite with `timeout 580 bash tests/run.sh` from `backend/`. It compiles the listed
+  files to `/tmp/test-build` with `tsc` and runs the compiled `.js` with
+  `node --test --test-concurrency=1`. It has no per-file flag, so a new test
+  file must be added to both lists in `tests/run.sh`. Exception:
+  `tests/institutions-stats.test.ts` runs separately via
+  `tests/run-institutions.sh`.
+- **Fixture/isolation convention:** shared helpers live in `tests/helpers/`
+  (`test-app.ts`, `test-users.ts`, `test-templates.ts`,
+  `test-template-actions.ts`). Tests are integration-style: they boot the
+  **real** Express app and the **real** `AppDataSource` against the
+  **real** Postgres (`DATABASE_URL`/`DB_SCHEMA` from `.env`);
+  `AppDataSource` is never mocked and each test cleans up its own rows.
 
 ## Error Handling
 
