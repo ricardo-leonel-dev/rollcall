@@ -1,6 +1,6 @@
 import { AppDataSource } from '../data-source';
-import { Enrollment } from '../entities/Enrollment';
 import { LOCAL_TIME_ZONE } from './domain-event.service';
+import { assertEnrollmentInScope } from './enrollment-scope';
 import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 
 interface DateRange {
@@ -9,14 +9,6 @@ interface DateRange {
 }
 
 const SUMMARY_LIMIT = 5;
-
-async function assertEnrollmentInScope(institutionId: number, courseIds: number[] | null, enrollmentId: number): Promise<Enrollment> {
-  const enrollment = await AppDataSource.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
-  if (!enrollment || (courseIds !== null && !courseIds.includes(enrollment.courseId))) {
-    throw Object.assign(new Error('Enrollment not found'), { status: 404 });
-  }
-  return enrollment;
-}
 
 // The roster number of the enrollment is the position of the student in the
 // class of the course and the academic year of the enrollment. The cohort is
