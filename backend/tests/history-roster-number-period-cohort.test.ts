@@ -227,7 +227,6 @@ async function createEnrollment(
   studentId: number,
   courseId: number,
   academicYearId: number,
-  rosterNumber: number | null,
 ): Promise<Enrollment> {
   const repo = AppDataSource.getRepository(Enrollment);
   return repo.save(repo.create({
@@ -236,7 +235,6 @@ async function createEnrollment(
     academicYearId,
     institutionId,
     guardianId: null,
-    rosterNumber,
     studentPhone: null,
     studentEmail: null,
     createdByUserId: null,
@@ -294,8 +292,8 @@ interface ClassFixture {
   enrollments: Enrollment[];
 }
 
-// A class of four students whose stored numbers are scrambled, so a listing
-// that reads the stored column would not answer with 1, 2, 3 and 4.
+// A class of four students, so the listing answers with the numbers 1, 2, 3
+// and 4.
 async function createClassFixture(): Promise<ClassFixture> {
   const institution = await createTestInstitution();
   const year = await createAcademicYear(institution.id);
@@ -309,14 +307,13 @@ async function createClassFixture(): Promise<ClassFixture> {
     [institution.id, 'Motivo de prueba'],
   );
 
-  const storedNumbers = [40, 10, 30, 20];
   const students: Student[] = [];
   const enrollments: Enrollment[] = [];
-  for (const [index, name] of CLASS_NAMES.entries()) {
+  for (const name of CLASS_NAMES) {
     const student = await createStudent(institution.id, name);
     students.push(student);
     enrollments.push(await createEnrollment(
-      institution.id, student.id, course.id, year.id, storedNumbers[index],
+      institution.id, student.id, course.id, year.id,
     ));
   }
 
@@ -371,7 +368,7 @@ async function createClassesFixture(): Promise<ClassesFixture> {
       students.push(await createStudent(institution.id, name));
     }
     for (const student of students) {
-      await createEnrollment(institution.id, student.id, c.course.id, c.year.id, null);
+      await createEnrollment(institution.id, student.id, c.course.id, c.year.id);
     }
     created.push(students);
   }
@@ -446,7 +443,7 @@ async function cohortOfListing(
   const original = AppDataSource.query;
   const captured: string[] = [];
   (AppDataSource as any).query = (query: string, ...rest: any[]) => {
-    if (typeof query === 'string' && query.includes('roster_numbered')) captured.push(query);
+    if (typeof query === 'string' && query.includes('roster_positions')) captured.push(query);
     return (original as any).call(AppDataSource, query, ...rest);
   };
   try {

@@ -325,9 +325,7 @@ async function createEnrollment(
   studentId: number,
   courseId: number,
   academicYearId: number,
-  rosterNumber: number | null,
-  guardianId: number | null = null,
-): Promise<Enrollment> {
+  guardianId: number | null = null): Promise<Enrollment> {
   const repo = AppDataSource.getRepository(Enrollment);
   return repo.save(repo.create({
     studentId,
@@ -335,7 +333,6 @@ async function createEnrollment(
     academicYearId,
     institutionId,
     guardianId,
-    rosterNumber,
     studentPhone: null,
     studentEmail: null,
     createdByUserId: null,
@@ -625,8 +622,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA HASTA RETIRO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const onDay = await insertAbsence(fx.institution.id, enrollment.id, WITHDRAWAL_IN_Q3);
         const nextDay = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-16');
 
@@ -652,8 +648,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA HASTA TRIMESTRE');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const lastVisible = await insertAbsence(fx.institution.id, enrollment.id, Q2_END);
         const firstHidden = await insertAbsence(fx.institution.id, enrollment.id, Q3_START);
 
@@ -678,8 +673,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA PRIMER DIA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, Q2_END);
         await insertAbsence(fx.institution.id, enrollment.id, Q3_START);
 
@@ -700,8 +694,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA PRIMER TRIMESTRE');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-01-15');
 
         await withdraw(fx, enrollment.id, {
@@ -721,8 +714,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA HUECO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-10-15');
         await insertAbsence(fx.institution.id, enrollment.id, '2026-10-16');
 
@@ -743,8 +735,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA SOLAPADA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.overlapCourse.id, fx.overlapYear.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.overlapCourse.id, fx.overlapYear.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-14');
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-15');
 
@@ -765,8 +756,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA TRIMESTRE BORRADO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.overlapCourse.id, fx.overlapYear.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.overlapCourse.id, fx.overlapYear.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-30');
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-14');
 
@@ -793,8 +783,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA ANIO COMPLETO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-30');
         await insertAbsence(fx.institution.id, enrollment.id, WITHDRAWAL_IN_Q3);
 
@@ -815,8 +804,7 @@ test('a withdrawn enrollment only shows the records dated inside its visibility 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VENTANA TRIMESTRE EDITADO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-07-04');
 
         await withdraw(fx, enrollment.id, {
@@ -886,8 +874,7 @@ test('a withdrawal stores and reports the visibility of its records', async (t) 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VALOR POR DEFECTO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         const [row] = await AppDataSource.query(
           `INSERT INTO student_withdrawals (institution_id, enrollment_id, reason_id, withdrawal_date)
@@ -903,8 +890,7 @@ test('a withdrawal stores and reports the visibility of its records', async (t) 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'RETIRO SIN VISIBILIDAD');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         const created = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
         assert.equal(created.status, 201);
@@ -918,8 +904,7 @@ test('a withdrawal stores and reports the visibility of its records', async (t) 
           const fx = await createFixture();
           const student = await createStudent(fx.institution.id, `RETIRO ${value}`);
           const enrollment = await createEnrollment(
-            fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-          );
+            fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
           const created = await withdraw(fx, enrollment.id, {
             withdrawalDate: WITHDRAWAL_IN_Q3,
@@ -943,8 +928,7 @@ test('a withdrawal stores and reports the visibility of its records', async (t) 
           const fx = await createFixture();
           const student = await createStudent(fx.institution.id, 'RETIRO VISIBILIDAD INVALIDA');
           const enrollment = await createEnrollment(
-            fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-          );
+            fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
           const created = await withdraw(fx, enrollment.id, {
             withdrawalDate: WITHDRAWAL_IN_Q3,
@@ -969,8 +953,7 @@ test('a withdrawal stores and reports the visibility of its records', async (t) 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'RETIRO VISIBLE EN LISTAS');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         const created = await withdraw(fx, enrollment.id, {
           withdrawalDate: WITHDRAWAL_IN_Q3,
@@ -1005,8 +988,7 @@ test('a withdrawal stores and reports the visibility of its records', async (t) 
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'RETIRO CON AUDITORIA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         const created = await withdraw(fx, enrollment.id, {
           withdrawalDate: WITHDRAWAL_IN_Q3,
@@ -1047,8 +1029,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'CAMBIO DE VISIBILIDAD');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, {
           withdrawalDate: WITHDRAWAL_IN_Q3,
           statsVisibility: 'until_withdrawal',
@@ -1080,8 +1061,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'CAMBIO APLICA A LAS LISTAS');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, Q2_END);
         await insertAbsence(fx.institution.id, enrollment.id, WITHDRAWAL_IN_Q3);
 
@@ -1111,8 +1091,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'MISMA VISIBILIDAD');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, {
           withdrawalDate: WITHDRAWAL_IN_Q3,
           statsVisibility: 'until_withdrawal',
@@ -1136,8 +1115,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'CAMPO EXTRA IGNORADO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, {
           withdrawalDate: WITHDRAWAL_IN_Q3,
           notes: 'Observación original',
@@ -1165,8 +1143,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'RETIRO AJENO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
         const other = await request('PATCH', `/api/student-withdrawals/${created.body.id}`, {
@@ -1197,8 +1174,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'RETIRO FUERA DE AMBITO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
         const role = await createTestRole([
@@ -1221,8 +1197,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'RETIRO REVERTIDO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
         await request('POST', `/api/student-withdrawals/${created.body.id}/revert`, {
           token: fx.token, institutionId: fx.institution.id,
@@ -1242,8 +1217,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'RETIRO VISIBILIDAD FALTANTE');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, {
           withdrawalDate: WITHDRAWAL_IN_Q3,
           statsVisibility: 'until_withdrawal',
@@ -1270,8 +1244,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'RETIRO SIN PERMISO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
         const role = await createTestRole([
@@ -1292,8 +1265,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ORDEN DE LAS COMPROBACIONES');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
         assert.equal(created.status, 201);
         const reverted = await request('POST', `/api/student-withdrawals/${created.body.id}/revert`, {
@@ -1316,8 +1288,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         );
         const foreignStudent = await createStudent(fx.otherInstitution.id, 'ESTUDIANTE AJENO');
         const foreignEnrollment = await createEnrollment(
-          fx.otherInstitution.id, foreignStudent.id, fx.foreignCourse.id, foreignYear.id, 1, null,
-        );
+          fx.otherInstitution.id, foreignStudent.id, fx.foreignCourse.id, foreignYear.id, null);
         const [foreignReason] = await AppDataSource.query(
           `INSERT INTO withdrawal_reasons (institution_id, name) VALUES ($1, $2) RETURNING id`,
           [fx.otherInstitution.id, 'Motivo ajeno'],
@@ -1364,8 +1335,7 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
           const fx = await createFixture();
           const student = await createStudent(fx.institution.id, `LISTA ${value}`);
           const enrollment = await createEnrollment(
-            fx.institution.id, student.id, fx.rosterCourse.id, fx.year.id, 1, fx.guardianId,
-          );
+            fx.institution.id, student.id, fx.rosterCourse.id, fx.year.id, fx.guardianId);
           const created = await withdraw(fx, enrollment.id, {
             withdrawalDate: WITHDRAWAL_IN_Q3,
             statsVisibility: value,
@@ -1398,8 +1368,7 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'LISTA DE CITACIONES');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.rosterCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.rosterCourse.id, fx.year.id, fx.guardianId);
         await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
         const roster = await request(
@@ -1419,8 +1388,7 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
         for (let number = 1; number <= 5; number += 1) {
           const student = await createStudent(fx.institution.id, `NUMERO ${number}`);
           enrollments.push(await createEnrollment(
-            fx.institution.id, student.id, fx.rosterCourse.id, fx.year.id, number, fx.guardianId,
-          ));
+            fx.institution.id, student.id, fx.rosterCourse.id, fx.year.id, fx.guardianId));
         }
 
         const listed = await request(
@@ -1461,11 +1429,11 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
       run: async () => {
         const fx = await createFixture();
         const numbered = await createStudent(fx.institution.id, 'CON NUMERO');
-        await createEnrollment(fx.institution.id, numbered.id, fx.rosterCourse.id, fx.year.id, 7, fx.guardianId);
+        await createEnrollment(fx.institution.id, numbered.id, fx.rosterCourse.id, fx.year.id, fx.guardianId);
         const first = await createStudent(fx.institution.id, 'SIN NUMERO ALFA');
-        await createEnrollment(fx.institution.id, first.id, fx.rosterCourse.id, fx.year.id, null, fx.guardianId);
+        await createEnrollment(fx.institution.id, first.id, fx.rosterCourse.id, fx.year.id, fx.guardianId);
         const second = await createStudent(fx.institution.id, 'SIN NUMERO BRAVO');
-        await createEnrollment(fx.institution.id, second.id, fx.rosterCourse.id, fx.year.id, null, fx.guardianId);
+        await createEnrollment(fx.institution.id, second.id, fx.rosterCourse.id, fx.year.id, fx.guardianId);
 
         const listed = await request(
           'GET',
@@ -1486,8 +1454,7 @@ test('a withdrawn enrollment is not part of the rosters', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'REVERTIDO EN LISTA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.rosterCourse.id, fx.year.id, 3, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.rosterCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
         await request('POST', `/api/student-withdrawals/${created.body.id}/revert`, {
           token: fx.token, institutionId: fx.institution.id,
@@ -1522,12 +1489,10 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const withdrawnStudent = await createStudent(fx.institution.id, 'FALTAS RETIRADO');
         const withdrawn = await createEnrollment(
-          fx.institution.id, withdrawnStudent.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, withdrawnStudent.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const activeStudent = await createStudent(fx.institution.id, 'FALTAS ACTIVO');
         const active = await createEnrollment(
-          fx.institution.id, activeStudent.id, fx.windowCourse.id, fx.year.id, 2, fx.guardianId,
-        );
+          fx.institution.id, activeStudent.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, withdrawn.id, '2026-07-20');
         await insertAbsence(fx.institution.id, active.id, '2026-07-20');
 
@@ -1549,8 +1514,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'JUSTIFICACION COMPLETA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const first = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-10');
         const second = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-15');
         const justification = await insertJustification(
@@ -1578,8 +1542,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'JUSTIFICACION PARTIDA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const inside = await insertAbsence(fx.institution.id, enrollment.id, Q2_END);
         const outside = await insertAbsence(fx.institution.id, enrollment.id, Q3_START);
         const justification = await insertJustification(
@@ -1613,8 +1576,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'JUSTIFICACION FUERA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const outside = await insertAbsence(fx.institution.id, enrollment.id, Q3_START);
         const justification = await insertJustification(
           fx.institution.id, enrollment.id, 'FUERA DE VENTANA', [outside],
@@ -1637,8 +1599,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'JUSTIFICACION SIN FALTAS');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const deleted = await insertAbsence(fx.institution.id, enrollment.id, Q2_END);
         await AppDataSource.query(
           `UPDATE absences SET deleted_at = now(), is_active = FALSE WHERE id = $1`,
@@ -1665,8 +1626,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'JUSTIFICACION POR RANGO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const inside = await insertAbsence(fx.institution.id, enrollment.id, Q2_END);
         const outside = await insertAbsence(fx.institution.id, enrollment.id, Q3_START);
         const justification = await insertJustification(
@@ -1693,8 +1653,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'CITACIONES VENTANA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const inside = await insertCitation(fx.institution.id, enrollment.id, fx.guardianId, '2026-07-15', '08:00');
         const outside = await insertCitation(fx.institution.id, enrollment.id, fx.guardianId, '2026-07-16', '09:00');
 
@@ -1717,8 +1676,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'TODO OCULTO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const absence = await insertAbsence(fx.institution.id, enrollment.id, '2026-06-30');
         const justification = await insertJustification(
           fx.institution.id, enrollment.id, 'OCULTA', [absence],
@@ -1753,8 +1711,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'JUSTIFICACION ACTIVA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const live = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-10');
         const deleted = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-12');
         await AppDataSource.query(
@@ -1780,8 +1737,7 @@ test('the records of a withdrawn enrollment outside its window leave the lists',
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'CITACIONES FUERA DE AMBITO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertCitation(fx.institution.id, enrollment.id, fx.guardianId, '2026-07-16', '09:00');
 
         await withdraw(fx, enrollment.id, {
@@ -1826,8 +1782,7 @@ test('the figures of a withdrawn enrollment only count the records inside its wi
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'TABLERO RETIRADO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const before = await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25', 'F');
         const onDay = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-15', 'F');
         const after = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20', 'AT');
@@ -1876,8 +1831,7 @@ test('the figures of a withdrawn enrollment only count the records inside its wi
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'COHERENCIA DE CIFRAS');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const before = await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25', 'F');
         const after = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20', 'F');
         const justification = await insertJustification(
@@ -1917,8 +1871,7 @@ test('the figures of a withdrawn enrollment only count the records inside its wi
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'INFORME VENTANA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25', 'F');
         await insertAbsence(fx.institution.id, enrollment.id, '2026-07-15', 'F');
         await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20', 'AT');
@@ -1948,8 +1901,7 @@ test('the figures of a withdrawn enrollment only count the records inside its wi
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'INFORME POSTERIOR');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20', 'F');
 
         await withdraw(fx, enrollment.id, {
@@ -1976,8 +1928,7 @@ test('the figures of a withdrawn enrollment only count the records inside its wi
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'INFORME ANIO COMPLETO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25', 'F');
 
         await withdraw(fx, enrollment.id, {
@@ -2004,8 +1955,7 @@ test('the figures of a withdrawn enrollment only count the records inside its wi
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'FIGURAS REVERTIDAS');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25', 'F');
         await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20', 'AT');
 
@@ -2054,12 +2004,10 @@ test('the roster handed to the parsers leaves out the withdrawn enrollments', as
         const fx = await createFixture();
         const withdrawnStudent = await createStudent(fx.institution.id, 'VOZ RETIRADO');
         const withdrawn = await createEnrollment(
-          fx.institution.id, withdrawnStudent.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, withdrawnStudent.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const activeStudent = await createStudent(fx.institution.id, 'VOZ ACTIVO');
         const active = await createEnrollment(
-          fx.institution.id, activeStudent.id, fx.windowCourse.id, fx.year.id, 2, fx.guardianId,
-        );
+          fx.institution.id, activeStudent.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         await withdraw(fx, withdrawn.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
@@ -2073,12 +2021,10 @@ test('the roster handed to the parsers leaves out the withdrawn enrollments', as
         const fx = await createFixture();
         const withdrawnStudent = await createStudent(fx.institution.id, 'FOTO RETIRADO');
         const withdrawn = await createEnrollment(
-          fx.institution.id, withdrawnStudent.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, withdrawnStudent.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const activeStudent = await createStudent(fx.institution.id, 'FOTO ACTIVO');
         const active = await createEnrollment(
-          fx.institution.id, activeStudent.id, fx.windowCourse.id, fx.year.id, 2, fx.guardianId,
-        );
+          fx.institution.id, activeStudent.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         await withdraw(fx, withdrawn.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
@@ -2115,8 +2061,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ESCRITURA FALTAS');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const inside = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-10');
         const outside = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20');
 
@@ -2172,8 +2117,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ESCRITURA JUSTIFICACIONES');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const absence = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-10');
         const justification = await insertJustification(
           fx.institution.id, enrollment.id, 'MOTIVO', [absence],
@@ -2227,8 +2171,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ADJUNTOS JUSTIFICACION');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const absence = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-10');
         const justification = await insertJustification(
           fx.institution.id, enrollment.id, 'MOTIVO', [absence],
@@ -2274,8 +2217,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ESCRITURA CITACIONES');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const citation = await insertCitation(
           fx.institution.id, enrollment.id, fx.guardianId, '2026-07-10', '08:00',
         );
@@ -2324,8 +2266,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ADJUNTOS CITACION');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const citation = await insertCitation(
           fx.institution.id, enrollment.id, fx.guardianId, '2026-07-10', '08:00',
         );
@@ -2370,14 +2311,13 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ESCRITURA MATRICULA');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
         const updated = await request('PUT', `/api/enrollments/${enrollment.id}`, {
           token: fx.token, institutionId: fx.institution.id,
-          body: { rosterNumber: 9 },
+          body: { studentPhone: '0988888888' },
         });
         assert.equal(updated.status, 409);
         assert.equal(updated.body.error, 'La matrícula está retirada');
@@ -2389,10 +2329,10 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         assert.equal(deleted.body.error, 'La matrícula está retirada');
 
         const rows = await AppDataSource.query(
-          `SELECT roster_number, deleted_at FROM enrollments WHERE id = $1`,
+          `SELECT student_phone, deleted_at FROM enrollments WHERE id = $1`,
           [enrollment.id],
         );
-        assert.equal(rows[0].roster_number, 1, 'the enrollment did not change');
+        assert.equal(rows[0].student_phone, null, 'the enrollment did not change');
         assert.equal(rows[0].deleted_at, null, 'the enrollment was not deleted');
       },
     },
@@ -2402,8 +2342,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'FUERA DE ALCANCE');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
         const foreign = await request('POST', '/api/absences', {
@@ -2431,8 +2370,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'FUERA DE ALCANCE REGISTROS');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const absence = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-10');
         const justification = await insertJustification(
           fx.institution.id, enrollment.id, 'MOTIVO', [absence],
@@ -2467,7 +2405,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
 
           const enrollmentUpdate = await request('PUT', `/api/enrollments/${enrollment.id}`, {
             token: caller.token, institutionId: caller.institutionId,
-            body: { rosterNumber: 9 },
+            body: { studentPhone: '0988888888' },
           });
           assert.equal(enrollmentUpdate.status, 404, `enrollment update from ${caller.label}`);
         }
@@ -2483,10 +2421,10 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         );
         assert.equal(citations[0].count, 0, 'no citation was added');
         const enrollments = await AppDataSource.query(
-          `SELECT roster_number FROM enrollments WHERE id = $1`,
+          `SELECT student_phone FROM enrollments WHERE id = $1`,
           [enrollment.id],
         );
-        assert.equal(enrollments[0].roster_number, 1, 'the enrollment did not change');
+        assert.equal(enrollments[0].student_phone, null, 'the enrollment did not change');
       },
     },
     {
@@ -2495,8 +2433,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ADJUNTO NO ENCONTRADO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const absence = await insertAbsence(fx.institution.id, enrollment.id, '2026-07-10');
         const justification = await insertJustification(
           fx.institution.id, enrollment.id, 'MOTIVO', [absence],
@@ -2540,8 +2477,7 @@ test('reinstating an enrollment brings back its data and its writability', async
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'REVERTIDO TRIMESTRE');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25');
         await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20');
         await insertCitation(fx.institution.id, enrollment.id, fx.guardianId, '2026-07-20', '08:00');
@@ -2585,8 +2521,7 @@ test('reinstating an enrollment brings back its data and its writability', async
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'REVERTIDO ANIO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25');
 
         const created = await withdraw(fx, enrollment.id, {
@@ -2609,8 +2544,7 @@ test('reinstating an enrollment brings back its data and its writability', async
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'REVERTIDO Y VUELTO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25');
         await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20');
 
@@ -2652,16 +2586,13 @@ test('the students of an institution can be filtered by academic year', async (t
         const fx = await createFixture();
         const withdrawnOnly = await createStudent(fx.institution.id, 'SOLO RETIRADO');
         await createEnrollment(
-          fx.institution.id, withdrawnOnly.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, withdrawnOnly.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const active = await createStudent(fx.institution.id, 'ESTUDIANTE ACTIVO');
         await createEnrollment(
-          fx.institution.id, active.id, fx.windowCourse.id, fx.year.id, 2, fx.guardianId,
-        );
+          fx.institution.id, active.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const foreign = await createStudent(fx.otherInstitution.id, 'ESTUDIANTE AJENO');
         await createEnrollment(
-          fx.otherInstitution.id, foreign.id, fx.foreignCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.otherInstitution.id, foreign.id, fx.foreignCourse.id, fx.year.id, fx.guardianId);
 
         await withdraw(fx, (await AppDataSource.query(
           `SELECT id FROM enrollments WHERE student_id = $1`, [withdrawnOnly.id],
@@ -2683,12 +2614,10 @@ test('the students of an institution can be filtered by academic year', async (t
         const fx = await createFixture();
         const withdrawn = await createStudent(fx.institution.id, 'RETIRADO DEL AÑO');
         const withdrawnEnrollment = await createEnrollment(
-          fx.institution.id, withdrawn.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, withdrawn.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const active = await createStudent(fx.institution.id, 'ACTIVO DEL AÑO');
         await createEnrollment(
-          fx.institution.id, active.id, fx.windowCourse.id, fx.year.id, 2, fx.guardianId,
-        );
+          fx.institution.id, active.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         await withdraw(fx, withdrawnEnrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
@@ -2707,11 +2636,9 @@ test('the students of an institution can be filtered by academic year', async (t
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'DOS ANOS');
         const first = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await createEnrollment(
-          fx.institution.id, student.id, fx.scopeCourse.id, fx.secondYear.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.scopeCourse.id, fx.secondYear.id, fx.guardianId);
 
         await withdraw(fx, first.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
@@ -2765,11 +2692,11 @@ test('the students of an institution can be filtered by academic year', async (t
       run: async () => {
         const fx = await createFixture();
         const alfa = await createStudent(fx.institution.id, 'ALFA BUSCABLE');
-        await createEnrollment(fx.institution.id, alfa.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId);
+        await createEnrollment(fx.institution.id, alfa.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const bravo = await createStudent(fx.institution.id, 'BRAVO BUSCABLE');
-        await createEnrollment(fx.institution.id, bravo.id, fx.windowCourse.id, fx.year.id, 2, fx.guardianId);
+        await createEnrollment(fx.institution.id, bravo.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const charlie = await createStudent(fx.institution.id, 'CHARLIE OTRO');
-        await createEnrollment(fx.institution.id, charlie.id, fx.scopeCourse.id, fx.secondYear.id, 1, fx.guardianId);
+        await createEnrollment(fx.institution.id, charlie.id, fx.scopeCourse.id, fx.secondYear.id, fx.guardianId);
 
         const listed = await request('GET', `/api/students?academic_year_id=${fx.year.id}&search=BUSCABLE`, {
           token: fx.token, institutionId: fx.institution.id,
@@ -2783,11 +2710,10 @@ test('the students of an institution can be filtered by academic year', async (t
       run: async () => {
         const fx = await createFixture();
         const inScope = await createStudent(fx.institution.id, 'DENTRO DE AMBITO');
-        await createEnrollment(fx.institution.id, inScope.id, fx.scopeCourse.id, fx.year.id, 1, fx.guardianId);
+        await createEnrollment(fx.institution.id, inScope.id, fx.scopeCourse.id, fx.year.id, fx.guardianId);
         const outOfScope = await createStudent(fx.institution.id, 'FUERA DE AMBITO');
         const outEnrollment = await createEnrollment(
-          fx.institution.id, outOfScope.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, outOfScope.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
 
         await withdraw(fx, outEnrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
@@ -2830,8 +2756,7 @@ test('the views of a withdrawal and the history of its student keep working', as
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'VISTAS DEL RETIRO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const created = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
         assert.equal(created.status, 201);
 
@@ -2870,8 +2795,7 @@ test('the views of a withdrawal and the history of its student keep working', as
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'DOBLE RETIRO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         const first = await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
         assert.equal(first.status, 201);
 
@@ -2887,8 +2811,7 @@ test('the views of a withdrawal and the history of its student keep working', as
           const fx = await createFixture();
           const student = await createStudent(fx.institution.id, `HISTORIAL ${value}`);
           const enrollment = await createEnrollment(
-            fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-          );
+            fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
           await insertAbsence(fx.institution.id, enrollment.id, '2026-06-25', 'F');
           await insertAbsence(fx.institution.id, enrollment.id, '2026-07-20', 'AT');
           const absence = await insertAbsence(fx.institution.id, enrollment.id, '2026-06-26', 'F');
@@ -2929,8 +2852,7 @@ test('the views of a withdrawal and the history of its student keep working', as
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'BORRADO RECHAZADO');
         const enrollment = await createEnrollment(
-          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, 1, fx.guardianId,
-        );
+          fx.institution.id, student.id, fx.windowCourse.id, fx.year.id, fx.guardianId);
         await withdraw(fx, enrollment.id, { withdrawalDate: WITHDRAWAL_IN_Q3 });
 
         for (const url of [

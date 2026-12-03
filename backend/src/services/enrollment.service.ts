@@ -7,7 +7,7 @@ import { AcademicYear } from '../entities/AcademicYear';
 import { Guardian } from '../entities/Guardian';
 import { recordEvents } from './domain-event.service';
 import { notWithdrawnSql, assertEnrollmentNotWithdrawn } from './enrollment-withdrawal';
-import { rosterNumberCte, rosterNumberJoin } from './roster-number';
+import { rosterNumberCte, rosterNumberJoin, rosterNumberOf } from './roster-number';
 
 const repo = () => AppDataSource.getRepository(Enrollment);
 
@@ -175,7 +175,7 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
        v.course,
        v.teacher,
        v.student_id      AS "studentId",
-       rn.roster_number  AS "rosterNumber",
+       rn.roster_position AS "rosterNumber",
        v.id_number       AS "idNumber",
        v.full_name       AS "fullName",
        v.gender,
@@ -193,7 +193,7 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
      FROM v_enrollments_detail v
      ${rosterNumberJoin('v.enrollment_id')}
      WHERE ${conditions.join(' AND ')}
-     ORDER BY v.academic_year_id DESC, v.course, rn.roster_number, v.full_name`,
+     ORDER BY v.academic_year_id DESC, v.course, rn.roster_position, v.full_name`,
     params
   );
 }
@@ -211,7 +211,7 @@ export async function findById(institutionId: number, courseIds: number[] | null
 // every later read.
 export function enrollmentSnapshot(e: {
   id: number; studentId: number; courseId: number; academicYearId: number;
-  guardianId: number | null; rosterNumber: number | null;
+  guardianId: number | null;
   studentPhone: string | null; studentEmail: string | null; isActive: boolean;
 }) {
   return {
@@ -220,7 +220,6 @@ export function enrollmentSnapshot(e: {
     courseId: e.courseId,
     academicYearId: e.academicYearId,
     guardianId: e.guardianId ?? null,
-    rosterNumber: e.rosterNumber ?? null,
     studentPhone: e.studentPhone ?? null,
     studentEmail: e.studentEmail ?? null,
     isActive: e.isActive,
@@ -229,14 +228,14 @@ export function enrollmentSnapshot(e: {
 
 export async function create(institutionId: number, courseIds: number[] | null, data: {
   studentId: number; courseId: number; academicYearId: number;
-  guardianId?: number; rosterNumber?: number;
+  guardianId?: number;
   studentPhone?: string; studentEmail?: string;
 }, createdByUserId: number | null = null) {
   await assertOwnership(institutionId, courseIds, data);
   // The enrollment and the audit event that describes it are written on the
   // same transaction: the event exists if and only if the enrollment was
   // created, and a failing event insert rolls the enrollment back.
-  return AppDataSource.transaction(async (em) => {
+  const saved = await AppDataSource.transaction(async (em) => {
     // The owners are locked in a fixed order (academic year, course,
     // student) and read again under the lock: an owner deleted since the
     // check above is a 404, and a delete of an owner started now waits until
@@ -248,21 +247,11 @@ export async function create(institutionId: number, courseIds: number[] | null, 
     for (const [owner, id] of owners) {
       if (id !== undefined && id !== null) await lockOwner(em, owner, id, institutionId, 'SHARE');
     }
-    if (!data.rosterNumber) {
-      const [row] = await em.query(
-        `SELECT COALESCE(MAX(roster_number), 0) + 1 AS next
-           FROM enrollments
-          WHERE course_id = $1 AND academic_year_id = $2 AND deleted_at IS NULL`,
-        [data.courseId, data.academicYearId]
-      );
-      data.rosterNumber = Number(row.next);
-    }
     const e = em.create(Enrollment, {
       studentId: data.studentId,
       courseId: data.courseId,
       academicYearId: data.academicYearId,
       guardianId: data.guardianId ?? null,
-      rosterNumber: data.rosterNumber,
       studentPhone: data.studentPhone ?? null,
       studentEmail: data.studentEmail ?? null,
       institutionId,
@@ -281,6 +270,11 @@ export async function create(institutionId: number, courseIds: number[] | null, 
 
     return saved;
   });
+
+  // The number of the student in the class list is the position of its name
+  // in that list, so it is read once the enrollment is committed: the class
+  // it belongs to is the one the listing shows.
+  return { ...saved, rosterNumber: await rosterNumberOf(institutionId, saved.id) };
 }
 
 type EnrollmentSnapshot = ReturnType<typeof enrollmentSnapshot>;
@@ -294,14 +288,13 @@ function enrollmentChanged(before: EnrollmentSnapshot, after: EnrollmentSnapshot
     || before.courseId !== after.courseId
     || before.academicYearId !== after.academicYearId
     || before.guardianId !== after.guardianId
-    || before.rosterNumber !== after.rosterNumber
     || before.studentPhone !== after.studentPhone
     || before.studentEmail !== after.studentEmail
     || before.isActive !== after.isActive;
 }
 
 export async function update(institutionId: number, courseIds: number[] | null, id: number, data: Partial<{
-  guardianId: number; rosterNumber: number;
+  guardianId: number;
   studentPhone: string; studentEmail: string; isActive: boolean;
 }>, actorUserId: number | null = null) {
   // Course-scope check: an enrollment outside the caller's courses is a 404.
@@ -311,7 +304,7 @@ export async function update(institutionId: number, courseIds: number[] | null, 
   // audit event and the edit share one fate: a failing event insert rolls
   // the edit back. The row lock serializes concurrent edits: each one reads
   // the "before" the previous one left.
-  return AppDataSource.transaction(async (em) => {
+  const updated = await AppDataSource.transaction(async (em) => {
     const current = await em.findOne(Enrollment, {
       where: { id, institutionId, deletedAt: IsNull() },
       lock: { mode: 'pessimistic_write' },
@@ -329,7 +322,6 @@ export async function update(institutionId: number, courseIds: number[] | null, 
     const before = enrollmentSnapshot(current);
 
     if (data.guardianId !== undefined) current.guardianId = data.guardianId;
-    if (data.rosterNumber !== undefined) current.rosterNumber = data.rosterNumber;
     if (data.studentPhone !== undefined) current.studentPhone = data.studentPhone;
     if (data.studentEmail !== undefined) current.studentEmail = data.studentEmail;
     if (data.isActive !== undefined) current.isActive = data.isActive;
@@ -353,6 +345,10 @@ export async function update(institutionId: number, courseIds: number[] | null, 
 
     return current;
   });
+
+  // The number of the student in the class list is the position of its name
+  // in that list, so it is read once the edit is committed.
+  return { ...updated, rosterNumber: await rosterNumberOf(institutionId, id) };
 }
 
 export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {

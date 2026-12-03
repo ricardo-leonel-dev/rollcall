@@ -224,7 +224,6 @@ async function createFixture(): Promise<Fixture> {
       academicYearId: year.id,
       institutionId: institution.id,
       guardianId: null,
-      rosterNumber: null,
       studentPhone: null,
       studentEmail: null,
       createdByUserId: null,

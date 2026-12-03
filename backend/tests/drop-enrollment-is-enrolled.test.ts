@@ -42,9 +42,12 @@ const YEAR_START = '2026-01-01';
 const YEAR_END = '2026-12-31';
 
 // The columns of the enrollment roster view once the legacy flag is gone.
+// The number of the list is projected only while its column is in place: the
+// migration that removes the column comes later and takes the projection out,
+// so the shape of the view depends on the database the test runs against.
 const VIEW_COLUMNS = [
   'enrollment_id', 'academic_year_id', 'academic_year', 'course_id', 'course', 'teacher',
-  'student_id', 'roster_number', 'id_number', 'full_name', 'gender', 'birth_date', 'age',
+  'student_id', 'id_number', 'full_name', 'gender', 'birth_date', 'age',
   'student_phone', 'student_email', 'guardian_id', 'guardian_name', 'guardian_phone',
   'whatsapp_link', 'guardian_email', 'is_active', 'deleted_at', 'created_at',
   'guardian_id_number', 'institution_id',
@@ -58,8 +61,27 @@ const ENROLLMENT_LIST_KEYS = [
   'whatsappLink', 'guardianEmail', 'guardianIdNumber', 'isActive',
 ];
 
+// The number of the list is not stored anymore: while the column is in place
+// the row keeps it empty, and once the migration removes it there is nothing
+// left to read.
+let rosterNumberColumnExists = false;
+
+// The columns the roster view has, in order, on the database the test runs
+// against: the projection of the number of the list is there only while its
+// column is.
+function expectedViewColumns(): string[] {
+  if (!rosterNumberColumnExists) return VIEW_COLUMNS;
+  const columns = [...VIEW_COLUMNS];
+  columns.splice(columns.indexOf('student_id') + 1, 0, 'roster_number');
+  return columns;
+}
+
 // The roster view as it was before the migration: it still carries the flag.
-const LEGACY_VIEW_SQL = `
+// The number of the list is projected only while its column is in place, so
+// the view can be created before and after the migration that removes it.
+function legacyViewSql(withRosterNumber: boolean): string {
+  const rosterProjection = withRosterNumber ? '  m.roster_number,\n' : '';
+  return `
 DROP VIEW IF EXISTS v_enrollments_detail;
 CREATE VIEW v_enrollments_detail AS
 SELECT
@@ -70,8 +92,7 @@ SELECT
   c.name              AS course,
   ca.teacher,
   e.id                AS student_id,
-  m.roster_number,
-  e.id_number,
+${rosterProjection}  e.id_number,
   e.name              AS full_name,
   e.gender,
   e.birth_date,
@@ -100,6 +121,7 @@ WHERE m.deleted_at IS NULL
   AND e.deleted_at IS NULL
   AND c.deleted_at IS NULL;
 `;
+}
 
 let baseUrl = '';
 let server: ReturnType<express.Express['listen']>;
@@ -125,8 +147,18 @@ function migrationSql(filename: string): string {
   return fs.readFileSync(migrationPath(filename), 'utf8');
 }
 
+// The migration of the legacy flag names the number of the list in the view
+// it recreates. The migration that removes that column comes later, so the
+// projection is left out when the column is gone and the migration still
+// runs on a database that has already been migrated.
+function migrationSqlForShape(): string {
+  const sql = migrationSql(MIGRATION_FILE);
+  if (rosterNumberColumnExists) return sql;
+  return sql.replace(/^[ \t]*m\.roster_number,[ \t]*\r?\n/m, '');
+}
+
 async function runMigration(): Promise<void> {
-  await AppDataSource.query(migrationSql(MIGRATION_FILE));
+  await AppDataSource.query(migrationSqlForShape());
 }
 
 // Brings the table and the view back to the shape they had before the
@@ -135,7 +167,7 @@ async function restoreLegacyState(): Promise<void> {
   await AppDataSource.query(
     `ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS is_enrolled BOOLEAN DEFAULT TRUE`,
   );
-  await AppDataSource.query(LEGACY_VIEW_SQL);
+  await AppDataSource.query(legacyViewSql(rosterNumberColumnExists));
 }
 
 async function columnNames(tableName: string): Promise<string[]> {
@@ -155,6 +187,23 @@ async function viewColumnNames(): Promise<string[]> {
       ORDER BY ordinal_position`,
   );
   return rows.map((r: any) => r.column_name);
+}
+
+// The number the list carries is not stored: while the column is in place the
+// row keeps it empty, and once the migration removes it there is nothing left
+// to read.
+async function storedNumberOf(enrollmentId: number): Promise<unknown> {
+  if (!rosterNumberColumnExists) return undefined;
+  const [row] = await AppDataSource.query(
+    `SELECT roster_number FROM enrollments WHERE id = $1`,
+    [enrollmentId],
+  );
+  return row ? row.roster_number : null;
+}
+
+async function assertNoStoredNumber(enrollmentId: number, message: string): Promise<void> {
+  const stored = await storedNumberOf(enrollmentId);
+  assert.ok(stored === null || stored === undefined, message);
 }
 
 async function cleanup(): Promise<void> {
@@ -275,13 +324,12 @@ async function insertLegacyEnrollment(
   studentId: number,
   courseId: number,
   academicYearId: number,
-  rosterNumber: number | null,
   flag: boolean | null,
 ): Promise<number> {
   const [row] = await AppDataSource.query(
-    `INSERT INTO enrollments (institution_id, student_id, course_id, academic_year_id, roster_number, is_enrolled, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6, true) RETURNING id`,
-    [institutionId, studentId, courseId, academicYearId, rosterNumber, flag],
+    `INSERT INTO enrollments (institution_id, student_id, course_id, academic_year_id, is_enrolled, is_active)
+     VALUES ($1, $2, $3, $4, $5, true) RETURNING id`,
+    [institutionId, studentId, courseId, academicYearId, flag],
   );
   return Number(row.id);
 }
@@ -292,19 +340,18 @@ async function insertEnrollment(
   studentId: number,
   courseId: number,
   academicYearId: number,
-  rosterNumber: number | null,
 ): Promise<number> {
   const [row] = await AppDataSource.query(
-    `INSERT INTO enrollments (institution_id, student_id, course_id, academic_year_id, roster_number, is_active)
-     VALUES ($1, $2, $3, $4, $5, true) RETURNING id`,
-    [institutionId, studentId, courseId, academicYearId, rosterNumber],
+    `INSERT INTO enrollments (institution_id, student_id, course_id, academic_year_id, is_active)
+     VALUES ($1, $2, $3, $4, true) RETURNING id`,
+    [institutionId, studentId, courseId, academicYearId],
   );
   return Number(row.id);
 }
 
 async function snapshotTables(institutionId: number): Promise<any> {
   const enrollments = await AppDataSource.query(
-    `SELECT id, student_id, course_id, academic_year_id, guardian_id, roster_number,
+    `SELECT id, student_id, course_id, academic_year_id, guardian_id,
             student_phone, student_email, is_active, deleted_at, created_at, updated_at,
             institution_id, created_by_user_id
        FROM enrollments WHERE institution_id = $1 ORDER BY id`,
@@ -441,6 +488,7 @@ async function createFixture(): Promise<Fixture> {
 
 before(async () => {
   await AppDataSource.initialize();
+  rosterNumberColumnExists = (await columnNames('enrollments')).includes('roster_number');
   for (const file of SUPPORT_MIGRATIONS) {
     await AppDataSource.query(migrationSql(file));
   }
@@ -483,9 +531,9 @@ test('the enrollment table and its roster view lose the legacy flag', async (t) 
   const plain = await createStudent(institution.id, 'ESTUDIANTO SIN BANDERA');
   const empty = await createStudent(institution.id, 'ESTUDIANTO CON BANDERA NULA');
 
-  const flaggedEnrollment = await insertLegacyEnrollment(institution.id, flagged.id, course.id, year.id, 1, false);
-  const plainEnrollment = await insertLegacyEnrollment(institution.id, plain.id, course.id, year.id, 2, true);
-  const emptyEnrollment = await insertLegacyEnrollment(institution.id, empty.id, course.id, year.id, 3, null);
+  const flaggedEnrollment = await insertLegacyEnrollment(institution.id, flagged.id, course.id, year.id, false);
+  const plainEnrollment = await insertLegacyEnrollment(institution.id, plain.id, course.id, year.id, true);
+  const emptyEnrollment = await insertLegacyEnrollment(institution.id, empty.id, course.id, year.id, null);
 
   const before = await snapshotTables(institution.id);
 
@@ -501,25 +549,25 @@ test('the enrollment table and its roster view lose the legacy flag', async (t) 
 
   await t.test('the view keeps its other columns in the same order', async () => {
     const columns = await viewColumnNames();
-    assert.deepEqual(columns, VIEW_COLUMNS);
+    assert.deepEqual(columns, expectedViewColumns());
     assert.ok(!columns.includes('is_enrolled'));
   });
 
   await t.test('the view still leaves out the soft deleted records', async () => {
     const deleted = await createStudent(institution.id, 'ESTUDIANTO CON MATRICULA BORRADA');
-    const deletedEnrollment = await insertEnrollment(institution.id, deleted.id, course.id, year.id, 4);
+    const deletedEnrollment = await insertEnrollment(institution.id, deleted.id, course.id, year.id);
     await AppDataSource.query(`UPDATE enrollments SET deleted_at = now() WHERE id = $1`, [deletedEnrollment]);
 
     const deletedStudent = await createStudent(institution.id, 'ESTUDIANTO BORRADO');
     const deletedStudentEnrollment = await insertEnrollment(
-      institution.id, deletedStudent.id, course.id, year.id, 5,
+      institution.id, deletedStudent.id, course.id, year.id,
     );
     await AppDataSource.query(`UPDATE students SET deleted_at = now() WHERE id = $1`, [deletedStudent.id]);
 
     const deletedCourse = await createCourse(institution.id);
     const deletedCourseStudent = await createStudent(institution.id, 'ESTUDIANTO DE CURSO BORRADO');
     const deletedCourseEnrollment = await insertEnrollment(
-      institution.id, deletedCourseStudent.id, deletedCourse.id, year.id, 6,
+      institution.id, deletedCourseStudent.id, deletedCourse.id, year.id,
     );
     await AppDataSource.query(`UPDATE courses SET deleted_at = now() WHERE id = $1`, [deletedCourse.id]);
 
@@ -552,17 +600,17 @@ test('the enrollment table and its roster view lose the legacy flag', async (t) 
     const afterSecondRun = await snapshotTables(institution.id);
     assert.deepEqual(afterSecondRun, beforeSecondRun);
     assert.ok(!(await columnNames('enrollments')).includes('is_enrolled'));
-    assert.deepEqual(await viewColumnNames(), VIEW_COLUMNS);
+    assert.deepEqual(await viewColumnNames(), expectedViewColumns());
   });
 
   await t.test('a statement that fails leaves the table and the view as they were', async () => {
     await restoreLegacyState();
 
-    const failing = migrationSql(MIGRATION_FILE).replace(
+    const failing = migrationSqlForShape().replace(
       /COMMIT;\s*$/m,
       'SELECT 1/0;\nCOMMIT;',
     );
-    assert.notEqual(failing, migrationSql(MIGRATION_FILE), 'the forced failure reached the migration');
+    assert.notEqual(failing, migrationSqlForShape(), 'the forced failure reached the migration');
 
     const runner = AppDataSource.createQueryRunner();
     await runner.connect();
@@ -600,7 +648,7 @@ test('the enrollment API neither answers nor stores the legacy flag', async (t) 
   await t.test('the listing answers with every other key and without the flag', async () => {
     const fx = await createFixture();
     await insertEnrollment(
-      fx.institution.id, fx.student.id, fx.course.id, fx.year.id, 1,
+      fx.institution.id, fx.student.id, fx.course.id, fx.year.id,
     );
 
     const listed = await request('GET', '/api/enrollments', {
@@ -633,19 +681,19 @@ test('the enrollment API neither answers nor stores the legacy flag', async (t) 
     assert.ok(!('isEnrolled' in created.body), 'the answer does not carry the flag');
 
     const rows = await AppDataSource.query(
-      `SELECT id, roster_number FROM enrollments
+      `SELECT id FROM enrollments
         WHERE institution_id = $1 AND student_id = $2 AND course_id = $3 AND academic_year_id = $4`,
       [fx.institution.id, fx.student.id, fx.course.id, fx.year.id],
     );
     assert.equal(rows.length, 1, 'the enrollment was created');
-    assert.equal(Number(rows[0].roster_number), 4);
+    await assertNoStoredNumber(Number(rows[0].id), 'the number sent in the body was not stored');
     assert.equal(await withdrawalCount(fx.institution.id), 0, 'no withdrawal was created');
   });
 
   await t.test('updating an enrollment ignores a flag sent in the body', async () => {
     const fx = await createFixture();
     const enrollmentId = await insertEnrollment(
-      fx.institution.id, fx.student.id, fx.course.id, fx.year.id, 2,
+      fx.institution.id, fx.student.id, fx.course.id, fx.year.id,
     );
 
     const updated = await request('PUT', `/api/enrollments/${enrollmentId}`, {
@@ -655,13 +703,9 @@ test('the enrollment API neither answers nor stores the legacy flag', async (t) 
     });
     assert.equal(updated.status, 200);
     assert.ok(!('isEnrolled' in updated.body), 'the answer does not carry the flag');
-    assert.equal(updated.body.rosterNumber, 7, 'the roster number moved');
+    assert.equal(updated.body.rosterNumber, 1, 'the answer carries the number of the class list');
 
-    const rows = await AppDataSource.query(
-      `SELECT roster_number FROM enrollments WHERE id = $1`,
-      [enrollmentId],
-    );
-    assert.equal(Number(rows[0].roster_number), 7);
+    await assertNoStoredNumber(enrollmentId, 'the number sent in the body was not stored');
     assert.equal(await withdrawalCount(fx.institution.id), 0, 'no withdrawal was created');
   });
 
@@ -732,7 +776,7 @@ test('the roster import ignores the enrolled column of the sheet', async (t) => 
     assert.equal(await withdrawalCount(fx.institution.id), 0, 'no withdrawal was created');
   });
 
-  await t.test('a row marked NO still updates the roster number of an enrollment', async () => {
+  await t.test('a row marked NO does not store the number of the list', async () => {
     const fx = await createBaseFixture();
     const sheetName = uniqueName('__test_dei_course_');
     const base = [
@@ -750,14 +794,15 @@ test('the roster import ignores the enrolled column of the sheet', async (t) => 
       rosterWorkbook(sheetName, ROSTER_HEADERS, [moved]), fx.token, fx.institution.id,
     );
     assert.equal(second.status, 200);
-    assert.equal(second.body.enrollmentsUpdated, 1, 'the enrollment was counted as updated');
+    assert.equal(second.body.enrollmentsUpdated, 0, 'the enrollment was not counted as updated');
     assert.deepEqual(second.body.errors, []);
 
     const rows = await AppDataSource.query(
-      `SELECT roster_number FROM enrollments WHERE institution_id = $1`,
+      `SELECT id FROM enrollments WHERE institution_id = $1`,
       [fx.institution.id],
     );
-    assert.equal(Number(rows[0].roster_number), 9);
+    assert.ok(rows.length >= 1, 'the enrollment is stored');
+    await assertNoStoredNumber(Number(rows[0].id), 'the number of the sheet was not stored');
     assert.equal(await withdrawalCount(fx.institution.id), 0, 'no withdrawal was created');
   });
 
@@ -805,11 +850,11 @@ test('the roster import keeps syncing the rows marked as enrolled', async (t) =>
     assert.deepEqual(imported.body.errors, []);
 
     const enrollments = await AppDataSource.query(
-      `SELECT roster_number, student_phone, student_email FROM enrollments WHERE institution_id = $1`,
+      `SELECT id, student_phone, student_email FROM enrollments WHERE institution_id = $1`,
       [fx.institution.id],
     );
     assert.equal(enrollments.length, 1);
-    assert.equal(Number(enrollments[0].roster_number), 1);
+    await assertNoStoredNumber(Number(enrollments[0].id), 'the number of the sheet was not stored');
     assert.equal(enrollments[0].student_phone, '0995555556');
     assert.equal(enrollments[0].student_email, 'SI@EXAMPLE.COM');
 
@@ -828,7 +873,7 @@ test('the roster import keeps syncing the rows marked as enrolled', async (t) =>
     assert.equal(guardians[0].name, 'FAMILIAR SI');
   });
 
-  await t.test('a second import updates the roster number, the phone, the email and the guardian', async () => {
+  await t.test('a second import updates the phone, the email and the guardian', async () => {
     const fx = await createBaseFixture();
     const sheetName = uniqueName('__test_dei_course_');
     const first = rosterWorkbook(sheetName, ROSTER_HEADERS, [[
@@ -854,11 +899,11 @@ test('the roster import keeps syncing the rows marked as enrolled', async (t) =>
     assert.deepEqual(updated.body.errors, []);
 
     const enrollments = await AppDataSource.query(
-      `SELECT roster_number, student_phone, student_email FROM enrollments WHERE institution_id = $1`,
+      `SELECT id, student_phone, student_email FROM enrollments WHERE institution_id = $1`,
       [fx.institution.id],
     );
     assert.equal(enrollments.length, 1);
-    assert.equal(Number(enrollments[0].roster_number), 5);
+    await assertNoStoredNumber(Number(enrollments[0].id), 'the number of the sheet was not stored');
     assert.equal(enrollments[0].student_phone, '0996666669');
     assert.equal(enrollments[0].student_email, 'SI.NUEVO@EXAMPLE.COM');
 

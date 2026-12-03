@@ -48,9 +48,8 @@ const WITHDRAWAL_DATE = '2026-07-15';
 
 // The names of the class, in the order the es-EC collation puts them in: the
 // Ñ is a letter of its own between the N and the O, and an accent does not
-// separate a word from its unaccented twin. The stored numbers of these
-// students are scrambled on purpose: the number of a class comes from the
-// name, not from the column.
+// separate a word from its unaccented twin. The number of a class comes from
+// the name of its students, not from a stored value.
 const CLASS_NAMES = ['ALVAREZ JUAN', 'CÁRDENAS BRUNO', 'PEÑA LUIS', 'PEREZ MARIA'];
 const CLASS_ORDER = ['ALVAREZ JUAN', 'CÁRDENAS BRUNO', 'PEÑA LUIS', 'PEREZ MARIA'];
 
@@ -229,7 +228,6 @@ async function createEnrollment(
   studentId: number,
   courseId: number,
   academicYearId: number,
-  rosterNumber: number | null,
 ): Promise<Enrollment> {
   const repo = AppDataSource.getRepository(Enrollment);
   return repo.save(repo.create({
@@ -238,7 +236,6 @@ async function createEnrollment(
     academicYearId,
     institutionId,
     guardianId: null,
-    rosterNumber,
     studentPhone: null,
     studentEmail: null,
     createdByUserId: null,
@@ -309,8 +306,8 @@ interface Fixture {
   students: Student[];
 }
 
-// A class of four students whose stored numbers are scrambled, so a listing
-// that reads the stored column would not answer with 1, 2, 3 and 4.
+// A class of four students, so the listing answers with the numbers 1, 2, 3
+// and 4.
 async function createFixture(): Promise<Fixture> {
   const institution = await createTestInstitution();
   const year = await createAcademicYear(institution.id);
@@ -324,14 +321,13 @@ async function createFixture(): Promise<Fixture> {
     [institution.id, 'Motivo de prueba'],
   );
 
-  const storedNumbers = [40, 10, 30, 20];
   const students: Student[] = [];
   const enrollments: Enrollment[] = [];
-  for (const [index, name] of CLASS_NAMES.entries()) {
+  for (const name of CLASS_NAMES) {
     const student = await createStudent(institution.id, name);
     students.push(student);
     enrollments.push(await createEnrollment(
-      institution.id, student.id, course.id, year.id, storedNumbers[index],
+      institution.id, student.id, course.id, year.id,
     ));
   }
 
@@ -382,18 +378,16 @@ async function createClassesFixture(): Promise<ClassesFixture> {
   const courseA = await createCourse(institution.id);
   const courseB = await createCourse(institution.id);
 
-  // The stored numbers are scrambled on purpose: the number of a class comes
-  // from the name of its students, not from the column.
-  const classes: Array<{ course: Course; year: AcademicYear; names: string[]; stored: number[] }> = [
-    { course: courseA, year, names: CLASS_NAMES, stored: [40, 10, 30, 20] },
-    { course: courseB, year, names: ['QUISPE ANA', 'ROSALES LUIS'], stored: [90, 80] },
-    { course: courseA, year: secondYear, names: ['MENDOZA SOFIA', 'NÚÑEZ DIEGO', 'ORTIZ ANA'], stored: [50, 60, 70] },
+  const classes: Array<{ course: Course; year: AcademicYear; names: string[] }> = [
+    { course: courseA, year, names: CLASS_NAMES },
+    { course: courseB, year, names: ['QUISPE ANA', 'ROSALES LUIS'] },
+    { course: courseA, year: secondYear, names: ['MENDOZA SOFIA', 'NÚÑEZ DIEGO', 'ORTIZ ANA'] },
   ];
 
   for (const c of classes) {
-    for (const [index, name] of c.names.entries()) {
+    for (const name of c.names) {
       const student = await createStudent(institution.id, name);
-      await createEnrollment(institution.id, student.id, c.course.id, c.year.id, c.stored[index]);
+      await createEnrollment(institution.id, student.id, c.course.id, c.year.id);
     }
   }
 
@@ -473,20 +467,6 @@ test('the class list numbers its students by name', async (t) => {
           numbers[pena] < numbers[perez],
           `the numbers follow the order: ${names.map((n: string, i: number) => `${n}=${numbers[i]}`).join(', ')}`,
         );
-      },
-    },
-    {
-      name: 'the stored numbers of the column are not the numbers of the class',
-      run: async () => {
-        const fx = await createFixture();
-        const stored = await AppDataSource.query(
-          `SELECT student_id, roster_number FROM enrollments WHERE institution_id = $1 ORDER BY id`,
-          [fx.institution.id],
-        );
-        assert.deepEqual(stored.map((r: any) => Number(r.roster_number)), [40, 10, 30, 20]);
-
-        const listed = await rosterOf(fx);
-        assert.deepEqual(listed.map((e: any) => e.rosterNumber), [1, 2, 3, 4]);
       },
     },
     {
