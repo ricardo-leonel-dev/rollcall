@@ -390,6 +390,16 @@ export interface PhotoAbsencePreview {
   total:    number;
 }
 
+export interface RosterImportResult {
+  coursesProcessed: number;
+  studentsCreated: number;
+  studentsUpdated: number;
+  enrollmentsCreated: number;
+  enrollmentsUpdated: number;
+  guardiansUpdated: number;
+  errors: string[];
+}
+
 export interface NotificationTemplatePlaceholder {
   key:   string;
   label: string;
