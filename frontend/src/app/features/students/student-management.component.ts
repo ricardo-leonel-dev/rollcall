@@ -12,6 +12,12 @@ import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { Enrollment, Course, RolePermission, Student } from '../../core/models/index';
 import { NO_FLAGS, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
+import {
+  STUDENT_DELETE_CONFIRM_MESSAGE,
+  deleteFailure,
+  deleteThenReload,
+  deleteTargetUrl,
+} from '../../shared/utils/delete-conflict.util';
 import { WhatsappIconComponent } from '../../shared/components/whatsapp-icon/whatsapp-icon.component';
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
@@ -336,12 +342,43 @@ export class StudentManagementComponent implements OnInit {
   deleteStudent(e: Enrollment): void {
     this.dialog.open(ConfirmDialogComponent, {
       width: '420px',
-      data: { title: 'Eliminar estudiante', message: '¿Eliminar este estudiante? También se eliminarán sus matrículas, faltas y justificaciones asociadas. Esta acción no se puede deshacer.' },
+      data: { title: 'Eliminar estudiante', message: STUDENT_DELETE_CONFIRM_MESSAGE },
     }).afterClosed().subscribe(async ok => {
       if (!ok) return;
-      await firstValueFrom(this.http.delete(`/api/students/${e.studentId}`));
-      this.notify.success('Eliminado');
-      await this.load();
+      // The delete and the reload that follows it are told apart: the record
+      // is already gone when the reload starts, so a failure of the reload
+      // never looks like a delete that did not happen.
+      await deleteThenReload({
+        remove: () => firstValueFrom(this.http.delete(deleteTargetUrl('student', e.studentId))),
+        reload: () => this.load(),
+        notify: this.notify,
+        successMessage: 'Eliminado',
+        onDeleteFailure: (err) => this.handleDeleteFailure(e, err),
+      });
+    });
+  }
+
+  // A student whose enrollments still hold records cannot be deleted: the
+  // way out is to withdraw, so the dialog offers it to whoever is allowed
+  // to. The message of the backend says that one of the enrollments is the
+  // one with records, not which one, so nothing here points at this row.
+  private handleDeleteFailure(e: Enrollment, err: unknown): void {
+    const failure = deleteFailure(err);
+    if (!failure.isConflict || !this.withdrawalFlags().canCreate) {
+      this.notify.error(failure.message);
+      return;
+    }
+    this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      data: {
+        title: 'No se puede eliminar el estudiante',
+        message: failure.message,
+        confirmLabel: 'Retirar',
+        icon: 'person_remove',
+        severity: 'primary',
+      },
+    }).afterClosed().subscribe((withdraw?: boolean) => {
+      if (withdraw) this.openWithdraw(e);
     });
   }
 }

@@ -101,11 +101,11 @@ test('deleting a student keeps its confirmation, url, toast and reload', () => {
 
   assert.match(handler, /this\.dialog\.open\(ConfirmDialogComponent, \{/);
   assert.match(handler, /title: 'Eliminar estudiante'/);
-  assert.match(handler, /message: '¿Eliminar este estudiante\?/);
+  assert.match(handler, /message: STUDENT_DELETE_CONFIRM_MESSAGE/);
   assert.match(handler, /if \(!ok\) return;/);
-  assert.match(handler, /this\.http\.delete\(`\/api\/students\/\$\{e\.studentId\}`\)/);
-  assert.match(handler, /this\.notify\.success\('Eliminado'\)/);
-  assert.match(handler, /await this\.load\(\);/);
+  assert.match(handler, /this\.http\.delete\(deleteTargetUrl\('student', e\.studentId\)\)/);
+  assert.match(handler, /successMessage: 'Eliminado'/);
+  assert.match(handler, /reload: \(\) => this\.load\(\)/);
 });
 
 // ----- The date the student is withdrawn on -----

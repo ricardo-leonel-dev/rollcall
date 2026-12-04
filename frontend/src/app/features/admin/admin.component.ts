@@ -24,6 +24,13 @@ import { CITATION_REASON_SEVERITY_OPTIONS, citationReasonSeverityBadgeClass } fr
 import { NO_FLAGS, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
 import { dateStringToDate, dateToDateString } from '../../shared/utils/date.util';
 import { withdrawalReasonsUrl } from '../../shared/utils/withdrawal.util';
+import {
+  ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE,
+  COURSE_DELETE_CONFIRM_MESSAGE,
+  deleteFailureMessage,
+  deleteThenReload,
+  deleteTargetUrl,
+} from '../../shared/utils/delete-conflict.util';
 import { rosterImportFeedback } from '../../shared/utils/roster-import.util';
 import { InstitutionDialogComponent } from './institution-dialog.component';
 import { AcademicYearDialogComponent, AcademicYearDialogResult } from './academic-year-dialog.component';
@@ -1264,11 +1271,18 @@ export class AdminComponent implements OnInit {
   deleteYear(id: number): void {
     this.dialog.open(ConfirmDialogComponent, {
       width: '420px',
-      data: { title: 'Eliminar año lectivo', message: '¿Eliminar este año lectivo? También se eliminarán las matrículas, faltas y justificaciones asociadas a él. Esta acción no se puede deshacer.' },
+      data: { title: 'Eliminar año lectivo', message: ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE },
     }).afterClosed().subscribe(async ok => {
       if (!ok) return;
-      await firstValueFrom(this.http.delete(`/api/academic-years/${id}`));
-      await this.loadAll();
+      // The delete and the reload that follows it are told apart: the record
+      // is already gone when the reload starts, so a failure of the reload
+      // never looks like a delete that did not happen.
+      await deleteThenReload({
+        remove: () => firstValueFrom(this.http.delete(deleteTargetUrl('academicYear', id))),
+        reload: () => this.loadAll(),
+        notify: this.notify,
+        onDeleteFailure: (err) => this.notify.error(deleteFailureMessage(err)),
+      });
     });
   }
 
@@ -1284,11 +1298,18 @@ export class AdminComponent implements OnInit {
   deleteCourse(id: number): void {
     this.dialog.open(ConfirmDialogComponent, {
       width: '420px',
-      data: { title: 'Eliminar curso', message: '¿Eliminar este curso? También se eliminarán las matrículas, faltas y justificaciones asociadas a él. Esta acción no se puede deshacer.' },
+      data: { title: 'Eliminar curso', message: COURSE_DELETE_CONFIRM_MESSAGE },
     }).afterClosed().subscribe(async ok => {
       if (!ok) return;
-      await firstValueFrom(this.http.delete(`/api/courses/${id}`));
-      await this.loadAll();
+      // The delete and the reload that follows it are told apart: the record
+      // is already gone when the reload starts, so a failure of the reload
+      // never looks like a delete that did not happen.
+      await deleteThenReload({
+        remove: () => firstValueFrom(this.http.delete(deleteTargetUrl('course', id))),
+        reload: () => this.loadAll(),
+        notify: this.notify,
+        onDeleteFailure: (err) => this.notify.error(deleteFailureMessage(err)),
+      });
     });
   }
 
