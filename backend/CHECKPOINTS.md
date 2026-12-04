@@ -26,7 +26,7 @@
 
 - [ ] Tests exist for the code that changed.
 - [ ] Tests exercise real behavior, not mocks of the thing under test.
-- [ ] `pnpm run build` returns green (no automated test suite configured yet — see `docs/verification.md`; update this line if one is added and `verify_command` is set).
+- [ ] `pnpm run build` returns green and the automated suite (`bash tests/run.sh`) is green — see `docs/verification.md`. `.harness.json`'s `verify_command` stays empty by design, so the suite has to be run explicitly.
 
 ## C5 — The session closed successfully
 
