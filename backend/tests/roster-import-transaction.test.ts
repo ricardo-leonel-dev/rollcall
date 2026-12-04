@@ -311,7 +311,7 @@ test('a sheet whose events fail to be written is rolled back and the other sheet
 
   assert.equal(result.errors.length, 1, 'the failed sheet is reported');
   assert.ok(
-    result.errors[0].startsWith(`Sheet ${sheetA}: `),
+    result.errors[0].startsWith(`Hoja ${sheetA}: `),
     `the error names the tab of the file: ${result.errors[0]}`,
   );
 
@@ -386,7 +386,7 @@ test('a row that fails undoes only itself and its sheet still commits', async ()
   assert.equal(result.studentsCreated, 2, 'the counters skip the failed row');
   assert.equal(result.enrollmentsCreated, 2);
   assert.equal(result.errors.length, 1);
-  assert.ok(result.errors[0].startsWith('Row 8: '), `the failed row is reported: ${result.errors[0]}`);
+  assert.ok(result.errors[0].startsWith(`Hoja ${sheet}, fila 8: `), `the failed row is reported: ${result.errors[0]}`);
 
   const students = await studentsOf(fx.institutionId);
   assert.equal(students.length, 2, 'the other rows of the sheet were committed');
@@ -397,6 +397,39 @@ test('a row that fails undoes only itself and its sheet still commits', async ()
 
   const events = await eventsOf(fx.institutionId);
   assert.equal(events.length, 2, 'the sheet recorded the events of the rows that worked');
+});
+
+test('a row that fails names the sheet it belongs to, not the first one', async () => {
+  const fx = await createInstitutionWithYear();
+  const sheetA = uniqueName('5TOA');
+  const sheetB = uniqueName('6TOB');
+  const failingName = 'FALLA SEGUNDA';
+
+  const buffer = buildWorkbook([
+    { name: sheetA, rows: [
+      { cedula: '0956789010', nombre: 'PRIMERA HOJA', sexo: 'M' },
+    ] },
+    { name: sheetB, rows: [
+      { cedula: '0956789011', nombre: 'SEGUNDA OK', sexo: 'F' },
+      { cedula: '0956789012', nombre: failingName, sexo: 'M' },
+    ] },
+  ]);
+
+  await installFailingStudentTrigger(failingName);
+  let result: Awaited<ReturnType<typeof importRoster>>;
+  try {
+    result = await importRoster(fx.institutionId, buffer);
+  } finally {
+    await removeFailingStudentTrigger();
+  }
+
+  assert.equal(result.coursesProcessed, 2, 'both sheets committed');
+  assert.equal(result.errors.length, 1, 'only the failed row is reported');
+  assert.ok(
+    result.errors[0].startsWith(`Hoja ${sheetB}, fila 8: `),
+    `the error names the second sheet and its row: ${result.errors[0]}`,
+  );
+  assert.ok(!result.errors[0].includes(sheetA), 'the error does not name the first sheet');
 });
 
 test('a sheet with more than sixty-four rows imports every row of it', async () => {

@@ -667,7 +667,7 @@ test('a failing event insert rolls the sheet of the roster import back', async (
     const res = await uploadRoster(fx.token, fx.institutionId, workbook);
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.errors.length, 1, 'the sheet that failed is reported');
-    assert.ok(String(res.body.errors[0]).startsWith('Sheet 8A: '),
+    assert.ok(String(res.body.errors[0]).startsWith('Hoja 8A: '),
       `the failed sheet is named (${res.body.errors[0]})`);
     assert.equal(res.body.coursesProcessed, 0, 'the rolled back sheet is not counted');
     assert.equal(res.body.studentsCreated, 0, 'the counters do not count the rolled back work');
@@ -697,7 +697,7 @@ test('a row that fails in the roster import undoes only itself', async () => {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.enrollmentsCreated, 1, 'the row that worked created its enrollment');
     assert.equal(res.body.errors.length, 1, 'the row that failed is reported');
-    assert.ok(String(res.body.errors[0]).includes('Row 8'), `the failed row is named (${res.body.errors[0]})`);
+    assert.ok(String(res.body.errors[0]).startsWith('Hoja 8A, fila 8: '), `the failed row is named (${res.body.errors[0]})`);
 
     const rows = await enrollmentRows(fx.institutionId);
     assert.equal(rows.length, 2, 'the enrollment of the fixture and the one of the row that worked');
