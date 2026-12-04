@@ -19,8 +19,7 @@ import { User } from '../src/entities/User';
 import { Institution } from '../src/entities/Institution';
 import { Role } from '../src/entities/Role';
 import { RolePermission } from '../src/entities/RolePermission';
-
-const JWT_SECRET = () => process.env.JWT_SECRET || 'secret';
+import { getJwtSecret } from '../src/jwt-secret';
 
 let baseUrl = '';
 let close: () => Promise<void>;
@@ -137,7 +136,7 @@ async function createTestUser(opts: {
       roleName: opts.roleName,
       institutionId: saved.institutionId,
     },
-    JWT_SECRET(),
+    getJwtSecret(),
     { expiresIn: '1h' },
   );
 

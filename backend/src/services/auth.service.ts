@@ -8,8 +8,8 @@ import { User } from '../entities/User';
 import { Role } from '../entities/Role';
 import { Institution } from '../entities/Institution';
 import { UserModule } from '../entities/UserModule';
+import { getJwtSecret } from '../jwt-secret';
 
-const JWT_SECRET = () => process.env.JWT_SECRET || 'secret';
 const JWT_EXPIRES_IN = () => process.env.JWT_EXPIRES_IN || '7d';
 
 async function getInstitutionBranding(institutionId: number | null) {
@@ -53,7 +53,7 @@ export async function login(username: string, password: string) {
     institutionId: user.institutionId,
   };
 
-  const token = jwt.sign(payload, JWT_SECRET(), { expiresIn: JWT_EXPIRES_IN() } as any);
+  const token = jwt.sign(payload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN() } as any);
 
   return {
     token,
