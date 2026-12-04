@@ -656,7 +656,7 @@ test('a failing event insert rolls the deletion back', async () => {
   }
 });
 
-test('a failing event insert rolls the roster import back', async () => {
+test('a failing event insert rolls the sheet of the roster import back', async () => {
   const fx = await createFixture();
   const workbook = rosterWorkbook([
     rosterRow('1', '1712345678', FIRST_STUDENT, '0991111111', 'juan@example.test'),
@@ -665,10 +665,21 @@ test('a failing event insert rolls the roster import back', async () => {
   await installFailingEventTrigger(fx.institutionId);
   try {
     const res = await uploadRoster(fx.token, fx.institutionId, workbook);
-    assert.equal(res.status, 500, 'the failing insert surfaces as a server error');
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.errors.length, 1, 'the sheet that failed is reported');
+    assert.ok(String(res.body.errors[0]).startsWith('Sheet 8A: '),
+      `the failed sheet is named (${res.body.errors[0]})`);
+    assert.equal(res.body.coursesProcessed, 0, 'the rolled back sheet is not counted');
+    assert.equal(res.body.studentsCreated, 0, 'the counters do not count the rolled back work');
+    assert.equal(res.body.enrollmentsCreated, 0, 'the counters do not count the rolled back work');
 
     assert.equal((await enrollmentRows(fx.institutionId)).length, 1, 'only the enrollment of the fixture is left');
     assert.equal((await eventsOf(fx.institutionId)).length, 0, 'no event was stored');
+    const students = await AppDataSource.query(
+      `SELECT name FROM students WHERE institution_id = $1 AND name IN ($2, $3)`,
+      [fx.institutionId, FIRST_STUDENT, SECOND_STUDENT],
+    );
+    assert.equal(students.length, 0, 'the students of the rolled back sheet are gone');
   } finally {
     await removeFailingEventTrigger();
   }

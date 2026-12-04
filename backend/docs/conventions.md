@@ -140,18 +140,21 @@ their first use.
   a delete of the owner started after that waits for the new enrollment and
   deletes it with the others (it is empty). `FOR SHARE` keeps concurrent
   creations from waiting on each other while still blocking the delete.
-  The roster import (`import.service` `importRoster()`, one transaction for
-  the whole workbook) follows the same rule: it locks the active academic
-  year `FOR SHARE` when it starts, each sheet's existing course `FOR SHARE`
-  before that sheet's rows, and each matched student `FOR SHARE` before
-  writing it or its enrollment; a deleted year or course fails the whole
-  import with the owner's 404, a deleted student fails only its row. The
-  rule every enrollment writer must keep: lock the enrollment's owners
-  before writing any enrollment of that owner. An enrollment `INSERT` also
-  takes `KEY SHARE` on its owners through the foreign keys, so a
-  transaction that holds enrollment rows and then inserts another one
-  without having locked that owner first can deadlock with the owner's
-  delete (which holds the owner and waits for its enrollments).
+  The roster import (`import.service` `importRoster()`, one transaction per
+  sheet of the workbook) follows the same rule: it locks the active academic
+  year `FOR SHARE` at the start of each sheet, each sheet's existing course
+  `FOR SHARE` before that sheet's rows, and each matched student `FOR SHARE`
+  before writing it or its enrollment; a deleted year or course fails the
+  sheet that finds it gone, a deleted student fails only its row. A sheet
+  that fails is rolled back with its events and reported in `errors`, and
+  the sheets already committed stay; the report only counts the work that
+  was committed. The rule every enrollment writer must keep: lock the
+  enrollment's owners before writing any enrollment of that owner. An
+  enrollment `INSERT` also takes `KEY SHARE` on its owners through the
+  foreign keys, so a transaction that holds enrollment rows and then
+  inserts another one without having locked that owner first can deadlock
+  with the owner's delete (which holds the owner and waits for its
+  enrollments).
 - A withdrawal (`student-withdrawal.service` `withdraw()`) locks its
   enrollment `FOR UPDATE` inside its transaction, answers 404 'Enrollment
   not found' when it is deleted by then, and looks up the active withdrawal
