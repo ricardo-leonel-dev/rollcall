@@ -38,6 +38,7 @@ rm -rf /tmp/test-build
   tests/history-roster-number-period-cohort.test.ts \
   tests/drop-roster-number.test.ts \
   tests/roster-import-transaction.test.ts \
+  tests/roles-write-superadmin-only.test.ts \
   tests/helpers/test-app.ts \
   tests/helpers/test-users.ts \
   tests/helpers/test-templates.ts \
@@ -66,4 +67,5 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/alphabetical-roster-numbering.test.js \
   /tmp/test-build/tests/history-roster-number-period-cohort.test.js \
   /tmp/test-build/tests/drop-roster-number.test.js \
-  /tmp/test-build/tests/roster-import-transaction.test.js
+  /tmp/test-build/tests/roster-import-transaction.test.js \
+  /tmp/test-build/tests/roles-write-superadmin-only.test.js
