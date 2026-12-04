@@ -263,7 +263,7 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
             staged.enrollmentsCreated = countersBeforeRow.enrollmentsCreated;
             staged.enrollmentsUpdated = countersBeforeRow.enrollmentsUpdated;
             staged.events.length = eventsBeforeRow;
-            staged.rowErrors.push(`Row ${r + 1}: ${err.message}`);
+            staged.rowErrors.push(`Hoja ${sheetName}, fila ${r + 1}: ${err.message}`);
           }
 
           // The savepoint is released once the row is done, so the savepoint
@@ -292,7 +292,7 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
     } catch (sheetError: any) {
       // The sheet was rolled back: its rows, its events and its counters are
       // gone, so only the sheet error survives.
-      stats.errors.push(`Sheet ${sheetName}: ${sheetError.message}`);
+      stats.errors.push(`Hoja ${sheetName}: ${sheetError.message}`);
     }
   }
 
