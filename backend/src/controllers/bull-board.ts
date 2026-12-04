@@ -5,6 +5,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { voiceAbsenceQueue } from '../queues/voice-absence.queue';
 import { photoAbsenceQueue } from '../queues/photo-absence.queue';
+import { getJwtSecret } from '../jwt-secret';
 
 export function bullBoardCookieAuth(req: Request, res: Response, next: NextFunction): void {
   const raw = req.headers.cookie ?? '';
@@ -13,7 +14,7 @@ export function bullBoardCookieAuth(req: Request, res: Response, next: NextFunct
 
   if (!token) { res.status(401).send('Sin sesión. Abre desde la app.'); return; }
   try {
-    const p = jwt.verify(token, process.env.JWT_SECRET!) as { roleName?: string };
+    const p = jwt.verify(token, getJwtSecret()) as { roleName?: string };
     if (p.roleName !== 'superadmin') { res.status(403).send('Solo superadmin'); return; }
     next();
   } catch {

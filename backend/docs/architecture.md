@@ -30,7 +30,8 @@
      properties are `camelCase`.
    - Cross-cutting: `middleware/` (auth, institution-scoping, permission
      checks, error mapping — see below), `queues/` + `workers/` (BullMQ
-     background jobs), `data-source.ts` (the single `AppDataSource`).
+     background jobs), `data-source.ts` (the single `AppDataSource`),
+     `jwt-secret.ts` (the single reader of `JWT_SECRET`, validated at startup).
    Don't put business logic in a controller, and don't add a new top-level
    `src/` folder without updating this file first. (Known drift, not a
    sanctioned exception: `controllers/jobs.controller.ts`'s `GET

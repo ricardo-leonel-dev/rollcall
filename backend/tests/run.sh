@@ -14,6 +14,7 @@ rm -rf /tmp/test-build
   --skipLibCheck \
   --rootDir . \
   --outDir /tmp/test-build \
+  src/app.ts \
   tests/notification-templates.test.ts \
   tests/message-template-catalog.test.ts \
   tests/user-modules.test.ts \
@@ -39,6 +40,7 @@ rm -rf /tmp/test-build
   tests/drop-roster-number.test.ts \
   tests/roster-import-transaction.test.ts \
   tests/roles-write-superadmin-only.test.ts \
+  tests/jwt-secret-required.test.ts \
   tests/helpers/test-app.ts \
   tests/helpers/test-users.ts \
   tests/helpers/test-templates.ts \
@@ -68,4 +70,5 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/history-roster-number-period-cohort.test.js \
   /tmp/test-build/tests/drop-roster-number.test.js \
   /tmp/test-build/tests/roster-import-transaction.test.js \
-  /tmp/test-build/tests/roles-write-superadmin-only.test.js
+  /tmp/test-build/tests/roles-write-superadmin-only.test.js \
+  /tmp/test-build/tests/jwt-secret-required.test.js

@@ -3,8 +3,7 @@ import jwt from 'jsonwebtoken';
 import { AppDataSource } from '../../src/data-source';
 import { User } from '../../src/entities/User';
 import { Role } from '../../src/entities/Role';
-
-const JWT_SECRET = () => process.env.JWT_SECRET || 'secret';
+import { getJwtSecret } from '../../src/jwt-secret';
 
 let counter = 0;
 
@@ -42,7 +41,7 @@ export async function createTestUser(opts: {
       roleName: opts.roleName ?? '',
       institutionId: saved.institutionId,
     },
-    JWT_SECRET(),
+    getJwtSecret(),
     { expiresIn: '1h' }
   );
 

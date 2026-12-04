@@ -25,6 +25,7 @@ import { RolePermission } from '../src/entities/RolePermission';
 import { UserCourse } from '../src/entities/UserCourse';
 import { createTestUser, deleteTestUsersByPrefix } from './helpers/test-users';
 import { DEFAULT_WITHDRAWAL_REASONS } from '../src/services/withdrawal-reason.service';
+import { getJwtSecret } from '../src/jwt-secret';
 
 const MIGRATION_FILE = '26_withdrawal_reasons.sql';
 
@@ -652,7 +653,7 @@ test('R9: the catalog can be read with withdrawal-reasons:read or a student-with
             roleName: 'superadmin',
             institutionId: null,
           },
-          process.env.JWT_SECRET || 'secret',
+          getJwtSecret(),
           { expiresIn: '1h' },
         );
 

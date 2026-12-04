@@ -19,8 +19,7 @@ import { User } from '../src/entities/User';
 import { Institution } from '../src/entities/Institution';
 import { Role } from '../src/entities/Role';
 import { RolePermission } from '../src/entities/RolePermission';
-
-const JWT_SECRET = () => process.env.JWT_SECRET || 'secret';
+import { getJwtSecret } from '../src/jwt-secret';
 
 let baseUrl = '';
 let close: () => Promise<void>;
@@ -137,7 +136,7 @@ async function createTestUser(opts: {
       roleName: opts.roleName,
       institutionId: saved.institutionId,
     },
-    JWT_SECRET(),
+    getJwtSecret(),
     { expiresIn: '1h' },
   );
 
@@ -264,11 +263,11 @@ test('R2/R3/R4: stats.{students,courses,users} match SELECT COUNT(*) GROUP BY in
   const expected = await dbInstitutionStats();
 
   for (const row of res.body) {
-    const exp = expected.get(row.id);
-    assert.ok(exp, `expected stats entry for institution id=${row.id}`);
-    assert.equal(row.stats.students, exp!.students, `students for institution ${row.id}`);
-    assert.equal(row.stats.courses, exp!.courses, `courses for institution ${row.id}`);
-    assert.equal(row.stats.users, exp!.users, `users for institution ${row.id}`);
+    // An institution with no rows in any table has no GROUP BY entry: expect zeros.
+    const exp = expected.get(row.id) ?? { students: 0, courses: 0, users: 0 };
+    assert.equal(row.stats.students, exp.students, `students for institution ${row.id}`);
+    assert.equal(row.stats.courses, exp.courses, `courses for institution ${row.id}`);
+    assert.equal(row.stats.users, exp.users, `users for institution ${row.id}`);
   }
 });
 
