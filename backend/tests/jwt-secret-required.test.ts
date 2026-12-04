@@ -51,7 +51,7 @@ const FOREIGN_KEY = 'secret';
 
 type ChildResult = { code: number | null; stdout: string; stderr: string };
 
-function runApp(jwtSecret: string | undefined): Promise<ChildResult> {
+async function runApp(jwtSecret: string | undefined): Promise<ChildResult> {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'jwt-secret-'));
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? '',
@@ -62,16 +62,20 @@ function runApp(jwtSecret: string | undefined): Promise<ChildResult> {
   };
   if (jwtSecret !== undefined) env.JWT_SECRET = jwtSecret;
 
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [APP_ENTRY], { cwd, env });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
-    const timer = setTimeout(() => { child.kill('SIGKILL'); }, CHILD_TIMEOUT_MS);
-    child.on('error', (err) => { clearTimeout(timer); reject(err); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
-  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [APP_ENTRY], { cwd, env });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => { stdout += chunk; });
+      child.stderr.on('data', (chunk) => { stderr += chunk; });
+      const timer = setTimeout(() => { child.kill('SIGKILL'); }, CHILD_TIMEOUT_MS);
+      child.on('error', (err) => { clearTimeout(timer); reject(err); });
+      child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
+    });
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
 }
 
 let baseUrl = '';
