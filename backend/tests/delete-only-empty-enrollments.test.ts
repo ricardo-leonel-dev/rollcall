@@ -593,21 +593,25 @@ test('a roster import racing the delete of its course or academic year neither d
     const hold = `SELECT 1 FROM ${owner.table} WHERE id = $1 FOR UPDATE`;
     const pattern = `%from ${owner.table}%for %`;
 
-    await t.test(`${owner.name}, the delete first: the import answers 404 and writes nothing`, async () => {
+    await t.test(`${owner.name}, the delete first: the import reports the sheet and writes nothing`, async () => {
       const fx = await createFixture();
       const { upload } = await importOverOwners(fx);
       const [deleted, imported] = await inOrder(hold, [owner.id(fx)], pattern,
         () => send('DELETE', owner.url(fx), fx), upload);
       assert.equal(deleted.status, 204, JSON.stringify(deleted.body));
-      assert.equal(imported.status, 404, JSON.stringify(imported.body));
-      assert.equal(imported.body.error, owner.notFound);
+      assert.equal(imported.status, 200, JSON.stringify(imported.body));
+      assert.equal(imported.body.errors.length, 1, 'the sheet that found the owner gone is reported');
+      assert.ok(String(imported.body.errors[0]).includes(owner.notFound),
+        `the error names the owner that is gone (${imported.body.errors[0]})`);
+      assert.equal(imported.body.coursesProcessed, 0, 'the rolled back sheet is not counted');
+      assert.equal(imported.body.enrollmentsCreated, 0, 'the counters do not count the rolled back work');
       assert.notEqual(await ownerDeletedAt(owner.table, owner.id(fx)), null);
       assert.deepEqual(await liveEnrollmentsUnderDeletedOwners(fx.institutionId), []);
       const [{ count }] = await AppDataSource.query(
         `SELECT count(*)::int AS count FROM students WHERE institution_id = $1 AND name LIKE 'NUEVO ALUMNO %'`,
         [fx.institutionId],
       );
-      assert.equal(count, 0, 'the import was rolled back as a whole');
+      assert.equal(count, 0, 'the sheet was rolled back as a whole');
       assert.ok(
         !(await eventsOf(fx.institutionId)).some((e) => e.event_type === 'EnrollmentCreated'),
         'no creation event',
