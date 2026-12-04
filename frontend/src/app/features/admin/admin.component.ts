@@ -11,7 +11,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom, map } from 'rxjs';
-import { AcademicYear, Course, User, Role, RolePermission, Institution, Quarter, CitationReason, WithdrawalReason } from '../../core/models/index';
+import { AcademicYear, Course, User, Role, RolePermission, Institution, Quarter, CitationReason, WithdrawalReason, RosterImportResult } from '../../core/models/index';
 import { AuthService } from '../../core/services/auth.service';
 import { InstitutionContextService } from '../../core/services/institution-context.service';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
@@ -24,6 +24,7 @@ import { CITATION_REASON_SEVERITY_OPTIONS, citationReasonSeverityBadgeClass } fr
 import { NO_FLAGS, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
 import { dateStringToDate, dateToDateString } from '../../shared/utils/date.util';
 import { withdrawalReasonsUrl } from '../../shared/utils/withdrawal.util';
+import { rosterImportFeedback } from '../../shared/utils/roster-import.util';
 import { InstitutionDialogComponent } from './institution-dialog.component';
 import { AcademicYearDialogComponent, AcademicYearDialogResult } from './academic-year-dialog.component';
 import { QuartersDialogComponent, QuartersDialogResult } from './quarters-dialog.component';
@@ -910,34 +911,41 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
             </div>
           }
 
-          @if (importResult()) {
-            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:20px;margin-top:16px">
-              <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#15803d;margin-bottom:12px">
-                <mat-icon>check_circle</mat-icon> Importación completada
+          @if (importResult(); as result) {
+            <div [style.background]="importFeedback().style.background" [style.border]="importFeedback().style.border" style="border-radius:14px;padding:20px;margin-top:16px">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:12px" [style.color]="importFeedback().style.text">
+                <mat-icon>{{importFeedback().icon}}</mat-icon> {{importFeedback().heading}}
               </div>
+              @if (importFeedback().errors.length > 0) {
+                <ul style="list-style:disc;margin:0 0 12px;padding-left:20px;max-height:220px;overflow:auto;font-size:13px;color:#b45309">
+                  @for (message of importFeedback().errors; track $index) {
+                    <li style="margin-bottom:4px">{{message}}</li>
+                  }
+                </ul>
+              }
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.coursesProcessed}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.coursesProcessed}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Cursos procesados</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.studentsCreated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.studentsCreated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Estudiantes creados</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.studentsUpdated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.studentsUpdated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Actualizados</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.enrollmentsCreated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.enrollmentsCreated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Matrículas creadas</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.enrollmentsUpdated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.enrollmentsUpdated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Matrículas actualizadas</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.guardiansUpdated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.guardiansUpdated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Representantes actualizados</div>
                 </div>
               </div>
@@ -968,7 +976,8 @@ export class AdminComponent implements OnInit {
   readonly roles = signal<Role[]>([]);
   readonly permissions = signal<RolePermission[]>([]);
   readonly importLoading = signal(false);
-  readonly importResult = signal<any>(null);
+  readonly importResult = signal<RosterImportResult | null>(null);
+  readonly importFeedback = computed(() => rosterImportFeedback(this.importResult()));
 
   private readonly _quartersByYear = signal<Map<number, Quarter[]>>(new Map());
   readonly quartersByYear = this._quartersByYear.asReadonly();
@@ -1456,9 +1465,14 @@ export class AdminComponent implements OnInit {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const result = await firstValueFrom(this.http.post<any>('/api/import/roster', fd));
+      const result = await firstValueFrom(this.http.post<RosterImportResult>('/api/import/roster', fd));
       this.importResult.set(result);
-      this.notify.success('Nómina importada correctamente', { duration: 3000 });
+      const feedback = rosterImportFeedback(result);
+      if (feedback.toastType === 'warning') {
+        this.notify.warning(feedback.toastMessage, { duration: 5000 });
+      } else {
+        this.notify.success(feedback.toastMessage, { duration: 3000 });
+      }
     } catch (err: any) {
       this.notify.error(err?.error?.error ?? 'Error al importar', { duration: 5000 });
     } finally { this.importLoading.set(false); }
