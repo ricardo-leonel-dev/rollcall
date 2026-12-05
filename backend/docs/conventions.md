@@ -123,23 +123,32 @@ their first use.
   check runs under the enrollment lock, and every record creation locks its
   enrollment first through `lockEnrollmentForNewRecord(id, em)`, which also
   rejects (404) an enrollment deleted meanwhile — so a record and the delete
-  of its enrollment never both land. The student, course and academic-year
-  deletes go through `removeEmptyEnrollmentsOf(em, ...)`: it locks all their
-  live enrollments with **one** `SELECT ... ORDER BY id FOR UPDATE` (several
-  enrollments are always locked in id order, so two deletes sharing
-  enrollments wait instead of deadlocking), rejects the whole delete when
-  any has records, and records one `EnrollmentDeleted` per enrollment.
+  of its enrollment never both land. The student delete goes through
+  `removeEmptyEnrollmentsOf(em, ...)`: it locks all its live enrollments with
+  **one** `SELECT ... ORDER BY id FOR UPDATE` (several enrollments are always
+  locked in id order, so two deletes sharing enrollments wait instead of
+  deadlocking), rejects the whole delete when any has records, and records
+  one `EnrollmentDeleted` per enrollment. The course and academic-year
+  deletes never touch their enrollments: an enrollment is related data of
+  them, so their delete is refused (409) and the enrollments stay live.
 - **Full lock order: owner -> enrollment -> records.** The owners of an
-  enrollment are its academic year, course and student. Their deletes lock
-  their own row `FOR UPDATE` first (inside `removeEmptyEnrollmentsOf`, which
-  answers the owner's 404 when it is gone meanwhile) and only then their
-  enrollments. `enrollment.service` `create()` locks the owners `FOR SHARE`
+  enrollment are its academic year, course and student. The student delete
+  locks its own row `FOR UPDATE` first (inside `removeEmptyEnrollmentsOf`,
+  which answers the owner's 404 when it is gone meanwhile) and only then its
+  enrollments. The course and academic-year deletes lock their own row
+  `FOR UPDATE` and refuse the delete (409) when a live enrollment, a
+  course-year link, a course assignment or a touched quarter points at them;
+  the academic year also locks its live quarters before that check. Every
+  writer of those rows locks the owner (or the quarter) `FOR SHARE` first,
+  so the answer cannot go stale between the check and the delete.
+  `enrollment.service` `create()` locks the owners `FOR SHARE`
   inside its transaction, always in the order academic year, course,
   student, and answers the same 404 the owner check gives ('Academic year
   not found', 'Course not found', 'Student not found') when one is deleted;
   a delete of the owner started after that waits for the new enrollment and
-  deletes it with the others (it is empty). `FOR SHARE` keeps concurrent
-  creations from waiting on each other while still blocking the delete.
+  then refuses the delete (the enrollment is related data). `FOR SHARE` keeps
+  concurrent creations from waiting on each other while still blocking the
+  delete.
   The roster import (`import.service` `importRoster()`, one transaction per
   sheet of the workbook) follows the same rule: it locks the active academic
   year `FOR SHARE` at the start of each sheet, each sheet's existing course
@@ -153,7 +162,7 @@ their first use.
   enrollment `INSERT` also takes `KEY SHARE` on its owners through the
   foreign keys, so a transaction that holds enrollment rows and then
   inserts another one without having locked that owner first can deadlock
-  with the owner's delete (which holds the owner and waits for its
+  with the student delete (which holds the student and waits for its
   enrollments).
 - A withdrawal (`student-withdrawal.service` `withdraw()`) locks its
   enrollment `FOR UPDATE` inside its transaction, answers 404 'Enrollment

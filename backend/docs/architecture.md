@@ -19,7 +19,11 @@
    - `controllers/*.controller.ts` — thin Express `Router`s. Each route
      handler is a one-liner: check permission
      (`requirePermission(resource, action)`), call the matching `services/`
-     function, send the result. No business logic here.
+     function, send the result. No business logic here. Platform-level
+     writes that no role may be granted through `role_permissions` use
+     `requireSuperadmin(message)` instead (403 for any role other than
+     superadmin, decided from the verified JWT's role name): role and
+     permission writes, and deleting an academic year or a course.
    - `services/*.service.ts` — all business logic. Not classes — a module of
      exported `async function`s (`findAll`, `findById`, `create`, `update`,
      `remove`, ...) operating on a lazily-obtained TypeORM repo

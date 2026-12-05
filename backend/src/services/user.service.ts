@@ -8,6 +8,7 @@ import { Course } from '../entities/Course';
 import { UserCourse } from '../entities/UserCourse';
 import { UserModule } from '../entities/UserModule';
 import { AcademicYear } from '../entities/AcademicYear';
+import { lockOwner } from './enrollment.service';
 
 const repo = () => AppDataSource.getRepository(User);
 
@@ -166,8 +167,22 @@ export async function setCourses(institutionId: number, userId: number, academic
   }
 
   await AppDataSource.transaction(async (em) => {
+    // The owners are read again under a shared lock: an academic year or a
+    // course deleted meanwhile is a 404, and a delete of one of them started
+    // now waits for these assignments to be written.
+    await lockOwner(em, 'academicYear', academicYearId, institutionId, 'SHARE');
+    const wanted = [...new Set(courseIds)];
+    if (wanted.length) {
+      const locked: Array<{ id: number }> = await em.query(
+        `SELECT id FROM courses WHERE id = ANY($1) AND institution_id = $2 AND deleted_at IS NULL ORDER BY id FOR SHARE`,
+        [wanted, institutionId],
+      );
+      if (locked.length !== wanted.length) {
+        throw Object.assign(new Error('One or more courses not found'), { status: 404 });
+      }
+    }
     await em.delete(UserCourse, { userId, academicYearId });
-    for (const courseId of courseIds) {
+    for (const courseId of wanted) {
       await em.save(em.create(UserCourse, { userId, courseId, academicYearId }));
     }
   });

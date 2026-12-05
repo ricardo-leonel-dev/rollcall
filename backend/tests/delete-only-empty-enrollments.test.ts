@@ -80,7 +80,7 @@ interface Fixture {
   otherEnrollmentId: number;
 }
 
-async function createFixture(): Promise<Fixture> {
+async function createFixture(opts: { withEnrollments?: boolean } = {}): Promise<Fixture> {
   const institutionId = await insertRow(
     `INSERT INTO institutions (name, is_active) VALUES ($1, true) RETURNING id`,
     [uniqueName(TEST_INST_PREFIX)],
@@ -109,8 +109,11 @@ async function createFixture(): Promise<Fixture> {
      VALUES ($1, $2, $3, $4, $5, true) RETURNING id`,
     [studentId, c, yearId, institutionId, guardianId],
   );
-  const enrollmentId = await enrollment(courseId);
-  const otherEnrollmentId = await enrollment(otherCourseId);
+  // A fixture without enrollments is used by the races whose owner must be
+  // deletable: an enrollment is related data of its course and year.
+  const withEnrollments = opts.withEnrollments ?? true;
+  const enrollmentId = withEnrollments ? await enrollment(courseId) : 0;
+  const otherEnrollmentId = withEnrollments ? await enrollment(otherCourseId) : 0;
   const { token, id: userId } = await createTestUser({
     username: uniqueName(TEST_USER_PREFIX),
     roleName: 'superadmin',
@@ -208,8 +211,10 @@ async function deletedEnrollments(fx: Fixture): Promise<number[]> {
 }
 
 // The deletes of a student, a course and an academic year of the fixture;
-// `enrollments` are the ones each one covers.
-const owners: Array<{ name: string; table: string; id: (fx: Fixture) => number; url: (fx: Fixture) => string; enrollments: (fx: Fixture) => number[] }> = [
+// `enrollments` are the ones each one covers. A course and an academic year
+// keep their enrollments as related data, so their delete is refused; only
+// the student delete takes its empty enrollments with it.
+const owners: Array<{ name: string; table: string; id: (fx: Fixture) => number; url: (fx: Fixture) => string; enrollments: (fx: Fixture) => number[]; relatedMessage?: string }> = [
   {
     name: 'a student',
     table: 'students',
@@ -223,6 +228,7 @@ const owners: Array<{ name: string; table: string; id: (fx: Fixture) => number; 
     id: (fx) => fx.courseId,
     url: (fx) => `/api/courses/${fx.courseId}`,
     enrollments: (fx) => [fx.enrollmentId],
+    relatedMessage: 'El curso tiene datos relacionados (matrículas): no se puede borrar',
   },
   {
     name: 'an academic year',
@@ -230,6 +236,7 @@ const owners: Array<{ name: string; table: string; id: (fx: Fixture) => number; 
     id: (fx) => fx.yearId,
     url: (fx) => `/api/academic-years/${fx.yearId}`,
     enrollments: (fx) => [fx.enrollmentId, fx.otherEnrollmentId],
+    relatedMessage: 'El año lectivo tiene datos relacionados (matrículas): no se puede borrar',
   },
 ];
 
@@ -327,7 +334,11 @@ test('a student, a course or an academic year with an enrollment with records ca
 
         const res = await send('DELETE', owner.url(fx), fx);
         assert.equal(res.status, 409, JSON.stringify(res.body));
-        assert.match(res.body.error, /retire/i, 'the answer points to the withdrawal instead');
+        if (owner.relatedMessage) {
+          assert.equal(res.body.error, owner.relatedMessage, 'the answer names the related data');
+        } else {
+          assert.match(res.body.error, /retire/i, 'the answer points to the withdrawal instead');
+        }
         assert.equal(await ownerDeletedAt(owner.table, owner.id(fx)), null, `the ${owner.table} row is still there`);
         assert.deepEqual(await deletedEnrollments(fx), [], 'no enrollment was deleted');
         assert.deepEqual(await eventsOf(fx.institutionId), [], 'no event was recorded');
@@ -336,8 +347,8 @@ test('a student, a course or an academic year with an enrollment with records ca
   }
 });
 
-test('a student, a course or an academic year whose enrollments are empty is deleted with one event per enrollment', async (t) => {
-  for (const owner of owners) {
+test('a student whose enrollments are empty is deleted with one event per enrollment', async (t) => {
+  for (const owner of owners.filter((o) => o.table === 'students')) {
     await t.test(owner.name, async () => {
       const fx = await createFixture();
 
@@ -356,51 +367,64 @@ test('a student, a course or an academic year whose enrollments are empty is del
   }
 });
 
-// The course and the academic year share both enrollments of the course:
-// each delete locks them with one statement in id order, so the second
-// waits for the first instead of holding one enrollment the first needs.
-test('two deletes sharing enrollments wait for each other without a deadlock', async () => {
+test('a course or an academic year whose enrollments are empty is not deleted', async (t) => {
+  for (const owner of owners.filter((o) => o.table !== 'students')) {
+    await t.test(owner.name, async () => {
+      const fx = await createFixture();
+
+      const res = await send('DELETE', owner.url(fx), fx);
+      assert.equal(res.status, 409, JSON.stringify(res.body));
+      assert.equal(res.body.error, owner.relatedMessage);
+      assert.equal(await ownerDeletedAt(owner.table, owner.id(fx)), null, `the ${owner.table} row is still there`);
+      assert.deepEqual(await deletedEnrollments(fx), [], 'no enrollment was deleted');
+      assert.deepEqual(await eventsOf(fx.institutionId), [], 'no event was recorded');
+    });
+  }
+});
+
+// The student delete locks its own enrollments; the course delete does not
+// lock them at all, so the two never wait for each other: the course delete
+// sees the enrollment still live and refuses, and the student delete takes
+// its empty enrollments with it.
+test('a student delete and a course delete that share an enrollment do not deadlock', async () => {
   const fx = await createFixture();
-  const classmate = await insertRow(
-    `INSERT INTO students (name, institution_id, is_active) VALUES ($1, $2, true) RETURNING id`,
-    [uniqueName('ALUMNO '), fx.institutionId],
-  );
-  const shared = await insertRow(
-    `INSERT INTO enrollments (student_id, course_id, academic_year_id, institution_id, is_active)
-     VALUES ($1, $2, $3, $4, true) RETURNING id`,
-    [classmate, fx.courseId, fx.yearId, fx.institutionId],
-  );
-  // The course now covers fx.enrollmentId and `shared`; the year covers
-  // those two and fx.otherEnrollmentId.
 
   const holder = AppDataSource.createQueryRunner();
   await holder.connect();
   await holder.startTransaction();
-  // The enrollment with the highest id is held, so the first delete stops
-  // after locking the lower ones.
-  await holder.query(`SELECT 1 FROM enrollments WHERE id = $1 FOR UPDATE`, [shared]);
   try {
-    const courseDelete = send('DELETE', `/api/courses/${fx.courseId}`, fx);
-    courseDelete.catch(() => {});
-    const [coursePid] = await waitForLockWaits('%from enrollments%order by id for update%', 1);
+    // The enrollment with the highest id is held, so the student delete
+    // stops after locking the lower one.
+    await holder.query(`SELECT 1 FROM enrollments WHERE id = $1 FOR UPDATE`, [fx.otherEnrollmentId]);
 
-    const yearDelete = send('DELETE', `/api/academic-years/${fx.yearId}`, fx);
-    yearDelete.catch(() => {});
-    const pids = await waitForLockWaits('%from enrollments%order by id for update%', 2);
-    const yearPid = pids.find((p) => p !== coursePid)!;
-    const [{ blockers }] = await AppDataSource.query(`SELECT pg_blocking_pids($1) AS blockers`, [yearPid]);
-    assert.deepEqual(blockers.map(Number), [coursePid], 'the year delete waits for the course delete only');
+    const studentDelete = send('DELETE', `/api/students/${fx.studentId}`, fx);
+    studentDelete.catch(() => {});
+    await waitForLockWaits('%from enrollments%order by id for update%', 1);
+
+    // The course delete does not wait for the enrollment the student delete
+    // holds: it finds the enrollment live and refuses the delete.
+    const courseDelete = await send('DELETE', `/api/courses/${fx.courseId}`, fx);
+    assert.equal(courseDelete.status, 409, JSON.stringify(courseDelete.body));
+    assert.equal(
+      courseDelete.body.error,
+      'El curso tiene datos relacionados (matrículas): no se puede borrar',
+    );
+    assert.equal(await ownerDeletedAt('courses', fx.courseId), null, 'the course is still there');
 
     await holder.commitTransaction();
-    const [courseRes, yearRes] = await Promise.all([courseDelete, yearDelete]);
-    assert.equal(courseRes.status, 204, JSON.stringify(courseRes.body));
-    assert.equal(yearRes.status, 204, JSON.stringify(yearRes.body));
+    const studentRes = await studentDelete;
+    assert.equal(studentRes.status, 204, JSON.stringify(studentRes.body));
+    assert.deepEqual(
+      await liveEnrollmentsUnderDeletedOwners(fx.institutionId),
+      [],
+      'no live enrollment is left under a deleted owner',
+    );
 
     const events = await eventsOf(fx.institutionId);
     assert.deepEqual(
       events.map((e) => Number(e.entity_id)).sort((a, b) => a - b),
-      [fx.enrollmentId, fx.otherEnrollmentId, shared].sort((a, b) => a - b),
-      'each enrollment is deleted once',
+      [fx.enrollmentId, fx.otherEnrollmentId].sort((a, b) => a - b),
+      'each enrollment of the student is deleted once',
     );
   } finally {
     if (holder.isTransactionActive) await holder.rollbackTransaction();
@@ -500,19 +524,39 @@ test('an enrollment created while its student, course or academic year is delete
     students: 'Student not found', courses: 'Course not found', academic_years: 'Academic year not found',
   };
   for (const owner of owners) {
-    // The new enrollment is of a student with no other one, in the
-    // fixture's course and year; that student is the owner deleted when the
-    // owner is a student.
+    // The new enrollment is of a student with no other one; the owner of the
+    // race is a row with no enrollment of its own, so the delete can succeed
+    // when it goes first.
     const setup = async () => {
       const fx = await createFixture();
       const newStudentId = await insertRow(
         `INSERT INTO students (name, institution_id, is_active) VALUES ($1, $2, true) RETURNING id`,
         [uniqueName('ALUMNO '), fx.institutionId],
       );
-      const ownerId = owner.table === 'students' ? newStudentId : owner.id(fx);
-      const url = owner.table === 'students' ? `/api/students/${newStudentId}` : owner.url(fx);
+      let ownerId = owner.table === 'students' ? newStudentId : owner.id(fx);
+      let courseId = fx.courseId;
+      let academicYearId = fx.yearId;
+      if (owner.table === 'courses') {
+        ownerId = await insertRow(
+          `INSERT INTO courses (name, institution_id, shift, is_active) VALUES ($1, $2, 'MATUTINA', true) RETURNING id`,
+          [uniqueName('__test_doee_course_'), fx.institutionId],
+        );
+        courseId = ownerId;
+      } else if (owner.table === 'academic_years') {
+        ownerId = await insertRow(
+          `INSERT INTO academic_years (name, institution_id, start_date, end_date, is_active)
+           VALUES ($1, $2, '2026-01-01', '2026-12-31', false) RETURNING id`,
+          [`Y${++counter}`, fx.institutionId],
+        );
+        academicYearId = ownerId;
+      }
+      const url = owner.table === 'students'
+        ? `/api/students/${newStudentId}`
+        : owner.table === 'courses'
+          ? `/api/courses/${ownerId}`
+          : `/api/academic-years/${ownerId}`;
       const create = () => send('POST', '/api/enrollments', fx, {
-        studentId: newStudentId, courseId: fx.courseId, academicYearId: fx.yearId,
+        studentId: newStudentId, courseId, academicYearId,
       });
       return { fx, ownerId, url, create, hold: `SELECT 1 FROM ${owner.table} WHERE id = $1 FOR UPDATE` };
     };
@@ -533,18 +577,29 @@ test('an enrollment created while its student, course or academic year is delete
       );
     });
 
-    await t.test(`${owner.name}, the creation first: the delete removes the new empty enrollment`, async () => {
+    await t.test(`${owner.name}, the creation first: the delete refuses the owner that now has the enrollment`, async () => {
       const { fx, ownerId, url, create, hold } = await setup();
       const [created, deleted] = await inOrder(hold, [ownerId], pattern,
         create, () => send('DELETE', url, fx));
       assert.equal(created.status, 201, JSON.stringify(created.body));
-      assert.equal(deleted.status, 204, JSON.stringify(deleted.body));
-      assert.notEqual(await ownerDeletedAt(owner.table, ownerId), null);
-      const [row] = await AppDataSource.query(`SELECT deleted_at FROM enrollments WHERE id = $1`, [created.body.id]);
-      assert.notEqual(row.deleted_at, null, 'the new enrollment is deleted with its owner');
-      assert.deepEqual(await liveEnrollmentsUnderDeletedOwners(fx.institutionId), []);
-      const events = (await eventsOf(fx.institutionId)).filter((e) => Number(e.entity_id) === Number(created.body.id));
-      assert.deepEqual(events.map((e) => e.event_type), ['EnrollmentCreated', 'EnrollmentDeleted']);
+      if (owner.relatedMessage) {
+        assert.equal(deleted.status, 409, JSON.stringify(deleted.body));
+        assert.equal(deleted.body.error, owner.relatedMessage);
+        assert.equal(await ownerDeletedAt(owner.table, ownerId), null, `the ${owner.table} row is still there`);
+        const [row] = await AppDataSource.query(`SELECT deleted_at FROM enrollments WHERE id = $1`, [created.body.id]);
+        assert.equal(row.deleted_at, null, 'the new enrollment is still live');
+        assert.deepEqual(await liveEnrollmentsUnderDeletedOwners(fx.institutionId), []);
+        const events = (await eventsOf(fx.institutionId)).filter((e) => Number(e.entity_id) === Number(created.body.id));
+        assert.deepEqual(events.map((e) => e.event_type), ['EnrollmentCreated'], 'the creation is the only event');
+      } else {
+        assert.equal(deleted.status, 204, JSON.stringify(deleted.body));
+        assert.notEqual(await ownerDeletedAt(owner.table, ownerId), null);
+        const [row] = await AppDataSource.query(`SELECT deleted_at FROM enrollments WHERE id = $1`, [created.body.id]);
+        assert.notEqual(row.deleted_at, null, 'the new enrollment is deleted with its owner');
+        assert.deepEqual(await liveEnrollmentsUnderDeletedOwners(fx.institutionId), []);
+        const events = (await eventsOf(fx.institutionId)).filter((e) => Number(e.entity_id) === Number(created.body.id));
+        assert.deepEqual(events.map((e) => e.event_type), ['EnrollmentCreated', 'EnrollmentDeleted']);
+      }
     });
   }
 });
@@ -583,18 +638,15 @@ async function importOverOwners(fx: Fixture): Promise<{ courseName: string; uplo
 
 test('a roster import racing the delete of its course or academic year neither deadlocks nor leaves an enrollment under a deleted owner', async (t) => {
   const cases = [
-    { name: 'the course', table: 'courses', id: (fx: Fixture) => fx.courseId, url: (fx: Fixture) => `/api/courses/${fx.courseId}`, notFound: 'Course not found' },
-    { name: 'the academic year', table: 'academic_years', id: (fx: Fixture) => fx.yearId, url: (fx: Fixture) => `/api/academic-years/${fx.yearId}`, notFound: 'Academic year not found' },
+    { name: 'the course', table: 'courses', id: (fx: Fixture) => fx.courseId, url: (fx: Fixture) => `/api/courses/${fx.courseId}`, notFound: 'Course not found', relatedMessage: 'El curso tiene datos relacionados (matrículas): no se puede borrar' },
+    { name: 'the academic year', table: 'academic_years', id: (fx: Fixture) => fx.yearId, url: (fx: Fixture) => `/api/academic-years/${fx.yearId}`, notFound: 'Academic year not found', relatedMessage: 'El año lectivo tiene datos relacionados (matrículas): no se puede borrar' },
   ];
-  const liveOfInstitution = async (fx: Fixture) => AppDataSource.query(
-    `SELECT id FROM enrollments WHERE institution_id = $1 AND deleted_at IS NULL`, [fx.institutionId],
-  );
   for (const owner of cases) {
     const hold = `SELECT 1 FROM ${owner.table} WHERE id = $1 FOR UPDATE`;
     const pattern = `%from ${owner.table}%for %`;
 
     await t.test(`${owner.name}, the delete first: the import reports the sheet and writes nothing`, async () => {
-      const fx = await createFixture();
+      const fx = await createFixture({ withEnrollments: false });
       const { upload } = await importOverOwners(fx);
       const [deleted, imported] = await inOrder(hold, [owner.id(fx)], pattern,
         () => send('DELETE', owner.url(fx), fx), upload);
@@ -618,21 +670,25 @@ test('a roster import racing the delete of its course or academic year neither d
       );
     });
 
-    await t.test(`${owner.name}, the import first: the delete removes the imported enrollments`, async () => {
-      const fx = await createFixture();
+    await t.test(`${owner.name}, the import first: the delete refuses the owner that now has the imported enrollments`, async () => {
+      const fx = await createFixture({ withEnrollments: false });
       const { upload } = await importOverOwners(fx);
       const [imported, deleted] = await inOrder(hold, [owner.id(fx)], pattern,
         upload, () => send('DELETE', owner.url(fx), fx));
       assert.equal(imported.status, 200, JSON.stringify(imported.body));
       assert.deepEqual(imported.body.errors, []);
-      assert.equal(imported.body.enrollmentsUpdated, 1, 'the existing enrollment was written');
-      assert.equal(imported.body.enrollmentsCreated, 1, 'the new enrollment was inserted');
-      assert.equal(deleted.status, 204, JSON.stringify(deleted.body));
-      assert.notEqual(await ownerDeletedAt(owner.table, owner.id(fx)), null);
+      assert.equal(imported.body.enrollmentsUpdated, 0, 'there was no enrollment to write');
+      assert.equal(imported.body.enrollmentsCreated, 2, 'the sheet enrolled its two students');
+      assert.equal(deleted.status, 409, JSON.stringify(deleted.body));
+      assert.equal(deleted.body.error, owner.relatedMessage);
+      assert.equal(await ownerDeletedAt(owner.table, owner.id(fx)), null, `the ${owner.table} row is still there`);
+      assert.deepEqual(await deletedEnrollments(fx), [], 'no enrollment was deleted');
+      const [{ live }] = await AppDataSource.query(
+        `SELECT count(*)::int AS live FROM enrollments WHERE institution_id = $1 AND deleted_at IS NULL`,
+        [fx.institutionId],
+      );
+      assert.equal(live, 2, 'the imported enrollments stay live');
       assert.deepEqual(await liveEnrollmentsUnderDeletedOwners(fx.institutionId), []);
-      if (owner.table === 'academic_years') {
-        assert.deepEqual(await liveOfInstitution(fx), [], 'every enrollment of the year is deleted');
-      }
     });
   }
 });
