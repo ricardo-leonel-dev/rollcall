@@ -27,9 +27,9 @@ import { withdrawalReasonsUrl } from '../../shared/utils/withdrawal.util';
 import {
   ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE,
   COURSE_DELETE_CONFIRM_MESSAGE,
-  deleteFailureMessage,
   deleteThenReload,
   deleteTargetUrl,
+  superadminDeleteFailureMessage,
 } from '../../shared/utils/delete-conflict.util';
 import { rosterImportFeedback } from '../../shared/utils/roster-import.util';
 import { InstitutionDialogComponent } from './institution-dialog.component';
@@ -513,7 +513,9 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                   <button mat-icon-button style="color:var(--accent)" title="Marcar como año activo" (click)="activateYear(y.id)"><mat-icon>check_circle</mat-icon></button>
                 }
                 <button mat-icon-button style="color:var(--muted-strong)" (click)="openYearDialog(y)"><mat-icon>edit</mat-icon></button>
-                <button mat-icon-button style="color:#b91c1c" (click)="deleteYear(y.id)"><mat-icon>delete_outline</mat-icon></button>
+                @if (auth.isSuperAdmin()) {
+                  <button mat-icon-button style="color:#b91c1c" aria-label="Eliminar año lectivo" (click)="deleteYear(y.id)"><mat-icon>delete_outline</mat-icon></button>
+                }
               </div>
             </div>
           }
@@ -554,7 +556,9 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                     <td><span class="badge-info">{{c.shift}}</span></td>
                     <td>
                       <button mat-icon-button style="color:var(--muted-strong)" (click)="openCourseDialog(c)"><mat-icon>edit</mat-icon></button>
-                      <button mat-icon-button style="color:#b91c1c" (click)="deleteCourse(c.id)"><mat-icon>delete_outline</mat-icon></button>
+                      @if (auth.isSuperAdmin()) {
+                        <button mat-icon-button style="color:#b91c1c" aria-label="Eliminar curso" (click)="deleteCourse(c.id)"><mat-icon>delete_outline</mat-icon></button>
+                      }
                     </td>
                   </tr>
                 }
@@ -571,7 +575,9 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                 </div>
                 <div class="admin-row-actions">
                   <button mat-icon-button style="color:var(--muted-strong)" (click)="openCourseDialog(c)"><mat-icon>edit</mat-icon></button>
-                  <button mat-icon-button style="color:#b91c1c" (click)="deleteCourse(c.id)"><mat-icon>delete_outline</mat-icon></button>
+                  @if (auth.isSuperAdmin()) {
+                    <button mat-icon-button style="color:#b91c1c" aria-label="Eliminar curso" (click)="deleteCourse(c.id)"><mat-icon>delete_outline</mat-icon></button>
+                  }
                 </div>
               </div>
             }
@@ -1281,7 +1287,10 @@ export class AdminComponent implements OnInit {
         remove: () => firstValueFrom(this.http.delete(deleteTargetUrl('academicYear', id))),
         reload: () => this.loadAll(),
         notify: this.notify,
-        onDeleteFailure: (err) => this.notify.error(deleteFailureMessage(err)),
+        // The delete of an academic year is reserved to the superadmin: a 403
+        // (the role changed while the screen was open) and a 409 (the year
+        // still holds records) both carry the reason of the backend.
+        onDeleteFailure: (err) => this.notify.error(superadminDeleteFailureMessage(err)),
       });
     });
   }
@@ -1308,7 +1317,10 @@ export class AdminComponent implements OnInit {
         remove: () => firstValueFrom(this.http.delete(deleteTargetUrl('course', id))),
         reload: () => this.loadAll(),
         notify: this.notify,
-        onDeleteFailure: (err) => this.notify.error(deleteFailureMessage(err)),
+        // The delete of a course is reserved to the superadmin: a 403 (the
+        // role changed while the screen was open) and a 409 (the course still
+        // holds records) both carry the reason of the backend.
+        onDeleteFailure: (err) => this.notify.error(superadminDeleteFailureMessage(err)),
       });
     });
   }
