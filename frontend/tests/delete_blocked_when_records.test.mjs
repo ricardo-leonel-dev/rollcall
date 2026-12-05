@@ -130,11 +130,16 @@ test('only a refusal is read as a refusal', () => {
 });
 
 // ----- The confirmation texts -----
+//
+// The confirmation of the course and of the academic year states another
+// rule now: the backend refuses the delete when the record holds records
+// (matrículas, trimestres, asignaciones), and only the superadmin may try.
+// That text is asserted in
+// tests/academic_year_course_delete_superadmin_ui.test.mjs; here stays the
+// student, whose rule did not change.
 
 const CONFIRM_TEXTS = [
   ['el estudiante', STUDENT_DELETE_CONFIRM_MESSAGE],
-  ['el curso', COURSE_DELETE_CONFIRM_MESSAGE],
-  ['el año lectivo', ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE],
 ];
 
 test('no confirmation text promises that the records of the others go away', () => {
@@ -145,7 +150,7 @@ test('no confirmation text promises that the records of the others go away', () 
   }
 });
 
-test('every confirmation text states the rule of the new delete', () => {
+test('the confirmation of the student states the rule of the new delete', () => {
   for (const [what, text] of CONFIRM_TEXTS) {
     assert.match(text, /Solo se elimina si/, `${what} states when it can be deleted`);
     assert.match(text, /faltas, atrasos, justificaciones, citaciones o un retiro registrado/, `${what} names the records`);
@@ -153,12 +158,8 @@ test('every confirmation text states the rule of the new delete', () => {
   }
 });
 
-test('only the student text points at Retirar; course and year say the delete is refused', () => {
+test('the confirmation of the student points at Retirar', () => {
   assert.match(STUDENT_DELETE_CONFIRM_MESSAGE, /usa Retirar/, 'the student points at the way out');
-  for (const [what, text] of CONFIRM_TEXTS.slice(1)) {
-    assert.doesNotMatch(text, /Retirar/, `${what} does not offer Retirar`);
-    assert.match(text, /Si tienen registros, no se podrá eliminar/, `${what} says it cannot be deleted`);
-  }
 });
 
 test('the three screens ask for the delete with the text of the rule', () => {
@@ -213,18 +214,10 @@ const deleteYear = readMethod(adminSource, 'deleteYear(id: number): void');
 
 test('the delete of the course asks the backend for that course', () => {
   assert.match(deleteCourse, /this\.http\.delete\(deleteTargetUrl\('course', id\)\)/);
-  assert.match(deleteCourse, /this\.notify\.error\(deleteFailureMessage\(err\)\)/);
 });
 
 test('the delete of the academic year asks the backend for that year', () => {
   assert.match(deleteYear, /this\.http\.delete\(deleteTargetUrl\('academicYear', id\)\)/);
-  assert.match(deleteYear, /this\.notify\.error\(deleteFailureMessage\(err\)\)/);
-});
-
-test('the course and the academic year show the message of the backend when the delete is refused', () => {
-  for (const [what, method] of [['el curso', deleteCourse], ['el año lectivo', deleteYear]]) {
-    assert.match(method, /onDeleteFailure: \(err\) => this\.notify\.error\(deleteFailureMessage\(err\)\)/, `${what} shows the message of the backend`);
-  }
 });
 
 // ----- The delete and the reload that follows it -----

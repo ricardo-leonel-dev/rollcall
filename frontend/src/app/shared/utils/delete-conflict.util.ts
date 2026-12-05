@@ -50,6 +50,24 @@ export function deleteFailure(error: unknown, fallback: string = GENERIC_DELETE_
   };
 }
 
+// The delete of an academic year and the delete of a course are reserved to
+// the superadmin: the backend answers 403 to anybody else, and 409 when the
+// record still holds records (matrículas, trimestres, asignaciones). Both
+// answers carry the reason in `{ "error": "..." }`, so the reason is shown as
+// it comes. Any other failure (5xx, no answer at all) falls back to the
+// generic message.
+export const SUPERADMIN_DELETE_REFUSAL_STATUSES: readonly number[] = [403, 409];
+
+/**
+ * Message for a failed delete of an academic year or a course: the backend's
+ * `error` on 403 or 409, otherwise `fallback`.
+ */
+export function superadminDeleteFailureMessage(error: unknown, fallback: string = GENERIC_DELETE_ERROR): string {
+  const status = httpStatusOf(error);
+  if (status === null || !SUPERADMIN_DELETE_REFUSAL_STATUSES.includes(status)) return fallback;
+  return backendMessageOf(error) ?? fallback;
+}
+
 // The message of a reload that failed after the record was really deleted:
 // it names what happened, so nobody reads it as a failed delete.
 export const RELOAD_AFTER_DELETE_ERROR = 'El borrado se hizo, pero no se pudo recargar la lista';
@@ -116,7 +134,7 @@ export const STUDENT_DELETE_CONFIRM_MESSAGE =
   '¿Eliminar este estudiante? Solo se elimina si sus matrículas no tienen faltas, atrasos, justificaciones, citaciones o un retiro registrado. Si tienen registros, usa Retirar. Esta acción no se puede deshacer.';
 
 export const COURSE_DELETE_CONFIRM_MESSAGE =
-  '¿Eliminar este curso? Solo se elimina si sus matrículas no tienen faltas, atrasos, justificaciones, citaciones o un retiro registrado. Si tienen registros, no se podrá eliminar. Esta acción no se puede deshacer.';
+  '¿Eliminar este curso? Solo se elimina si no tiene matrículas, años lectivos asignados ni usuarios asignados. Si tiene alguno, no se podrá eliminar. Esta acción no se puede deshacer.';
 
 export const ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE =
-  '¿Eliminar este año lectivo? Solo se elimina si sus matrículas no tienen faltas, atrasos, justificaciones, citaciones o un retiro registrado. Si tienen registros, no se podrá eliminar. Esta acción no se puede deshacer.';
+  '¿Eliminar este año lectivo? Solo se elimina si no tiene matrículas, trimestres con fechas o descripción, cursos asignados ni usuarios asignados. Si tiene alguno, no se podrá eliminar. Esta acción no se puede deshacer.';

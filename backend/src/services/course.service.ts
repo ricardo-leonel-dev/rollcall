@@ -1,7 +1,8 @@
 import { AppDataSource } from '../data-source';
 import { Course } from '../entities/Course';
 import { In, IsNull } from 'typeorm';
-import { removeEmptyEnrollmentsOf } from './enrollment.service';
+import { lockOwner } from './enrollment.service';
+import { assertOwnerHasNoRelatedData } from './owner-related-data';
 
 const repo = () => AppDataSource.getRepository(Course);
 
@@ -53,10 +54,15 @@ export async function update(institutionId: number, courseIds: number[] | null, 
   return repo().save(c);
 }
 
-export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {
+// The course is locked first, so a writer of related data (an enrollment, a
+// link, a course assignment) either lands before the lock — and is seen by
+// the check — or waits for the delete to end. A course with related data is
+// not deleted at all.
+export async function remove(institutionId: number, courseIds: number[] | null, id: number) {
   await findById(institutionId, courseIds, id);
   await AppDataSource.transaction(async (em) => {
-    await removeEmptyEnrollmentsOf(em, institutionId, { courseId: id }, actorUserId);
+    await lockOwner(em, 'course', id, institutionId, 'UPDATE');
+    await assertOwnerHasNoRelatedData(em, 'course', id);
     await em.update(Course, { id }, { deletedAt: new Date(), isActive: false });
   });
 }

@@ -1,8 +1,7 @@
 import { IsNull } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { CourseAcademicYear } from '../entities/CourseAcademicYear';
-import { Course } from '../entities/Course';
-import { AcademicYear } from '../entities/AcademicYear';
+import { lockOwner } from './enrollment.service';
 
 const repo = () => AppDataSource.getRepository(CourseAcademicYear);
 
@@ -28,18 +27,21 @@ export async function create(institutionId: number, courseIds: number[] | null, 
   if (courseIds !== null && !courseIds.includes(data.courseId)) {
     throw Object.assign(new Error('Course not found'), { status: 404 });
   }
-  const course = await AppDataSource.getRepository(Course).findOne({ where: { id: data.courseId, institutionId } });
-  if (!course) throw Object.assign(new Error('Course not found'), { status: 404 });
-  const ay = await AppDataSource.getRepository(AcademicYear).findOne({ where: { id: data.academicYearId, institutionId } });
-  if (!ay) throw Object.assign(new Error('Academic year not found'), { status: 404 });
+  return AppDataSource.transaction(async (em) => {
+    // The owners are locked (academic year first, then course) and read again
+    // under the lock: one of them deleted meanwhile is a 404, and a delete of
+    // one of them started now waits for this link to be written.
+    await lockOwner(em, 'academicYear', data.academicYearId, institutionId, 'SHARE');
+    await lockOwner(em, 'course', data.courseId, institutionId, 'SHARE');
 
-  const ca = repo().create({
-    institutionId,
-    courseId: data.courseId,
-    academicYearId: data.academicYearId,
-    teacher: data.teacher ?? null,
+    const ca = em.create(CourseAcademicYear, {
+      institutionId,
+      courseId: data.courseId,
+      academicYearId: data.academicYearId,
+      teacher: data.teacher ?? null,
+    });
+    return em.save(ca);
   });
-  return repo().save(ca);
 }
 
 export async function update(institutionId: number, courseIds: number[] | null, id: number, data: Partial<{ teacher: string; isActive: boolean }>) {
