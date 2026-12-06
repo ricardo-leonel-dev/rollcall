@@ -903,7 +903,7 @@ test('R5: DELETE /api/absences/:id records one AbsenceDeleted event', async (t) 
       },
     },
     {
-      name: 'deleting an absence whose only justification it was records no justification event',
+      name: 'deleting an absence whose only justification it was records a JustificationDeleted event',
       run: async () => {
         const fx = await createFixture();
         const role = await createTestRole([
@@ -926,6 +926,7 @@ test('R5: DELETE /api/absences/:id records one AbsenceDeleted event', async (t) 
           body: { enrollmentId: fx.enrollment.id, reason: 'Cita medica', notifiedBy: 'Madre', absenceIds: [row.id] },
         });
         assert.equal(justified.status, 201);
+        const justificationId = justified.body.id;
 
         const res = await request('DELETE', `/api/absences/${row.id}`, {
           token,
@@ -937,12 +938,12 @@ test('R5: DELETE /api/absences/:id records one AbsenceDeleted event', async (t) 
         assert.deepEqual(
           events.filter((e: any) => e.event_type === 'AbsenceDeleted').map((e: any) => e.entity_id),
           [row.id],
-          'only the absence was evented',
+          'the absence was evented',
         );
-        assert.equal(
-          events.filter((e: any) => e.event_type === 'JustificationDeleted').length,
-          0,
-          'the cascaded justification is not evented',
+        assert.deepEqual(
+          events.filter((e: any) => e.event_type === 'JustificationDeleted').map((e: any) => e.entity_id),
+          [justificationId],
+          'the justification the cascade took down was evented too',
         );
       },
     },

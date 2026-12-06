@@ -163,8 +163,9 @@ export async function findById(institutionId: number, courseIds: number[] | null
 
 // The audit snapshot carries the business fields only — the technical ones
 // (createdAt/updatedAt/isActive/deletedAt) would change the meaning of the
-// record on every later read.
-function justificationSnapshot(
+// record on every later read. Exported so the cascade that drops a
+// justification records the very same snapshot the justification itself does.
+export function justificationSnapshot(
   j: { id: number; enrollmentId: number; reason: string; notifiedBy: string | null },
   absenceIds: number[],
 ) {

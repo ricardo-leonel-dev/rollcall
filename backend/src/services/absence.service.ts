@@ -6,6 +6,7 @@ import { JustificationAbsence } from '../entities/JustificationAbsence';
 import { Justification } from '../entities/Justification';
 import { recordEvents } from './domain-event.service';
 import type { DomainEventInput } from './domain-event.service';
+import { justificationSnapshot } from './justification.service';
 import { visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
 import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 
@@ -15,19 +16,69 @@ const repo = () => AppDataSource.getRepository(Absence);
 // a row that no longer exists — drop the link, and if that was the last
 // absence backing a justification, the justification is meaningless on its
 // own and gets soft-deleted too.
-export async function cascadeSoftDeleteAbsence(em: EntityManager, absenceId: number): Promise<void> {
+//
+// The cascade does not write the audit events itself: it returns them and
+// the caller records them in the same batch as the AbsenceDeleted, so the
+// whole action keeps its one-statement budget and the events roll back
+// with the transaction that wrote them.
+export async function cascadeSoftDeleteAbsence(
+  em: EntityManager,
+  absenceId: number,
+  institutionId: number,
+  actorUserId: number | null,
+): Promise<DomainEventInput[]> {
+  const events: DomainEventInput[] = [];
   const links = await em.find(JustificationAbsence, { where: { absenceId } });
   if (links.length) {
-    await em.delete(JustificationAbsence, { absenceId });
-    const justificationIds = [...new Set(links.map(l => l.justificationId))];
+    // Sorted, so the justifications are always locked in the same order.
+    const justificationIds = [...new Set(links.map(l => l.justificationId))].sort((a, b) => a - b);
+    // The justification is locked before its links are read, so its "before"
+    // snapshot is the one the row held when the delete reached it. The order
+    // (enrollment, absence, justification) is the one the justification
+    // itself takes, so the two never wait on each other.
+    const locked: Array<{ justification: Justification; beforeIds: number[] }> = [];
     for (const justificationId of justificationIds) {
-      const remaining = await em.count(JustificationAbsence, { where: { justificationId } });
-      if (remaining === 0) {
-        await em.update(Justification, { id: justificationId }, { deletedAt: new Date(), isActive: false });
+      const justification = await em.findOne(Justification, {
+        where: { id: justificationId, institutionId, deletedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!justification) continue;
+      const justificationLinks = await em.find(JustificationAbsence, { where: { justificationId } });
+      const beforeIds = justificationLinks.map(l => l.absenceId).sort((a, b) => a - b);
+      locked.push({ justification, beforeIds });
+    }
+
+    await em.delete(JustificationAbsence, { absenceId });
+
+    for (const { justification, beforeIds } of locked) {
+      const afterIds = beforeIds.filter(id => id !== absenceId);
+      if (afterIds.length === 0) {
+        await em.update(Justification, { id: justification.id }, { deletedAt: new Date(), isActive: false });
+        events.push({
+          institutionId,
+          eventType: 'JustificationDeleted',
+          entityType: 'justification',
+          entityId: justification.id,
+          actorUserId,
+          payload: { before: justificationSnapshot(justification, beforeIds), after: null },
+        });
+      } else {
+        events.push({
+          institutionId,
+          eventType: 'JustificationUpdated',
+          entityType: 'justification',
+          entityId: justification.id,
+          actorUserId,
+          payload: {
+            before: justificationSnapshot(justification, beforeIds),
+            after: justificationSnapshot(justification, afterIds),
+          },
+        });
       }
     }
   }
   await em.update(Absence, { id: absenceId }, { deletedAt: new Date(), isActive: false });
+  return events;
 }
 
 interface AbsenceFilters {
@@ -381,14 +432,20 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
 
     const before = absenceSnapshot(a);
 
-    await cascadeSoftDeleteAbsence(em, id);
-    await recordEvents(em, [{
-      institutionId,
-      eventType: 'AbsenceDeleted',
-      entityType: 'absence',
-      entityId: id,
-      actorUserId,
-      payload: { before, after: null },
-    }]);
+    // The cascade returns the events of the justifications it touched, so
+    // they travel with the AbsenceDeleted in one batch: the absence and the
+    // justification it took down are one action, and they share one fate.
+    const justificationEvents = await cascadeSoftDeleteAbsence(em, id, institutionId, actorUserId);
+    await recordEvents(em, [
+      {
+        institutionId,
+        eventType: 'AbsenceDeleted',
+        entityType: 'absence',
+        entityId: id,
+        actorUserId,
+        payload: { before, after: null },
+      },
+      ...justificationEvents,
+    ]);
   });
 }
