@@ -30,6 +30,7 @@ import type { DomainEventInput } from '../src/services/domain-event.service';
 
 const MIGRATION_FILE = '28_domain_events.sql';
 const ENROLLMENT_FILTER_MIGRATION_FILE = '36_audit_events_enrollment_filter.sql';
+const ACTOR_SNAPSHOT_MIGRATION_FILE = '38_domain_events_actor_snapshot.sql';
 
 const TEST_INST_PREFIX = '__test_de_inst_';
 const TEST_ROLE_PREFIX = '__test_de_role_';
@@ -335,6 +336,7 @@ before(async () => {
   );
   await runMigration();
   await runMigration(ENROLLMENT_FILTER_MIGRATION_FILE);
+  await runMigration(ACTOR_SNAPSHOT_MIGRATION_FILE);
 
   const app = express();
   app.use(express.json({ limit: '10mb' }));
@@ -1282,7 +1284,7 @@ test('R8: GET /api/audit-events lists the caller institution events', async (t) 
         for (const item of res.body.items) {
           assert.deepEqual(
             Object.keys(item).sort(),
-            ['actorUserId', 'actorUsername', 'entityId', 'entityType', 'eventType', 'id', 'occurredAt', 'payload'],
+            ['actorName', 'actorUserId', 'actorUsername', 'entityId', 'entityType', 'eventType', 'id', 'occurredAt', 'payload'],
             'the item carries every field of the event',
           );
           assert.equal(typeof item.id, 'number');

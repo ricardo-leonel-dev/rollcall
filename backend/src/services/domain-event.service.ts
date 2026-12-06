@@ -40,11 +40,17 @@ export async function recordEvents(em: EntityManager, events: DomainEventInput[]
   const tuples = events.map((e) => {
     const at = params.length + 1;
     params.push(e.institutionId, e.eventType, e.entityType, e.entityId, e.actorUserId, JSON.stringify(e.payload));
-    return `($${at}, $${at + 1}, $${at + 2}, $${at + 3}, $${at + 4}, $${at + 5}::jsonb)`;
+    // The actor's name is read in the same statement, from the same
+    // transaction as the action, so the event carries who the actor was at
+    // the moment it happened and not who the actor is now.
+    return `($${at}, $${at + 1}, $${at + 2}, $${at + 3}, $${at + 4},
+            (SELECT username  FROM users WHERE id = $${at + 4}::int),
+            (SELECT full_name FROM users WHERE id = $${at + 4}::int),
+            $${at + 5}::jsonb)`;
   });
 
   await em.query(
-    `INSERT INTO domain_events (institution_id, event_type, entity_type, entity_id, actor_user_id, payload)
+    `INSERT INTO domain_events (institution_id, event_type, entity_type, entity_id, actor_user_id, actor_username, actor_name, payload)
      VALUES ${tuples.join(', ')}`,
     params,
   );
@@ -69,6 +75,7 @@ export interface AuditEventItem {
   entityId: number;
   actorUserId: number | null;
   actorUsername: string | null;
+  actorName: string | null;
   payload: Record<string, unknown>;
   occurredAt: Date;
 }
@@ -172,6 +179,7 @@ export async function findAll(
     entityId: r.entity_id,
     actorUserId: r.actor_user_id,
     actorUsername: r.actor_username ?? null,
+    actorName: r.actor_name ?? null,
     payload: r.payload,
     occurredAt: r.occurred_at,
   }));
@@ -231,9 +239,8 @@ export async function buildAuditEventSql(
 
   const text =
     `SELECT e.id, e.event_type, e.entity_type, e.entity_id, e.actor_user_id,
-            u.username AS actor_username, e.payload, e.occurred_at
+            e.actor_username, e.actor_name, e.payload, e.occurred_at
        FROM domain_events e
-       LEFT JOIN users u ON u.id = e.actor_user_id
       WHERE ${conditions.join(' AND ')}
       ORDER BY e.occurred_at DESC, e.id DESC
       LIMIT $${params.length}`;
