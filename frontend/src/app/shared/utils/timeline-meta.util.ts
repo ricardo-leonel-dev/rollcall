@@ -21,3 +21,18 @@ export const NEUTRAL_META: TypeMeta = { icon: 'timeline', classes: 'bg-gray-50 t
 export function timelineMeta(type: string): TypeMeta {
   return TYPE_META[type as TimelineEvent['type']] ?? NEUTRAL_META;
 }
+
+// The audit trail draws the same marks as the history of the student: the
+// color of the record the event belongs to. The audit speaks of the records
+// of the domain, the timeline of the events of the student.
+const AUDIT_ENTITY_TYPES: Record<string, TimelineEvent['type']> = {
+  absence: 'absence',
+  citation: 'citation',
+  enrollment: 'enrollment',
+  justification: 'justification',
+  student_withdrawal: 'withdrawal',
+};
+
+export function auditEntityMeta(entityType: string): TypeMeta {
+  return timelineMeta(AUDIT_ENTITY_TYPES[entityType] ?? (entityType as TimelineEvent['type']));
+}

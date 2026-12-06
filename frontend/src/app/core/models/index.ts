@@ -247,6 +247,23 @@ export interface TimelineEvent {
   origin: string | null;
 }
 
+export interface AuditEventItem {
+  id: number;
+  eventType: string;
+  entityType: string;
+  entityId: number;
+  actorUserId: number | null;
+  actorUsername: string | null;
+  actorName: string | null;
+  payload: Record<string, unknown>;
+  occurredAt: string;
+}
+
+export interface AuditEventPage {
+  items: AuditEventItem[];
+  nextBeforeId: number | null;
+}
+
 export interface DashboardSummary {
   totalAbsences: number;
   totalTardies: number;

@@ -7,11 +7,15 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import {
-  Enrollment, StudentHistorySummary, StudentHistorySummaryItem,
-  StudentJustificationSummaryItem, TimelineEvent,
+  AuditEventItem, AuditEventPage, Enrollment, RolePermission, StudentHistorySummary,
+  StudentHistorySummaryItem, StudentJustificationSummaryItem, TimelineEvent,
 } from '../../core/models/index';
+import { auditEventsUrl } from '../../shared/utils/audit-event.util';
+import { canReadResource } from '../../shared/utils/permission.util';
+import { AuthService } from '../../core/services/auth.service';
 import { TimelineComponent } from '../../shared/components/timeline/timeline.component';
 import { ComingSoonComponent } from '../../shared/components/coming-soon/coming-soon.component';
+import { StudentAuditEventsComponent } from './student-audit-events.component';
 
 export interface StudentHistoryDialogData {
   enrollment: StudentHistoryEnrollmentRef;
@@ -28,11 +32,15 @@ export type StudentHistoryEnrollmentRef =
   Pick<Enrollment, 'enrollmentId' | 'courseId' | 'fullName' | 'course' | 'academicYear' | 'idNumber'>;
 
 const HISTORY_TAB_INDEX = 5;
+// The audit trail comes after the history of the student, so the tabs that
+// were already there keep their place.
+const AUDIT_TAB_INDEX = 6;
+const AUDIT_PAGE_SIZE = 50;
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatDialogModule, MatTabsModule, MatButtonModule, MatIconModule, TimelineComponent, ComingSoonComponent],
+  imports: [MatDialogModule, MatTabsModule, MatButtonModule, MatIconModule, TimelineComponent, ComingSoonComponent, StudentAuditEventsComponent],
   styles: [`
     :host { display: block; position: relative; }
     .dlg-header { display: flex; align-items: center; gap: 14px; padding: 4px 36px 16px 0; }
@@ -213,6 +221,25 @@ const HISTORY_TAB_INDEX = 5;
             <app-timeline [events]="timelineEvents()" [loading]="loadingTimeline()" />
           </div>
         </mat-tab>
+
+        @if (canSeeAudit()) {
+          <mat-tab>
+            <ng-template mat-tab-label>
+              <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">fact_check</mat-icon>
+              Auditoría
+            </ng-template>
+            <div class="tab-content">
+              <app-student-audit-events
+                [events]="auditEvents()"
+                [loading]="loadingAudit()"
+                [loadingMore]="loadingMoreAudit()"
+                [error]="auditError()"
+                [hasMore]="auditNextBeforeId() !== null"
+                (loadMore)="loadMoreAuditEvents()"
+                (retry)="retryAudit()" />
+            </div>
+          </mat-tab>
+        }
       </mat-tab-group>
     </mat-dialog-content>
   `,
@@ -222,14 +249,25 @@ export class StudentHistoryDialogComponent implements OnInit {
   readonly data: StudentHistoryDialogData = inject(MAT_DIALOG_DATA);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
   selectedTabIndex = 0;
   private timelineLoaded = false;
+  private auditLoaded = false;
 
   readonly summary = signal<StudentHistorySummary | null>(null);
   readonly loadingSummary = signal(false);
   readonly timelineEvents = signal<TimelineEvent[]>([]);
   readonly loadingTimeline = signal(false);
+
+  // The audit trail is not for everybody: the tab waits for the answer of
+  // the permissions and only shows up for the roles that may read it.
+  readonly canSeeAudit = signal(false);
+  readonly auditEvents = signal<AuditEventItem[]>([]);
+  readonly loadingAudit = signal(false);
+  readonly loadingMoreAudit = signal(false);
+  readonly auditError = signal<string | null>(null);
+  readonly auditNextBeforeId = signal<number | null>(null);
 
   formatDate = (dateStr: string): string =>
     new Date(dateStr + 'T00:00:00').toLocaleDateString('es-EC', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -242,6 +280,10 @@ export class StudentHistoryDialogComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    await Promise.all([this.loadSummary(), this.loadAuditPermission()]);
+  }
+
+  private async loadSummary(): Promise<void> {
     this.loadingSummary.set(true);
     try {
       const data = await firstValueFrom(
@@ -253,18 +295,89 @@ export class StudentHistoryDialogComponent implements OnInit {
     }
   }
 
+  // A failed request leaves the tab hidden: the trail is not shown to
+  // someone who may not read it, and an answer that never arrives is not a
+  // permission either. The superadmin reads every resource, so the answer
+  // of the permissions is not asked for: the utility decides with the flag
+  // it was given.
+  private async loadAuditPermission(): Promise<void> {
+    const isSuperAdmin = this.auth.isSuperAdmin();
+    const roleId = this.auth.currentUser()?.roleId ?? null;
+    if (!isSuperAdmin && roleId === null) return;
+    const rows = isSuperAdmin
+      ? null
+      : await firstValueFrom(
+        this.http.get<RolePermission[]>(`/api/roles/permissions/${roleId}`)
+      ).catch(() => null);
+    this.canSeeAudit.set(canReadResource(rows, 'audit-events', isSuperAdmin));
+  }
+
   async onTabChange(index: number): Promise<void> {
-    if (index !== HISTORY_TAB_INDEX || this.timelineLoaded) return;
-    this.timelineLoaded = true;
-    this.loadingTimeline.set(true);
-    try {
-      const data = await firstValueFrom(
-        this.http.get<TimelineEvent[]>(`/api/student-history/${this.data.enrollment.enrollmentId}/timeline${this.rangeQuery}`)
-      );
-      this.timelineEvents.set(data);
-    } finally {
-      this.loadingTimeline.set(false);
+    if (index === HISTORY_TAB_INDEX) {
+      if (this.timelineLoaded) return;
+      this.timelineLoaded = true;
+      this.loadingTimeline.set(true);
+      try {
+        const data = await firstValueFrom(
+          this.http.get<TimelineEvent[]>(`/api/student-history/${this.data.enrollment.enrollmentId}/timeline${this.rangeQuery}`)
+        );
+        this.timelineEvents.set(data);
+      } finally {
+        this.loadingTimeline.set(false);
+      }
+      return;
     }
+    if (index === AUDIT_TAB_INDEX) {
+      if (this.auditLoaded) return;
+      this.auditLoaded = true;
+      await this.loadAuditEvents();
+    }
+  }
+
+  private async loadAuditEvents(): Promise<void> {
+    this.loadingAudit.set(true);
+    this.auditError.set(null);
+    try {
+      const page = await firstValueFrom(this.http.get<AuditEventPage>(
+        auditEventsUrl(this.data.enrollment.enrollmentId, null, AUDIT_PAGE_SIZE)
+      ));
+      this.auditEvents.set(page.items);
+      this.auditNextBeforeId.set(page.nextBeforeId);
+    } catch {
+      this.auditEvents.set([]);
+      this.auditNextBeforeId.set(null);
+      this.auditError.set('No se pudo cargar la auditoría de la matrícula.');
+    } finally {
+      this.loadingAudit.set(false);
+    }
+  }
+
+  // The trail is read backwards: the cursor of the last page says where the
+  // next one starts, and it is gone when there is nothing left to read.
+  async loadMoreAuditEvents(): Promise<void> {
+    const beforeId = this.auditNextBeforeId();
+    if (beforeId === null || this.loadingMoreAudit()) return;
+    this.loadingMoreAudit.set(true);
+    this.auditError.set(null);
+    try {
+      const page = await firstValueFrom(this.http.get<AuditEventPage>(
+        auditEventsUrl(this.data.enrollment.enrollmentId, beforeId, AUDIT_PAGE_SIZE)
+      ));
+      this.auditEvents.update(events => [...events, ...page.items]);
+      this.auditNextBeforeId.set(page.nextBeforeId);
+    } catch {
+      this.auditError.set('No se pudieron cargar los eventos anteriores.');
+    } finally {
+      this.loadingMoreAudit.set(false);
+    }
+  }
+
+  async retryAudit(): Promise<void> {
+    if (this.auditEvents().length) {
+      await this.loadMoreAuditEvents();
+      return;
+    }
+    await this.loadAuditEvents();
   }
 
   goToAbsence(item: StudentHistorySummaryItem): void {
