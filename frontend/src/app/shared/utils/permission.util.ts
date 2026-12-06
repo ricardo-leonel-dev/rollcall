@@ -22,3 +22,16 @@ export function resolveResourcePermissions(
     canDelete: !!row.canDelete,
   };
 }
+
+// Reading a resource the role was not given is the same as not having the
+// resource at all: the rows that never arrived (a failed request) leave the
+// door closed.
+export function canReadResource(
+  rows: readonly RolePermission[] | null,
+  resource: string,
+  isSuperAdmin: boolean,
+): boolean {
+  if (isSuperAdmin) return true;
+  const row = rows?.find(r => r.resource === resource);
+  return !!row?.canRead;
+}

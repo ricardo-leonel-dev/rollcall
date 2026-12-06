@@ -35,6 +35,12 @@ const OUT_DIR = resolve(process.env.VISUAL_OUT_DIR || join(ROOT, 'progress'));
 const [VW = 1440, VH = 900] = (process.env.VISUAL_VIEWPORT || '1440x900').split('x').map(Number);
 const NO_SERVER = process.env.VISUAL_NO_SERVER === '1';
 
+// The features whose evidence is the audit trail of the history dialog: the
+// one that built it and the ones that polish it. The fixtures and the
+// capture sequence are shared, so the evidence of a polish is re-run by the
+// same command.
+const AUDIT_TAB_FEATURES = ['student_history_audit_tab', 'audit_tab_frontend_polish'];
+
 mkdirSync(OUT_DIR, { recursive: true });
 
 const BASE_URL = `http://localhost:${PORT}`;
@@ -245,6 +251,52 @@ const MOCK_STUDENT_HISTORY_TIMELINE = [
   { type: 'citation', recordedAt: '2026-05-05T10:30:00.000Z', occurredAt: '2026-05-05', title: 'Citación', description: 'Citación al representante el 15 de octubre de 2026 a las 10:30. Motivos: Conducta', createdByName: 'Visual Smoke', origin: null },
 ];
 
+// The audit trail of one enrollment: a reversion that carries a moment in
+// time (the column the API stores as a timestamp), an update with the two
+// sides of the change, a creation and a withdrawal. The second page is
+// older, so the trail can be read backwards with the cursor of the last page.
+const MOCK_AUDIT_EVENTS = [
+  {
+    id: 503, eventType: 'StudentReinstated', entityType: 'student_withdrawal', entityId: 11,
+    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    payload: {
+      before: { id: 11, enrollmentId: 101, withdrawalDate: '2026-05-10', revertedAt: null },
+      after: { id: 11, enrollmentId: 101, withdrawalDate: '2026-05-10', revertedAt: '2026-06-01T15:30:00.000Z' },
+    },
+    occurredAt: '2026-06-01T15:30:00.000Z',
+  },
+  {
+    id: 502, eventType: 'JustificationCreated', entityType: 'justification', entityId: 21,
+    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    payload: {
+      before: null,
+      after: { id: 21, enrollmentId: 101, reason: 'Cita del tutor', notifiedBy: 'Visual Smoke', absenceIds: [11] },
+    },
+    occurredAt: '2026-05-02T10:30:00.000Z',
+  },
+  {
+    id: 501, eventType: 'AbsenceUpdated', entityType: 'absence', entityId: 11,
+    actorUserId: 3, actorUsername: 'mferna', actorName: 'María Fernández',
+    payload: {
+      before: { id: 11, enrollmentId: 101, date: '2026-05-01', type: 'falta', notes: null },
+      after: { id: 11, enrollmentId: 101, date: '2026-05-01', type: 'atraso', notes: null },
+    },
+    occurredAt: '2026-05-01T08:00:00.000Z',
+  },
+];
+
+const MOCK_AUDIT_EVENTS_OLDER = [
+  {
+    id: 500, eventType: 'EnrollmentCreated', entityType: 'enrollment', entityId: 101,
+    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    payload: {
+      before: null,
+      after: { id: 101, studentId: 22, courseId: 1, academicYearId: 1, guardianId: null, studentPhone: null, studentEmail: null, isActive: true },
+    },
+    occurredAt: '2026-01-10T08:00:00.000Z',
+  },
+];
+
 async function mockApi(context, options = {}) {
   await context.route('**/api/**', async (route) => {
     const url = route.request().url();
@@ -287,6 +339,14 @@ async function mockApi(context, options = {}) {
       if (FEATURE === 'withdrawal_stats_panel') {
         rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: true });
       }
+      if (AUDIT_TAB_FEATURES.includes(FEATURE)) {
+        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: true });
+        // The audit trail is a resource of its own: without the permission to
+        // read it the tab stays away, and the rest of the dialog is the same.
+        if (!options.auditDenied) {
+          rows.push({ resource: 'audit-events', canRead: true, canCreate: false, canUpdate: false, canDelete: false });
+        }
+      }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
     }
     if (url.includes('/api/roles')) {
@@ -313,6 +373,23 @@ async function mockApi(context, options = {}) {
     }
     if (url.includes('/api/student-history/') && url.includes('/timeline')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_STUDENT_HISTORY_TIMELINE) });
+    }
+    if (url.includes('/api/audit-events')) {
+      // The trail is read backwards: the first page carries the cursor of
+      // the next one, and the page that follows it says there is nothing
+      // left to read. The trail without events and the trail the backend
+      // refuses are captured with the auditEmpty / auditError options.
+      const failed = options.auditError === true || process.env.VISUAL_AUDIT_ERROR === '1';
+      if (failed) {
+        return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Error interno al cargar la auditoría' }) });
+      }
+      const empty = options.auditEmpty === true || process.env.VISUAL_EMPTY_AUDIT_EVENTS === '1';
+      const page = empty
+        ? { items: [], nextBeforeId: null }
+        : url.includes('before_id')
+          ? { items: MOCK_AUDIT_EVENTS_OLDER, nextBeforeId: null }
+          : { items: MOCK_AUDIT_EVENTS, nextBeforeId: 501 };
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(page) });
     }
     if (url.includes('/api/student-withdrawals/stats')) {
       // The counts of the panel of the withdrawals. The empty and the refused
@@ -1204,6 +1281,120 @@ async function captureWithdrawalStatsPanel(browser, page, outDir) {
   return report;
 }
 
+// The audit trail of the enrollment, inside the history dialog of the
+// student: the tab appears for the roles that may read it, the events are
+// listed with their actor and their change, the next page is read with the
+// cursor of the last one, and a role without the permission never sees it.
+async function captureStudentHistoryAuditTab(browser, page, outDir) {
+  const report = { states: [] };
+  const shot = async (target, name) => {
+    const path = join(outDir, `visual_${FEATURE}_${VW}_${name}.png`);
+    await target.screenshot({ path, fullPage: false });
+    report.states.push({ name, screenshot: path });
+  };
+
+  const tabLabels = async (dialog) =>
+    (await dialog.locator('.mat-mdc-tab .mdc-tab__text-label').allTextContents())
+      .map(t => t.replace(/\s+/g, ' ').trim());
+
+  const openHistoryDialog = async (target) => {
+    await target.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await target.locator('table.data-table tbody tr').first().waitFor({ state: 'visible', timeout: 15000 });
+    await target.locator('table.data-table tbody tr').first().locator('td:last-child button').click();
+    await target.locator('.mat-mdc-menu-panel').waitFor({ state: 'visible', timeout: 10000 });
+    await target.locator('.mat-mdc-menu-item', { hasText: 'Ver historial' }).first().click();
+    const dialog = target.locator('mat-dialog-container').filter({ hasText: 'Ana Torres' });
+    await dialog.waitFor({ state: 'visible', timeout: 10000 });
+    return dialog;
+  };
+
+  const dialog = await openHistoryDialog(page);
+  await wait(800);
+  report.tabs = await tabLabels(dialog);
+
+  const auditTab = dialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' });
+  report.auditTabVisible = (await auditTab.count()) > 0;
+
+  await auditTab.click();
+  await wait(800);
+  report.events = await dialog.locator('.audit-title').allTextContents();
+  report.when = await dialog.locator('.audit-when').allTextContents();
+  report.actors = await dialog.locator('.audit-actor').allTextContents();
+  report.changes = (await dialog.locator('.audit-change').allTextContents())
+    .map(t => t.replace(/\s+/g, ' ').trim());
+  report.nodeClasses = await dialog.locator('.audit-node').evaluateAll(nodes => nodes.map(n => n.className));
+  report.changeLayout = await dialog.locator('.audit-change').first().evaluate(el => ({
+    display: getComputedStyle(el).display,
+    gap: getComputedStyle(el).gap,
+    kids: [...el.children].map(k => ({ cls: k.className, left: Math.round(k.getBoundingClientRect().left), width: Math.round(k.getBoundingClientRect().width) })),
+  }));
+  report.loadMoreVisible = (await dialog.locator('.audit-more button').count()) > 0;
+  await shot(page, 'audit');
+
+  // The next page: the cursor of the last page says where it starts.
+  await dialog.locator('.audit-more button').click();
+  await wait(800);
+  report.eventsAfterMore = await dialog.locator('.audit-title').allTextContents();
+  report.loadMoreVisibleAfter = (await dialog.locator('.audit-more button').count()) > 0;
+  await shot(page, 'audit-more');
+  await page.keyboard.press('Escape');
+  await wait(400);
+
+  // A role without the permission to read the trail: the tab stays away.
+  const deniedContext = await browser.newContext({
+    viewport: { width: Number(VW), height: Number(VH) },
+    serviceWorkers: 'block',
+  });
+  await mockApi(deniedContext, { auditDenied: true });
+  const deniedPage = await deniedContext.newPage();
+  await injectAuth(deniedPage);
+  const deniedDialog = await openHistoryDialog(deniedPage);
+  await wait(800);
+  report.tabsWithoutPermission = await tabLabels(deniedDialog);
+  report.auditTabHidden = (await deniedDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).count()) === 0;
+  await shot(deniedPage, 'audit-denied');
+  await deniedContext.close();
+
+  // The trail without events, and the trail the backend refuses: both live
+  // behind the mocks, so each one gets its own context.
+  const stateContext = async (options) => {
+    const context = await browser.newContext({
+      viewport: { width: Number(VW), height: Number(VH) },
+      serviceWorkers: 'block',
+    });
+    await mockApi(context, options);
+    const target = await context.newPage();
+    await injectAuth(target);
+    return { context, target };
+  };
+
+  const { context: emptyContext, target: emptyPage } = await stateContext({ auditEmpty: true });
+  const emptyDialog = await openHistoryDialog(emptyPage);
+  await wait(800);
+  await emptyDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).click();
+  await wait(800);
+  report.emptyState = (await emptyDialog.locator('app-student-audit-events .empty-state').textContent())
+    .replace(/\s+/g, ' ').trim();
+  report.emptyRowCount = await emptyDialog.locator('app-student-audit-events .audit-row').count();
+  await shot(emptyPage, 'audit-empty');
+  await emptyContext.close();
+
+  const { context: errorContext, target: errorPage } = await stateContext({ auditError: true });
+  const errorDialog = await openHistoryDialog(errorPage);
+  await wait(800);
+  await errorDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).click();
+  await wait(800);
+  report.errorState = (await errorDialog.locator('app-student-audit-events .audit-error-text').textContent())
+    .replace(/\s+/g, ' ').trim();
+  report.retryVisible = (await errorDialog
+    .locator('app-student-audit-events .audit-error button', { hasText: 'Reintentar' }).count()) > 0;
+  report.errorRowCount = await errorDialog.locator('app-student-audit-events .audit-row').count();
+  await shot(errorPage, 'audit-error');
+  await errorContext.close();
+
+  return report;
+}
+
 async function main() {
   if (!NO_SERVER) await startServer();
   let browser;
@@ -1213,7 +1404,7 @@ async function main() {
       viewport: { width: Number(VW), height: Number(VH) },
       // The service worker caches two API paths of its own; blocking it keeps
       // the mocked API in charge of every request the page makes.
-      serviceWorkers: FEATURE === 'student_withdraw_action' || FEATURE === 'withdrawn_students_view' || FEATURE === 'withdrawal_stats_panel' ? 'block' : 'allow',
+      serviceWorkers: FEATURE === 'student_withdraw_action' || FEATURE === 'withdrawn_students_view' || FEATURE === 'withdrawal_stats_panel' || AUDIT_TAB_FEATURES.includes(FEATURE) ? 'block' : 'allow',
     });
     await mockApi(context);
     const page = await context.newPage();
@@ -1246,6 +1437,15 @@ async function main() {
       const info = await captureWithdrawalStatsPanel(browser, page, OUT_DIR);
       const payload = { ...info, viewport: { width: Number(VW), height: Number(VH) } };
       // One report per width, so the captures of both sizes are kept.
+      const widthReport = join(OUT_DIR, `visual_${FEATURE}_${VW}.json`);
+      writeFileSync(widthReport, JSON.stringify(payload, null, 2));
+      writeFileSync(REPORT_PATH, JSON.stringify(payload, null, 2));
+      console.log(JSON.stringify({ ok: true, report: widthReport, ...info }, null, 2));
+      return;
+    }
+    if (AUDIT_TAB_FEATURES.includes(FEATURE)) {
+      const info = await captureStudentHistoryAuditTab(browser, page, OUT_DIR);
+      const payload = { ...info, viewport: { width: Number(VW), height: Number(VH) } };
       const widthReport = join(OUT_DIR, `visual_${FEATURE}_${VW}.json`);
       writeFileSync(widthReport, JSON.stringify(payload, null, 2));
       writeFileSync(REPORT_PATH, JSON.stringify(payload, null, 2));
