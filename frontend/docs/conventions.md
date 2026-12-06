@@ -88,10 +88,10 @@ component with a leaky contract.
 
 Smoke tests live **inline in `progress/impl_<feature>.md`** as markdown steps
 plus visual references (PNGs, JSONs in `progress/`). Do **not** create new
-`.mjs` smoke scripts in `frontend/scripts/` or `progress/smoke/` — these are
-not part of the project's testing infrastructure, and the convention is
-to keep smoke procedures human-readable so future styling agents can
-follow the steps without re-running a brittle Playwright script.
+`.mjs` smoke scripts in `progress/smoke/` — these are not part of the
+project's testing infrastructure, and the convention is to keep smoke
+procedures human-readable so future styling agents can follow the steps
+without re-running a brittle Playwright script.
 
 `frontend/scripts/` is reserved for **harness-installed scripts only**
 (`harness.sh`, `lib.sh`, `snapshot.sh`, `notion_*.sh`, `sync_postgres.sh`,
@@ -100,6 +100,16 @@ edited in place). Project scratch files created during styling or
 verification that happen to live under `frontend/scripts/` are kept there
 as ephemeral local-only files via `.git/info/exclude`; they are **not**
 intended to be re-run or versioned.
+
+The exception is a smoke that must **survive the closure of its feature**
+and be re-runnable afterwards: a Playwright script that proves what a role
+sees on a screen is evidence, not a one-off note, and `progress/` is
+deleted by the harness when the feature logs out. Such a script is
+committed under `frontend/scripts/` with a `*-smoke.mjs` name and added
+with `git add -f` — the harness's local `.git/info/exclude` ignores that
+whole directory, so a plain `git add` would skip it. Today:
+`frontend/scripts/roles-superadmin-smoke.mjs` — the browser smoke of the
+roles screen (run it with `node scripts/roles-superadmin-smoke.mjs`).
 
 The visual outputs of past smokes (screenshots, JSON transcripts) stay in
 `progress/` as the durable record — they are the actual artifacts future
