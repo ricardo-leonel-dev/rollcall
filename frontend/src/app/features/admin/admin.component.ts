@@ -32,6 +32,7 @@ import {
   superadminDeleteFailureMessage,
 } from '../../shared/utils/delete-conflict.util';
 import { rosterImportFeedback } from '../../shared/utils/roster-import.util';
+import { roleFailureMessage } from '../../shared/utils/role-permissions.util';
 import { InstitutionDialogComponent } from './institution-dialog.component';
 import { AcademicYearDialogComponent, AcademicYearDialogResult } from './academic-year-dialog.component';
 import { QuartersDialogComponent, QuartersDialogResult } from './quarters-dialog.component';
@@ -863,12 +864,14 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                 @for (r of roles(); track r.id) { <mat-option [value]="r.id">{{r.name}}</mat-option> }
               </mat-select>
             </mat-form-field>
-            @if (selectedRole()) {
-              <button mat-icon-button style="color:var(--muted-strong)" (click)="openRoleDialog(selectedRole()!)"><mat-icon>edit</mat-icon></button>
+            @if (auth.isSuperAdmin()) {
+              @if (selectedRole()) {
+                <button mat-icon-button style="color:var(--muted-strong)" (click)="openRoleDialog(selectedRole()!)"><mat-icon>edit</mat-icon></button>
+              }
+              <button mat-stroked-button color="primary" (click)="openRoleDialog()">
+                <mat-icon>add</mat-icon> Agregar rol
+              </button>
             }
-            <button mat-stroked-button color="primary" (click)="openRoleDialog()">
-              <mat-icon>add</mat-icon> Agregar rol
-            </button>
           </div>
           @if (permissions().length) {
             <div class="data-table-wrap">
@@ -886,18 +889,24 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                   @for (p of permissions(); track p.resource) {
                     <tr>
                       <td style="font-weight:500">{{p.resource}}</td>
-                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canRead" /></td>
-                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canCreate" /></td>
-                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canUpdate" /></td>
-                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canDelete" /></td>
+                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canRead" [disabled]="!auth.isSuperAdmin()" /></td>
+                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canCreate" [disabled]="!auth.isSuperAdmin()" /></td>
+                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canUpdate" [disabled]="!auth.isSuperAdmin()" /></td>
+                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canDelete" [disabled]="!auth.isSuperAdmin()" /></td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
-            <button mat-flat-button color="primary" style="margin-top:16px" (click)="savePermissions()">
-              <mat-icon>save</mat-icon> Guardar permisos
-            </button>
+            @if (auth.isSuperAdmin()) {
+              <button mat-flat-button color="primary" style="margin-top:16px" (click)="savePermissions()">
+                <mat-icon>save</mat-icon> Guardar permisos
+              </button>
+            } @else {
+              <p style="color:var(--muted-strong);font-size:13px;margin-top:16px">
+                Solo un superadmin puede crear roles y cambiar sus permisos. Aquí solo puedes consultarlos.
+              </p>
+            }
           }
         </div>
       }
@@ -1486,8 +1495,12 @@ export class AdminComponent implements OnInit {
 
   async savePermissions(): Promise<void> {
     if (!this.selRole) return;
-    await firstValueFrom(this.http.put(`/api/roles/permissions/${this.selRole}`, this.permissions()));
-    this.notify.success('Permisos guardados');
+    try {
+      await firstValueFrom(this.http.put(`/api/roles/permissions/${this.selRole}`, this.permissions()));
+      this.notify.success('Permisos guardados');
+    } catch (err) {
+      this.notify.error(roleFailureMessage(err, 'Error al guardar los permisos'));
+    }
   }
 
   async onRosterFile(e: Event): Promise<void> {
