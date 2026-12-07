@@ -7,11 +7,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import {
-  AuditEventItem, AuditEventPage, Enrollment, RolePermission, StudentHistorySummary,
+  AuditEventItem, AuditEventPage, EffectivePermission, Enrollment, StudentHistorySummary,
   StudentHistorySummaryItem, StudentJustificationSummaryItem, TimelineEvent,
 } from '../../core/models/index';
 import { auditEventsUrl } from '../../shared/utils/audit-event.util';
-import { canReadResource } from '../../shared/utils/permission.util';
+import { loadOwnReadPermission } from '../../shared/utils/permission.util';
 import { AuthService } from '../../core/services/auth.service';
 import { TimelineComponent } from '../../shared/components/timeline/timeline.component';
 import { ComingSoonComponent } from '../../shared/components/coming-soon/coming-soon.component';
@@ -295,21 +295,15 @@ export class StudentHistoryDialogComponent implements OnInit {
     }
   }
 
-  // A failed request leaves the tab hidden: the trail is not shown to
-  // someone who may not read it, and an answer that never arrives is not a
-  // permission either. The superadmin reads every resource, so the answer
-  // of the permissions is not asked for: the utility decides with the flag
-  // it was given.
+  // The gate lives in the utility: the caller's own permissions, the
+  // superadmin without a request, a failed request leaves the tab hidden.
   private async loadAuditPermission(): Promise<void> {
-    const isSuperAdmin = this.auth.isSuperAdmin();
-    const roleId = this.auth.currentUser()?.roleId ?? null;
-    if (!isSuperAdmin && roleId === null) return;
-    const rows = isSuperAdmin
-      ? null
-      : await firstValueFrom(
-        this.http.get<RolePermission[]>(`/api/roles/permissions/${roleId}`)
-      ).catch(() => null);
-    this.canSeeAudit.set(canReadResource(rows, 'audit-events', isSuperAdmin));
+    const allowed = await loadOwnReadPermission(
+      url => firstValueFrom(this.http.get<EffectivePermission[]>(url)),
+      'audit-events',
+      this.auth.isSuperAdmin(),
+    );
+    this.canSeeAudit.set(allowed);
   }
 
   async onTabChange(index: number): Promise<void> {

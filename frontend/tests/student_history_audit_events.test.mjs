@@ -13,25 +13,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FE_ROOT = resolve(__dirname, '..');
-
-const dialogSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/students/student-history-dialog.component.ts'), 'utf8',
-);
-
-// One method of a component, read from its signature to the end of its body.
-function readMethod(source, signature) {
-  const start = source.indexOf(signature);
-  assert.notEqual(start, -1, `${signature} exists`);
-  const end = source.indexOf('\n  }\n', start);
-  assert.notEqual(end, -1, `${signature} has a body`);
-  return source.slice(start, end);
-}
 
 const auditUtil = await import(
   pathToFileURL(resolve(FE_ROOT, 'src/app/shared/utils/audit-event.util.ts')).href
@@ -79,27 +65,47 @@ test('the superadmin reads the trail without a permission of its own', () => {
   assert.equal(canReadResource(null, 'audit-events', true), true);
 });
 
-// The rule of the superadmin lives in the utility: the dialog asks it with
-// the flag of the user and does not decide on its own.
-const loadAuditPermission = readMethod(dialogSource, 'private async loadAuditPermission');
+// The gate of the tab: the request is a fake that records the addresses it
+// was asked for and answers like the backend does.
+const { loadOwnReadPermission } = permissionUtil;
 
-test('the dialog asks the utility with the flag of the user', () => {
-  assert.match(loadAuditPermission, /const isSuperAdmin = this\.auth\.isSuperAdmin\(\)/);
-  assert.match(loadAuditPermission, /canReadResource\(rows, 'audit-events', isSuperAdmin\)/);
+// A role that may read the trail but not the roles: the backend refuses its
+// role permissions and answers its own ones.
+function fakeBackend(ownRows) {
+  const calls = [];
+  const get = async url => {
+    calls.push(url);
+    if (url === '/api/permissions/me') return ownRows;
+    throw new Error(`403 ${url}`);
+  };
+  return { get, calls };
+}
+
+test('the gate asks for the permissions of the caller', async () => {
+  const { get, calls } = fakeBackend([row('audit-events', true)]);
+  assert.equal(await loadOwnReadPermission(get, 'audit-events', false), true);
+  assert.deepEqual(calls, ['/api/permissions/me']);
 });
 
-test('the dialog does not decide the superadmin case on its own', () => {
-  assert.doesNotMatch(loadAuditPermission, /this\.canSeeAudit\.set\(true\)/);
-  assert.doesNotMatch(loadAuditPermission, /if \(this\.auth\.isSuperAdmin\(\)\)/);
+test('a role that may read the trail but not the roles sees the trail', async () => {
+  const { get } = fakeBackend([row('audit-events', true), row('roles', false)]);
+  assert.equal(await loadOwnReadPermission(get, 'audit-events', false), true);
 });
 
-test('the superadmin does not ask for the permissions the backend does not need', () => {
-  assert.match(loadAuditPermission, /isSuperAdmin\s*\n?\s*\?\s*null/);
-  assert.match(loadAuditPermission, /this\.http\.get<RolePermission\[\]>\(`\/api\/roles\/permissions\/\$\{roleId\}`\)/);
+test('a role without the trail among its own permissions does not see it', async () => {
+  const { get } = fakeBackend([row('absences', true), row('audit-events', false)]);
+  assert.equal(await loadOwnReadPermission(get, 'audit-events', false), false);
 });
 
-test('a user without a role does not see the trail', () => {
-  assert.match(loadAuditPermission, /if \(!isSuperAdmin && roleId === null\) return;/);
+test('the superadmin sees the trail without asking for permissions', async () => {
+  const { get, calls } = fakeBackend([]);
+  assert.equal(await loadOwnReadPermission(get, 'audit-events', true), true);
+  assert.deepEqual(calls, []);
+});
+
+test('a request for the own permissions that fails leaves the trail hidden', async () => {
+  const get = async () => { throw new Error('500'); };
+  assert.equal(await loadOwnReadPermission(get, 'audit-events', false), false);
 });
 
 // ----- the names of the events -----
