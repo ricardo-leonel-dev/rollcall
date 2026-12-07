@@ -1,4 +1,4 @@
-import type { RolePermission } from '../../core/models/index';
+import type { EffectivePermission } from '../../core/models/index';
 
 export interface ResourceFlags {
   canCreate: boolean;
@@ -9,7 +9,7 @@ export interface ResourceFlags {
 export const NO_FLAGS: ResourceFlags = { canCreate: false, canUpdate: false, canDelete: false };
 
 export function resolveResourcePermissions(
-  rows: readonly RolePermission[] | null,
+  rows: readonly EffectivePermission[] | null,
   resource: string,
   isSuperAdmin: boolean,
 ): ResourceFlags {
@@ -27,11 +27,28 @@ export function resolveResourcePermissions(
 // resource at all: the rows that never arrived (a failed request) leave the
 // door closed.
 export function canReadResource(
-  rows: readonly RolePermission[] | null,
+  rows: readonly EffectivePermission[] | null,
   resource: string,
   isSuperAdmin: boolean,
 ): boolean {
   if (isSuperAdmin) return true;
   const row = rows?.find(r => r.resource === resource);
   return !!row?.canRead;
+}
+
+// The caller's own permissions: the backend answers from the session, so
+// reading them does not need the permission to read roles.
+export const OWN_PERMISSIONS_URL = '/api/permissions/me';
+
+// Whether the caller may read a resource. The superadmin reads every resource,
+// so its permissions are not asked for; a request that fails leaves the door
+// closed. The request is given by the caller so the decision can be tested
+// without Angular.
+export async function loadOwnReadPermission(
+  get: (url: string) => Promise<readonly EffectivePermission[]>,
+  resource: string,
+  isSuperAdmin: boolean,
+): Promise<boolean> {
+  const rows = isSuperAdmin ? null : await get(OWN_PERMISSIONS_URL).catch(() => null);
+  return canReadResource(rows, resource, isSuperAdmin);
 }

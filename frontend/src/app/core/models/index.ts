@@ -332,14 +332,19 @@ export interface Role {
   isActive: boolean;
 }
 
-export interface RolePermission {
-  id: number;
-  roleId: number;
+// What the caller may do on one resource: GET /api/permissions/me answers
+// with these rows, without the role they come from.
+export interface EffectivePermission {
   resource: string;
   canRead: boolean;
   canCreate: boolean;
   canUpdate: boolean;
   canDelete: boolean;
+}
+
+export interface RolePermission extends EffectivePermission {
+  id: number;
+  roleId: number;
 }
 
 export interface AuthResponse {
