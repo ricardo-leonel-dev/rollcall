@@ -14,6 +14,7 @@ import enrollmentRouter      from '../controllers/enrollment.controller';
 import absenceRouter         from '../controllers/absence.controller';
 import justificationRouter   from '../controllers/justification.controller';
 import roleRouter            from '../controllers/role.controller';
+import permissionRouter      from '../controllers/permission.controller';
 import userRouter            from '../controllers/user.controller';
 import dashboardRouter       from '../controllers/dashboard.controller';
 import importRouter          from '../controllers/import.controller';
@@ -52,6 +53,7 @@ router.use('/enrollments',          enrollmentRouter);
 router.use('/absences',             absenceRouter);
 router.use('/justifications',       justificationRouter);
 router.use('/roles',                roleRouter);  // includes /roles/permissions/:roleId
+router.use('/permissions',          permissionRouter);  // includes /permissions/me
 router.use('/users',                userRouter);
 router.use('/dashboard',            dashboardRouter);
 router.use('/import',               importRouter);
