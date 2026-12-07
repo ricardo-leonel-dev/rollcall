@@ -395,28 +395,26 @@ for (const { name, err, expected } of errorCases) {
 // ----- The Retirar item of the row menus -----
 
 test('the permissions of the withdrawal are read once, when the screen loads', () => {
+  const flags = readMethod(managementSource, 'private async loadWithdrawalFlags(): Promise<void>');
+
   assert.match(managementSource, /readonly withdrawalFlags = signal<ResourceFlags>\(NO_FLAGS\)/);
+  assert.match(flags, /this\.http\.get<EffectivePermission\[\]>\(OWN_PERMISSIONS_URL\)/);
+  assert.doesNotMatch(flags, /\/api\/roles\/permissions\//);
+  assert.doesNotMatch(flags, /roleId/);
   assert.match(
-    managementSource,
-    /this\.http\.get<RolePermission\[\]>\(`\/api\/roles\/permissions\/\$\{roleId\}`\)\)\.catch\(\(\) => null\)/,
-  );
-  assert.match(
-    managementSource,
+    flags,
     /resolveResourcePermissions\(\s*permissionRows,\s*'student-withdrawals',\s*this\.auth\.isSuperAdmin\(\)\s*\)/,
   );
 
   const ngOnInit = readMethod(managementSource, 'async ngOnInit()');
   assert.match(ngOnInit, /loadWithdrawalFlags\(\)/);
-
-  const requests = managementSource.match(/\/api\/roles\/permissions\//g) ?? [];
-  assert.equal(requests.length, 1);
 });
 
 test('a superadmin is offered the action without asking for any permission', () => {
-  assert.match(
-    managementSource,
-    /this\.auth\.isSuperAdmin\(\) \|\| roleId === null\s*\?\s*null\s*:\s*await firstValueFrom\(/,
-  );
+  const flags = readMethod(managementSource, 'private async loadWithdrawalFlags(): Promise<void>');
+
+  assert.match(flags, /this\.auth\.isSuperAdmin\(\)\s*\?\s*null\s*:\s*await firstValueFrom\(/);
+  assert.match(flags, /\.catch\(\(\) => null\)/);
 });
 
 test('the Retirar item appears in both row menus, between Editar and Eliminar', () => {

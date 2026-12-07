@@ -117,7 +117,7 @@ const {
   withdrawalRowActions,
   withdrawnByName,
 } = withdrawalUtil;
-const { resolveResourcePermissions } = permissionUtil;
+const { NO_FLAGS, OWN_PERMISSIONS_URL, resolveResourcePermissions } = permissionUtil;
 
 test('the status filter offers the three states of a withdrawal', () => {
   assert.deepEqual(WITHDRAWAL_STATUS_OPTIONS, [
@@ -418,23 +418,30 @@ test('the page of the withdrawn students has its own header', () => {
 
 const pageSource = readSource('src/app/features/students/withdrawn-students.component.ts');
 
-test('the page asks for the permissions of the withdrawals once, when it loads', () => {
+test('the page asks for the permissions of the caller, not of the role', () => {
+  const flags = readMethod(pageSource, 'private async loadUpdateFlags(): Promise<void>');
+
   assert.match(pageSource, /readonly updateFlags = signal<ResourceFlags>\(NO_FLAGS\)/);
+  assert.equal(OWN_PERMISSIONS_URL, '/api/permissions/me');
+  assert.match(flags, /this\.http\.get<EffectivePermission\[\]>\(OWN_PERMISSIONS_URL\)/);
+  assert.doesNotMatch(flags, /\/api\/roles\/permissions\//);
+  assert.doesNotMatch(flags, /roleId/);
   assert.match(
-    pageSource,
-    /this\.auth\.isSuperAdmin\(\) \|\| roleId === null\s*\?\s*null\s*:\s*await firstValueFrom\(/,
-  );
-  assert.match(
-    pageSource,
-    /this\.http\.get<RolePermission\[\]>\(`\/api\/roles\/permissions\/\$\{roleId\}`\)\)\.catch\(\(\) => null\)/,
-  );
-  assert.match(
-    pageSource,
+    flags,
     /resolveResourcePermissions\(\s*permissionRows,\s*'student-withdrawals',\s*this\.auth\.isSuperAdmin\(\),?\s*\)/,
   );
+});
 
-  const requests = pageSource.match(/\/api\/roles\/permissions\//g) ?? [];
-  assert.equal(requests.length, 1);
+test('a superadmin is offered the actions without asking, and a failed request leaves them away', () => {
+  const flags = readMethod(pageSource, 'private async loadUpdateFlags(): Promise<void>');
+
+  assert.match(flags, /this\.auth\.isSuperAdmin\(\)\s*\?\s*null\s*:\s*await firstValueFrom\(/);
+  assert.match(flags, /\.catch\(\(\) => null\)/);
+  assert.deepEqual(
+    resolveResourcePermissions(null, 'student-withdrawals', true),
+    { canCreate: true, canUpdate: true, canDelete: true },
+  );
+  assert.deepEqual(resolveResourcePermissions(null, 'student-withdrawals', false), NO_FLAGS);
 });
 
 test('the row menu offers the actions the role may do, in both layouts', () => {

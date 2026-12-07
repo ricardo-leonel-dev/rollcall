@@ -10,8 +10,8 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
-import { Enrollment, Course, RolePermission, Student } from '../../core/models/index';
-import { NO_FLAGS, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
+import { Enrollment, Course, EffectivePermission, Student } from '../../core/models/index';
+import { NO_FLAGS, OWN_PERMISSIONS_URL, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
 import {
   STUDENT_DELETE_CONFIRM_MESSAGE,
   deleteFailure,
@@ -246,10 +246,9 @@ export class StudentManagementComponent implements OnInit {
 
   // A failed request never hides the roster: the action simply stays away.
   private async loadWithdrawalFlags(): Promise<void> {
-    const roleId = this.auth.currentUser()?.roleId ?? null;
-    const permissionRows = this.auth.isSuperAdmin() || roleId === null
+    const permissionRows = this.auth.isSuperAdmin()
       ? null
-      : await firstValueFrom(this.http.get<RolePermission[]>(`/api/roles/permissions/${roleId}`)).catch(() => null);
+      : await firstValueFrom(this.http.get<EffectivePermission[]>(OWN_PERMISSIONS_URL)).catch(() => null);
     this.withdrawalFlags.set(
       resolveResourcePermissions(permissionRows, 'student-withdrawals', this.auth.isSuperAdmin()),
     );

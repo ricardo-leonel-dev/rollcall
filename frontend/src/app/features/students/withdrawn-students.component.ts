@@ -11,13 +11,13 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
-import { Course, RolePermission, WithdrawalItem, WithdrawalReason } from '../../core/models/index';
+import { Course, EffectivePermission, WithdrawalItem, WithdrawalReason } from '../../core/models/index';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
 import { AuthService } from '../../core/services/auth.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
-import { NO_FLAGS, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
+import { NO_FLAGS, OWN_PERMISSIONS_URL, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
 import { dateToDateString } from '../../shared/utils/date.util';
 import { StudentHistoryDialogComponent } from './student-history-dialog.component';
 import { StudentWithdrawalsDialogComponent } from './student-withdrawals-dialog.component';
@@ -370,10 +370,9 @@ export class WithdrawnStudentsComponent implements OnInit {
 
   // A failed request never hides the list: the actions simply stay away.
   private async loadUpdateFlags(): Promise<void> {
-    const roleId = this.auth.currentUser()?.roleId ?? null;
-    const permissionRows = this.auth.isSuperAdmin() || roleId === null
+    const permissionRows = this.auth.isSuperAdmin()
       ? null
-      : await firstValueFrom(this.http.get<RolePermission[]>(`/api/roles/permissions/${roleId}`)).catch(() => null);
+      : await firstValueFrom(this.http.get<EffectivePermission[]>(OWN_PERMISSIONS_URL)).catch(() => null);
     this.updateFlags.set(
       resolveResourcePermissions(permissionRows, 'student-withdrawals', this.auth.isSuperAdmin()),
     );
