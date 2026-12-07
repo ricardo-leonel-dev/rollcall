@@ -52,3 +52,15 @@ export async function loadOwnReadPermission(
   const rows = isSuperAdmin ? null : await get(OWN_PERMISSIONS_URL).catch(() => null);
   return canReadResource(rows, resource, isSuperAdmin);
 }
+
+// What the caller may do with a resource. Same rules as the read gate: the
+// superadmin may do everything without asking, and a request that fails gives
+// no action at all.
+export async function loadOwnResourceFlags(
+  get: (url: string) => Promise<readonly EffectivePermission[]>,
+  resource: string,
+  isSuperAdmin: boolean,
+): Promise<ResourceFlags> {
+  const rows = isSuperAdmin ? null : await get(OWN_PERMISSIONS_URL).catch(() => null);
+  return resolveResourcePermissions(rows, resource, isSuperAdmin);
+}

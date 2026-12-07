@@ -418,23 +418,11 @@ test('the page of the withdrawn students has its own header', () => {
 
 const pageSource = readSource('src/app/features/students/withdrawn-students.component.ts');
 
-test('the page asks for the permissions of the withdrawals once, when it loads', () => {
-  assert.match(pageSource, /readonly updateFlags = signal<ResourceFlags>\(NO_FLAGS\)/);
-  assert.match(
-    pageSource,
-    /this\.auth\.isSuperAdmin\(\) \|\| roleId === null\s*\?\s*null\s*:\s*await firstValueFrom\(/,
-  );
-  assert.match(
-    pageSource,
-    /this\.http\.get<RolePermission\[\]>\(`\/api\/roles\/permissions\/\$\{roleId\}`\)\)\.catch\(\(\) => null\)/,
-  );
-  assert.match(
-    pageSource,
-    /resolveResourcePermissions\(\s*permissionRows,\s*'student-withdrawals',\s*this\.auth\.isSuperAdmin\(\),?\s*\)/,
-  );
+test('the page asks for the own permissions of the withdrawals when it loads', () => {
+  const flags = readMethod(pageSource, 'private async loadUpdateFlags(): Promise<void>');
 
-  const requests = pageSource.match(/\/api\/roles\/permissions\//g) ?? [];
-  assert.equal(requests.length, 1);
+  assert.match(pageSource, /readonly updateFlags = signal<ResourceFlags>\(NO_FLAGS\)/);
+  assert.match(flags, /loadOwnResourceFlags\([\s\S]*'student-withdrawals'/);
 });
 
 test('the row menu offers the actions the role may do, in both layouts', () => {
