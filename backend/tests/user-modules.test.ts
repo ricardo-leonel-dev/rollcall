@@ -24,6 +24,18 @@ let institutionId = 0;
 let counter = 0;
 
 async function cleanup() {
+  // The audit table is append-only, so its rows only go away with the purge
+  // flag set inside the very transaction that deletes them. The module
+  // assignments of a user are recorded as a user event.
+  await AppDataSource.transaction(async (em) => {
+    await em.query(`SET LOCAL app.domain_events_purge = 'on'`);
+    await em.query(
+      `DELETE FROM domain_events
+        WHERE entity_type = 'user'
+          AND (entity_id IN (SELECT id FROM users WHERE username LIKE $1) OR actor_username LIKE $1)`,
+      [`${TEST_PREFIX}%`],
+    );
+  });
   await AppDataSource.query(
     `DELETE FROM user_modules WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)`,
     [`${TEST_PREFIX}%`],

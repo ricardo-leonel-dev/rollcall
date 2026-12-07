@@ -71,6 +71,24 @@ async function runMigration(): Promise<void> {
 }
 
 async function cleanup(): Promise<void> {
+  // The audit table is append-only, so its rows only go away with the purge
+  // flag set inside the very transaction that deletes them. The replacement
+  // of the modules of a user is recorded as a user event, and the events
+  // outlive the users and the institutions they were filed under, so they
+  // are purged by both ways: the institution they belong to and the user
+  // that acted (the actor is what identifies the rows whose institution is
+  // already gone).
+  await AppDataSource.transaction(async (em) => {
+    await em.query(`SET LOCAL app.domain_events_purge = 'on'`);
+    await em.query(
+      `DELETE FROM domain_events
+        WHERE entity_type = 'user'
+          AND (institution_id IN (SELECT id FROM institutions WHERE name LIKE $1)
+               OR actor_username LIKE $2
+               OR entity_id IN (SELECT id FROM users WHERE username LIKE $2))`,
+      [`${TEST_INST_PREFIX}%`, `${TEST_USER_PREFIX}%`],
+    );
+  });
   await AppDataSource.query(
     `DELETE FROM user_courses WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)`,
     [`${TEST_USER_PREFIX}%`],

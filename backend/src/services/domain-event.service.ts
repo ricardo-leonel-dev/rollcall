@@ -18,12 +18,18 @@ export type DomainEventType =
   | 'JustificationDeleted'
   | 'StudentWithdrawn'
   | 'StudentReinstated'
-  | 'WithdrawalVisibilityChanged';
+  | 'WithdrawalVisibilityChanged'
+  | 'UserCreated'
+  | 'UserUpdated'
+  | 'UserDeleted'
+  | 'UserCoursesChanged'
+  | 'UserModulesChanged'
+  | 'UserMessageTemplateChanged';
 
 export interface DomainEventInput {
   institutionId: number;
   eventType: DomainEventType;
-  entityType: 'absence' | 'citation' | 'enrollment' | 'justification' | 'student_withdrawal';
+  entityType: 'absence' | 'citation' | 'enrollment' | 'justification' | 'student_withdrawal' | 'user';
   entityId: number;
   actorUserId: number | null;
   payload: { before: Record<string, unknown> | null; after: Record<string, unknown> | null } & Record<string, unknown>;
