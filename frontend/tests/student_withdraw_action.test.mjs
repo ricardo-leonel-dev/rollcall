@@ -398,23 +398,10 @@ test('the permissions of the withdrawal are read once, when the screen loads', (
   const flags = readMethod(managementSource, 'private async loadWithdrawalFlags(): Promise<void>');
 
   assert.match(managementSource, /readonly withdrawalFlags = signal<ResourceFlags>\(NO_FLAGS\)/);
-  assert.match(flags, /this\.http\.get<EffectivePermission\[\]>\(OWN_PERMISSIONS_URL\)/);
-  assert.doesNotMatch(flags, /\/api\/roles\/permissions\//);
-  assert.doesNotMatch(flags, /roleId/);
-  assert.match(
-    flags,
-    /resolveResourcePermissions\(\s*permissionRows,\s*'student-withdrawals',\s*this\.auth\.isSuperAdmin\(\)\s*\)/,
-  );
+  assert.match(flags, /loadOwnResourceFlags\([\s\S]*'student-withdrawals'/);
 
   const ngOnInit = readMethod(managementSource, 'async ngOnInit()');
   assert.match(ngOnInit, /loadWithdrawalFlags\(\)/);
-});
-
-test('a superadmin is offered the action without asking for any permission', () => {
-  const flags = readMethod(managementSource, 'private async loadWithdrawalFlags(): Promise<void>');
-
-  assert.match(flags, /this\.auth\.isSuperAdmin\(\)\s*\?\s*null\s*:\s*await firstValueFrom\(/);
-  assert.match(flags, /\.catch\(\(\) => null\)/);
 });
 
 test('the Retirar item appears in both row menus, between Editar and Eliminar', () => {

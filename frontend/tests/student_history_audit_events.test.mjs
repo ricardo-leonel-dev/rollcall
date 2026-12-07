@@ -108,6 +108,44 @@ test('a request for the own permissions that fails leaves the trail hidden', asy
   assert.equal(await loadOwnReadPermission(get, 'audit-events', false), false);
 });
 
+// ----- what the caller may do with a resource -----
+
+const { loadOwnResourceFlags, NO_FLAGS } = permissionUtil;
+
+const flagsRow = (resource, canCreate, canUpdate, canDelete) =>
+  ({ resource, canRead: true, canCreate, canUpdate, canDelete });
+
+test('the actions come from the own permissions of the caller', async () => {
+  const { get, calls } = fakeBackend([
+    flagsRow('absences', true, true, true),
+    flagsRow('student-withdrawals', false, true, false),
+  ]);
+  assert.deepEqual(
+    await loadOwnResourceFlags(get, 'student-withdrawals', false),
+    { canCreate: false, canUpdate: true, canDelete: false },
+  );
+  assert.deepEqual(calls, ['/api/permissions/me']);
+});
+
+test('a role without the resource among its own permissions may do nothing with it', async () => {
+  const { get } = fakeBackend([flagsRow('absences', true, true, true)]);
+  assert.deepEqual(await loadOwnResourceFlags(get, 'student-withdrawals', false), NO_FLAGS);
+});
+
+test('the superadmin may do everything without asking for permissions', async () => {
+  const { get, calls } = fakeBackend([]);
+  assert.deepEqual(
+    await loadOwnResourceFlags(get, 'student-withdrawals', true),
+    { canCreate: true, canUpdate: true, canDelete: true },
+  );
+  assert.deepEqual(calls, []);
+});
+
+test('a request for the own permissions that fails gives no action', async () => {
+  const get = async () => { throw new Error('500'); };
+  assert.deepEqual(await loadOwnResourceFlags(get, 'student-withdrawals', false), NO_FLAGS);
+});
+
 // ----- the names of the events -----
 
 const BACKEND_EVENT_TYPES = [

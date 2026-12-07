@@ -117,7 +117,7 @@ const {
   withdrawalRowActions,
   withdrawnByName,
 } = withdrawalUtil;
-const { NO_FLAGS, OWN_PERMISSIONS_URL, resolveResourcePermissions } = permissionUtil;
+const { resolveResourcePermissions } = permissionUtil;
 
 test('the status filter offers the three states of a withdrawal', () => {
   assert.deepEqual(WITHDRAWAL_STATUS_OPTIONS, [
@@ -418,30 +418,11 @@ test('the page of the withdrawn students has its own header', () => {
 
 const pageSource = readSource('src/app/features/students/withdrawn-students.component.ts');
 
-test('the page asks for the permissions of the caller, not of the role', () => {
+test('the page asks for the own permissions of the withdrawals when it loads', () => {
   const flags = readMethod(pageSource, 'private async loadUpdateFlags(): Promise<void>');
 
   assert.match(pageSource, /readonly updateFlags = signal<ResourceFlags>\(NO_FLAGS\)/);
-  assert.equal(OWN_PERMISSIONS_URL, '/api/permissions/me');
-  assert.match(flags, /this\.http\.get<EffectivePermission\[\]>\(OWN_PERMISSIONS_URL\)/);
-  assert.doesNotMatch(flags, /\/api\/roles\/permissions\//);
-  assert.doesNotMatch(flags, /roleId/);
-  assert.match(
-    flags,
-    /resolveResourcePermissions\(\s*permissionRows,\s*'student-withdrawals',\s*this\.auth\.isSuperAdmin\(\),?\s*\)/,
-  );
-});
-
-test('a superadmin is offered the actions without asking, and a failed request leaves them away', () => {
-  const flags = readMethod(pageSource, 'private async loadUpdateFlags(): Promise<void>');
-
-  assert.match(flags, /this\.auth\.isSuperAdmin\(\)\s*\?\s*null\s*:\s*await firstValueFrom\(/);
-  assert.match(flags, /\.catch\(\(\) => null\)/);
-  assert.deepEqual(
-    resolveResourcePermissions(null, 'student-withdrawals', true),
-    { canCreate: true, canUpdate: true, canDelete: true },
-  );
-  assert.deepEqual(resolveResourcePermissions(null, 'student-withdrawals', false), NO_FLAGS);
+  assert.match(flags, /loadOwnResourceFlags\([\s\S]*'student-withdrawals'/);
 });
 
 test('the row menu offers the actions the role may do, in both layouts', () => {

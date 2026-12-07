@@ -17,7 +17,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
-import { NO_FLAGS, OWN_PERMISSIONS_URL, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
+import { NO_FLAGS, ResourceFlags, loadOwnResourceFlags } from '../../shared/utils/permission.util';
 import { dateToDateString } from '../../shared/utils/date.util';
 import { StudentHistoryDialogComponent } from './student-history-dialog.component';
 import { StudentWithdrawalsDialogComponent } from './student-withdrawals-dialog.component';
@@ -370,12 +370,11 @@ export class WithdrawnStudentsComponent implements OnInit {
 
   // A failed request never hides the list: the actions simply stay away.
   private async loadUpdateFlags(): Promise<void> {
-    const permissionRows = this.auth.isSuperAdmin()
-      ? null
-      : await firstValueFrom(this.http.get<EffectivePermission[]>(OWN_PERMISSIONS_URL)).catch(() => null);
-    this.updateFlags.set(
-      resolveResourcePermissions(permissionRows, 'student-withdrawals', this.auth.isSuperAdmin()),
-    );
+    this.updateFlags.set(await loadOwnResourceFlags(
+      url => firstValueFrom(this.http.get<EffectivePermission[]>(url)),
+      'student-withdrawals',
+      this.auth.isSuperAdmin(),
+    ));
   }
 
   async load(): Promise<void> {
