@@ -9,6 +9,8 @@ import { Role } from '../entities/Role';
 import { Institution } from '../entities/Institution';
 import { UserModule } from '../entities/UserModule';
 import { getJwtSecret } from '../jwt-secret';
+import { recordEvents } from './domain-event.service';
+import { lockLiveUser, roleNameOf, snapshotsDiffer, userSnapshot } from './user.service';
 
 const JWT_EXPIRES_IN = () => process.env.JWT_EXPIRES_IN || '7d';
 
@@ -100,15 +102,38 @@ export async function getMe(userId: number) {
 }
 
 export async function updateMe(userId: number, data: Partial<{ fullName: string; email: string; title: string; signatureLabel: string }>) {
-  const userRepo = AppDataSource.getRepository(User);
-  const user = await userRepo.findOne({ where: { id: userId } });
-  if (!user) throw Object.assign(new Error('Usuario no encontrado'), { status: 404 });
+  // The row is read and written through the transaction's manager, so the
+  // edit and its audit event share one fate: a failing event insert rolls
+  // the edit back. The row lock serializes concurrent edits: each one
+  // reads the "before" the previous one left.
+  await AppDataSource.transaction(async (em) => {
+    const user = await lockLiveUser(em, userId);
+    const before = userSnapshot(user, await roleNameOf(em, user.roleId));
 
-  if (data.fullName !== undefined)           user.fullName           = data.fullName;
-  if (data.email !== undefined)              user.email              = data.email;
-  if (data.title !== undefined)              user.title              = data.title;
-  if (data.signatureLabel !== undefined)     user.signatureLabel     = data.signatureLabel;
-  await userRepo.save(user);
+    if (data.fullName !== undefined)           user.fullName           = data.fullName;
+    if (data.email !== undefined)              user.email              = data.email;
+    if (data.title !== undefined)              user.title              = data.title;
+    if (data.signatureLabel !== undefined)     user.signatureLabel     = data.signatureLabel;
+
+    const after = userSnapshot(user, await roleNameOf(em, user.roleId));
+
+    // The event is written before the row is saved, so an actor that
+    // renames themself is recorded with the name they had when they made
+    // the request. A superadmin account has no institution to file the
+    // event under, so it records none.
+    if (user.institutionId !== null && snapshotsDiffer(before, after)) {
+      await recordEvents(em, [{
+        institutionId: user.institutionId,
+        eventType: 'UserUpdated',
+        entityType: 'user',
+        entityId: userId,
+        actorUserId: userId,
+        payload: { before, after, passwordChanged: false },
+      }]);
+    }
+
+    await em.save(user);
+  });
 
   return getMe(userId);
 }
@@ -121,8 +146,38 @@ export async function changePassword(userId: number, currentPassword: string, ne
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!valid) throw Object.assign(new Error('Contraseña actual incorrecta'), { status: 400 });
 
-  user.passwordHash = await bcrypt.hash(newPassword, 10);
-  await userRepo.save(user);
+  // The hash is CPU work: it is computed before the transaction so it does
+  // not hold the row lock open.
+  const passwordHash = await bcrypt.hash(newPassword, 10);
+
+  await AppDataSource.transaction(async (em) => {
+    const locked = await lockLiveUser(em, userId);
+    // The password changed between the read above and the lock: the old
+    // password is checked again, so the answer stays the same.
+    if (locked.passwordHash !== user.passwordHash) {
+      const stillValid = await bcrypt.compare(currentPassword, locked.passwordHash);
+      if (!stillValid) throw Object.assign(new Error('Contraseña actual incorrecta'), { status: 400 });
+    }
+
+    const before = userSnapshot(locked, await roleNameOf(em, locked.roleId));
+    locked.passwordHash = passwordHash;
+    const after = userSnapshot(locked, await roleNameOf(em, locked.roleId));
+
+    // The snapshot carries no password data, so both sides are the same:
+    // the flag says the password was the thing that changed.
+    if (locked.institutionId !== null) {
+      await recordEvents(em, [{
+        institutionId: locked.institutionId,
+        eventType: 'UserUpdated',
+        entityType: 'user',
+        entityId: userId,
+        actorUserId: userId,
+        payload: { before, after, passwordChanged: true },
+      }]);
+    }
+
+    await em.save(locked);
+  });
 }
 
 export async function updateAvatar(userId: number, avatarUrl: string) {
