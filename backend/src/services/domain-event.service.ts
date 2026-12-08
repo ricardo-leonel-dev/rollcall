@@ -27,13 +27,15 @@ export type DomainEventType =
   | 'UserMessageTemplateChanged'
   | 'LoginSucceeded'
   | 'LoginFailed'
+  | 'LoginRateLimited'
   | 'ExcelExported'
   | 'RosterImported';
 
 export interface DomainEventInput {
-  // NULL only for a login event without a tenant (a superadmin's login, or an
-  // attempt with a username that matches no user). The database CHECK refuses
-  // any other event without an institution.
+  // NULL only for a login event without a tenant (a superadmin's login, an
+  // attempt with a username that matches no user, or a login blocked by the
+  // rate limiter). The database CHECK refuses any other event without an
+  // institution.
   institutionId: number | null;
   eventType: DomainEventType;
   entityType:
@@ -45,8 +47,8 @@ export interface DomainEventInput {
     | 'user'
     | 'access'
     | 'academic_year';
-  // NULL only for a LoginFailed with no tenant: the attempted username matches
-  // no user, so there is no row to point at.
+  // NULL only for a LoginFailed or a LoginRateLimited with no tenant: the
+  // attempted username matches no user, so there is no row to point at.
   entityId: number | null;
   actorUserId: number | null;
   payload: { before: Record<string, unknown> | null; after: Record<string, unknown> | null } & Record<string, unknown>;

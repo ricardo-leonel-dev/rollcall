@@ -9,6 +9,7 @@ import { Institution } from '../entities/Institution';
 import { UserModule } from '../entities/UserModule';
 import { getJwtSecret } from '../jwt-secret';
 import { recordEvents } from './domain-event.service';
+import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from './login-rate-limit.service';
 import { NO_CLIENT, ClientInfo } from '../middleware/client-info';
 import { lockLiveUser, roleNameOf, snapshotsDiffer, userSnapshot } from './user.service';
 
@@ -64,6 +65,31 @@ function attemptedUsername(username: string): string {
 }
 
 export async function login(username: string, password: string, client: ClientInfo = NO_CLIENT) {
+  // The limit is checked before the password is compared: a blocked attempt
+  // answers 429 even with the right password, so the right password cannot
+  // be used to keep probing past the limit.
+  await assertLoginAllowed(username, client);
+
+  let result;
+  try {
+    result = await authenticate(username, password, client);
+  } catch (err) {
+    // Only a rejected credential is counted: a request without a field never
+    // reaches the service, and a failure of the server is not the client's
+    // fault.
+    if ((err as { status?: number }).status === 401) await recordLoginFailure(username, client);
+    throw err;
+  }
+
+  // A successful login clears the counter of the pair of address and
+  // username; the counter of the address alone keeps the failures of the
+  // other usernames.
+  await recordLoginSuccess(username, client);
+
+  return result;
+}
+
+async function authenticate(username: string, password: string, client: ClientInfo) {
   const userRepo = AppDataSource.getRepository(User);
   // The lookup is not filtered by the account's state: an inactive or
   // soft-deleted account has to be found too, so one query decides the case
