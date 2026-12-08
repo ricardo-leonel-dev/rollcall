@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import * as authService from '../services/auth.service';
 import { authMiddleware } from '../middleware/auth.middleware';
+import { clientInfo } from '../middleware/client-info';
 
 const router = Router();
 
@@ -29,7 +30,7 @@ const uploadAvatar = multer({
 router.post('/login', async (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) { res.status(400).json({ error: 'username y password requeridos' }); return; }
-  const result = await authService.login(username, password);
+  const result = await authService.login(username, password, clientInfo(req));
   res.json(result);
 });
 

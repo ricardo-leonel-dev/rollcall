@@ -216,7 +216,10 @@ async function enrollmentsOf(institutionId: number): Promise<Array<{ id: number;
 
 async function eventsOf(institutionId: number): Promise<Array<{ event_type: string; entity_type: string; entity_id: number; payload: any }>> {
   return AppDataSource.query(
-    `SELECT event_type, entity_type, entity_id, payload FROM domain_events WHERE institution_id = $1 ORDER BY id`,
+    // The summary of the import is not one of the events of the rows: the
+    // assertions of this file are about the rows.
+    `SELECT event_type, entity_type, entity_id, payload FROM domain_events
+      WHERE institution_id = $1 AND event_type <> 'RosterImported' ORDER BY id`,
     [institutionId],
   );
 }

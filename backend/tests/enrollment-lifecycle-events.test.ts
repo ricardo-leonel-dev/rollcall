@@ -229,8 +229,10 @@ async function uploadRoster(token: string, institutionId: number, buffer: Buffer
 
 async function eventsOf(institutionId: number): Promise<any[]> {
   return AppDataSource.query(
+    // The summary of the import is not one of the events of the rows: the
+    // assertions of this file are about the rows.
     `SELECT event_type, entity_type, entity_id, actor_user_id, payload
-       FROM domain_events WHERE institution_id = $1 ORDER BY id`,
+       FROM domain_events WHERE institution_id = $1 AND event_type <> 'RosterImported' ORDER BY id`,
     [institutionId],
   );
 }
@@ -258,13 +260,16 @@ async function enrollmentRow(id: number): Promise<any> {
 
 // A trigger that rejects the event insert of one institution: the write that
 // records the event has to roll back with it.
+//
+// The summary of an import is not one of the events of a sheet: it is
+// written when the import is over, and it is not what this trigger is about.
 async function installFailingEventTrigger(institutionId: number): Promise<void> {
   await AppDataSource.query(`DROP TRIGGER IF EXISTS trg_test_enrulc_fail_event ON domain_events`);
   await AppDataSource.query(`DROP FUNCTION IF EXISTS test_enrulc_fail_event()`);
   await AppDataSource.query(
     `CREATE OR REPLACE FUNCTION test_enrulc_fail_event() RETURNS trigger AS $$
      BEGIN
-       IF NEW.institution_id = ${institutionId} THEN
+       IF NEW.institution_id = ${institutionId} AND NEW.event_type <> 'RosterImported' THEN
          RAISE EXCEPTION 'domain event insert failed';
        END IF;
        RETURN NEW;
@@ -327,9 +332,14 @@ async function installStatementCounter(): Promise<void> {
      DECLARE
        inst INTEGER;
      BEGIN
-       SELECT institution_id INTO inst FROM inserted_rows LIMIT 1;
+       -- The summary of the import is written in its own statement: it is
+       -- not one of the events of the rows.
+       SELECT institution_id INTO inst FROM inserted_rows WHERE event_type <> 'RosterImported' LIMIT 1;
+       IF inst IS NULL THEN
+         RETURN NULL;
+       END IF;
        INSERT INTO ${STATEMENT_TABLE} (institution_id, rows_count)
-       VALUES (inst, (SELECT count(*) FROM inserted_rows));
+       VALUES (inst, (SELECT count(*) FROM inserted_rows WHERE event_type <> 'RosterImported'));
        RETURN NULL;
      END;
      $$ LANGUAGE plpgsql`,

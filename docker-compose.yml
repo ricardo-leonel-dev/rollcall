@@ -92,6 +92,7 @@ services:
       - REDIS_URL=redis://redis:6379
       - BULL_BOARD_USER=${BULL_BOARD_USER}
       - BULL_BOARD_PASS=${BULL_BOARD_PASS}
+      - CLIENT_IP_HEADER=${CLIENT_IP_HEADER:-}
       - NODE_ENV=production
     depends_on:
       postgres:
