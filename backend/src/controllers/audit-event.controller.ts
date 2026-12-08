@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction, Router } from 'express';
-import { requirePermission } from '../middleware/role.middleware';
+import { requirePermission, requireSuperadmin } from '../middleware/role.middleware';
 import { requireInstitution } from '../middleware/institution.middleware';
 import * as svc from '../services/domain-event.service';
 
@@ -22,9 +22,36 @@ function requireInstitutionWide(req: Request, res: Response, next: NextFunction)
   next();
 }
 
-router.use(requireInstitution);
+// The scope decides which listing answers. Without it, the institution one
+// answers; with `platform`, the events that belong to no institution do.
+function platformScope(req: Request, res: Response, next: NextFunction): void {
+  const scope = req.query.scope;
 
-router.get('/', requirePermission(R,'read'), requireInstitutionWide, async (req, res) => {
+  if (scope === undefined) { next('route'); return; }
+
+  // A repeated or non-string scope is a bad query value, like any other.
+  if (typeof scope !== 'string' || scope !== 'platform') {
+    res.status(400).json({ error: 'Parámetros de consulta inválidos' });
+    return;
+  }
+
+  next();
+}
+
+// The platform view reads the events that have no institution: a superadmin's
+// login, and the attempts whose username matches no user. Those events have
+// no tenant to file them under, so only the superadmin reads them — a role
+// permission cannot open that door.
+const PLATFORM_ONLY = requireSuperadmin('Solo un superadmin puede ver los eventos de plataforma');
+
+router.get('/', platformScope, PLATFORM_ONLY, async (req, res) => {
+  res.json(await svc.findPlatform(req.query));
+});
+
+// The institution listing needs an institution: a superadmin that did not
+// choose one gets the same 400 as before, instead of the platform view by
+// accident.
+router.get('/', requireInstitution, requirePermission(R,'read'), requireInstitutionWide, async (req, res) => {
   res.json(await svc.findAll(req.institutionId!, req.courseIds ?? null, req.query));
 });
 

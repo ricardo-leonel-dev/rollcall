@@ -23,7 +23,9 @@
      writes that no role may be granted through `role_permissions` use
      `requireSuperadmin(message)` instead (403 for any role other than
      superadmin, decided from the verified JWT's role name): role and
-     permission writes, and deleting an academic year or a course.
+     permission writes, deleting an academic year or a course, and the
+     platform read of the audit trail (`GET /api/audit-events?scope=platform`,
+     which answers for the events that belong to no institution).
    - `services/*.service.ts` — all business logic. Not classes — a module of
      exported `async function`s (`findAll`, `findById`, `create`, `update`,
      `remove`, ...) operating on a lazily-obtained TypeORM repo
@@ -35,7 +37,9 @@
    - Cross-cutting: `middleware/` (auth, institution-scoping, permission
      checks, error mapping — see below), `queues/` + `workers/` (BullMQ
      background jobs), `data-source.ts` (the single `AppDataSource`),
-     `jwt-secret.ts` (the single reader of `JWT_SECRET`, validated at startup).
+     `jwt-secret.ts` (the single reader of `JWT_SECRET`, validated at startup),
+     `middleware/client-info.ts` (the single reader of `CLIENT_IP_HEADER`: the
+     client address and user agent the audit trail stores).
    Don't put business logic in a controller, and don't add a new top-level
    `src/` folder without updating this file first. (Known drift, not a
    sanctioned exception: `controllers/jobs.controller.ts`'s `GET

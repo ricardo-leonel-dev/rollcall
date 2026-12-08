@@ -31,6 +31,7 @@ import type { DomainEventInput } from '../src/services/domain-event.service';
 const MIGRATION_FILE = '28_domain_events.sql';
 const ENROLLMENT_FILTER_MIGRATION_FILE = '36_audit_events_enrollment_filter.sql';
 const ACTOR_SNAPSHOT_MIGRATION_FILE = '38_domain_events_actor_snapshot.sql';
+const PLATFORM_ACCESS_MIGRATION_FILE = '39_domain_events_platform_access.sql';
 
 const TEST_INST_PREFIX = '__test_de_inst_';
 const TEST_ROLE_PREFIX = '__test_de_role_';
@@ -337,6 +338,7 @@ before(async () => {
   await runMigration();
   await runMigration(ENROLLMENT_FILTER_MIGRATION_FILE);
   await runMigration(ACTOR_SNAPSHOT_MIGRATION_FILE);
+  await runMigration(PLATFORM_ACCESS_MIGRATION_FILE);
 
   const app = express();
   app.use(express.json({ limit: '10mb' }));
@@ -380,10 +382,13 @@ test('R1: the migration creates the domain_events table with the expected shape'
 
         const expected: Array<[string, string, boolean]> = [
           ['id', 'bigint', false],
-          ['institution_id', 'integer', false],
+          // The access events of the platform have no institution and, when
+          // the username matches no user, no entity either: the CHECK
+          // constraints of migration 39 are the ones that keep the rule.
+          ['institution_id', 'integer', true],
           ['event_type', 'character varying', false],
           ['entity_type', 'character varying', false],
-          ['entity_id', 'integer', false],
+          ['entity_id', 'integer', true],
           ['actor_user_id', 'integer', true],
           ['payload', 'jsonb', false],
           ['occurred_at', 'timestamp with time zone', false],

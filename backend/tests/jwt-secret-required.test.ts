@@ -12,6 +12,7 @@ import jwt from 'jsonwebtoken';
 import { Request, Response } from 'express';
 
 import { jwtSecretProblem, JWT_SECRET_MIN_LENGTH } from '../src/jwt-secret';
+import { AppDataSource } from '../src/data-source';
 import { login } from '../src/services/auth.service';
 import { bullBoardCookieAuth } from '../src/controllers/bull-board';
 import { voiceAbsenceQueue } from '../src/queues/voice-absence.queue';
@@ -81,10 +82,34 @@ async function runApp(jwtSecret: string | undefined): Promise<ChildResult> {
 let baseUrl = '';
 let close: () => Promise<void>;
 
+const ACCESS_MIGRATION_FILE = '39_domain_events_platform_access.sql';
+
+function migrationPath(filename: string): string {
+  const candidates = [
+    path.resolve(__dirname, '..', '..', 'postgres', filename),
+    path.resolve(process.cwd(), '..', 'postgres', filename),
+  ];
+  const p = candidates.find(p => fs.existsSync(p));
+  if (!p) throw new Error(`migration SQL not found in any of: ${candidates.join(', ')}`);
+  return p;
+}
+
+// A login records an access event, and the test user has no institution:
+// the row has no tenant, so it is purged by the user it names.
+async function purgeLoginEvents(userId: number): Promise<void> {
+  await AppDataSource.transaction(async (em) => {
+    await em.query(`SET LOCAL app.domain_events_purge = 'on'`);
+    await em.query(`DELETE FROM domain_events WHERE entity_type = 'access' AND entity_id = $1`, [userId]);
+  });
+}
+
 before(async () => {
   const app = await startTestApp();
   baseUrl = app.baseUrl;
   close = app.close;
+  // The access event of a login without an institution needs the column to
+  // be nullable.
+  await AppDataSource.query(fs.readFileSync(migrationPath(ACCESS_MIGRATION_FILE), 'utf8'));
 });
 
 after(async () => {
@@ -173,6 +198,7 @@ test('login issues a token signed with the configured JWT_SECRET', async () => {
     const decoded = jwt.verify(result.token, process.env.JWT_SECRET as string) as { username: string };
     assert.equal(decoded.username, user.username);
   } finally {
+    await purgeLoginEvents(user.id);
     await deleteTestUser(user.id);
   }
 });
@@ -207,6 +233,7 @@ test('login issues no token while JWT_SECRET is unset', async () => {
       await assert.rejects(() => login(user.username, 'TestPass123!'));
     });
   } finally {
+    await purgeLoginEvents(user.id);
     await deleteTestUser(user.id);
   }
 });

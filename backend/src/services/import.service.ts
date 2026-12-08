@@ -10,6 +10,7 @@ import { buildWhatsappLink } from './guardian.service';
 import { enrollmentSnapshot, lockOwner } from './enrollment.service';
 import { recordEvents } from './domain-event.service';
 import type { DomainEventInput } from './domain-event.service';
+import { NO_CLIENT, ClientInfo } from '../middleware/client-info';
 
 function normalizeStr(s: string | null | undefined): string {
   return (s ?? '').toString().trim().toUpperCase();
@@ -42,7 +43,7 @@ interface SheetWork {
   events: DomainEventInput[];
 }
 
-export async function importRoster(institutionId: number, buffer: Buffer, createdByUserId: number | null = null): Promise<{
+export async function importRoster(institutionId: number, buffer: Buffer, createdByUserId: number | null = null, fileName: string | null = null, client: ClientInfo = NO_CLIENT): Promise<{
   coursesProcessed: number; studentsCreated: number; studentsUpdated: number;
   enrollmentsCreated: number; enrollmentsUpdated: number; guardiansUpdated: number;
   errors: string[];
@@ -295,6 +296,39 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
       stats.errors.push(`Hoja ${sheetName}: ${sheetError.message}`);
     }
   }
+
+  // The summary event is written once every sheet is done, so it describes
+  // the import as a whole. It is not part of any sheet's transaction: the
+  // sheets already committed stay committed even if this write fails, and the
+  // caller gets the 500 that follows.
+  //
+  // The errors of the report are cut to the first fifty: a workbook with
+  // thousands of bad rows would make one huge event row. The count keeps the
+  // real total.
+  await recordEvents(AppDataSource.manager, [{
+    institutionId,
+    eventType: 'RosterImported',
+    entityType: 'academic_year',
+    entityId: activeYear.id,
+    actorUserId: createdByUserId,
+    payload: {
+      before: null,
+      after: null,
+      fileName: fileName ? fileName.slice(0, 255) : null,
+      summary: {
+        coursesProcessed: stats.coursesProcessed,
+        studentsCreated: stats.studentsCreated,
+        studentsUpdated: stats.studentsUpdated,
+        enrollmentsCreated: stats.enrollmentsCreated,
+        enrollmentsUpdated: stats.enrollmentsUpdated,
+        guardiansUpdated: stats.guardiansUpdated,
+        errorCount: stats.errors.length,
+        errors: stats.errors.slice(0, 50),
+      },
+      ip: client.ip,
+      userAgent: client.userAgent,
+    },
+  }]);
 
   return stats;
 }

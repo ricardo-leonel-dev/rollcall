@@ -46,6 +46,7 @@ rm -rf /tmp/test-build
   tests/roles-write-superadmin-only.test.ts \
   tests/permissions-me.test.ts \
   tests/jwt-secret-required.test.ts \
+  tests/access-events.test.ts \
   tests/helpers/test-app.ts \
   tests/helpers/test-users.ts \
   tests/helpers/test-templates.ts \
@@ -81,4 +82,5 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/roster-import-transaction.test.js \
   /tmp/test-build/tests/roles-write-superadmin-only.test.js \
   /tmp/test-build/tests/permissions-me.test.js \
-  /tmp/test-build/tests/jwt-secret-required.test.js
+  /tmp/test-build/tests/jwt-secret-required.test.js \
+  /tmp/test-build/tests/access-events.test.js

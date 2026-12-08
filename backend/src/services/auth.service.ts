@@ -1,4 +1,3 @@
-import { IsNull } from 'typeorm';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import fs from 'fs';
@@ -10,6 +9,7 @@ import { Institution } from '../entities/Institution';
 import { UserModule } from '../entities/UserModule';
 import { getJwtSecret } from '../jwt-secret';
 import { recordEvents } from './domain-event.service';
+import { NO_CLIENT, ClientInfo } from '../middleware/client-info';
 import { lockLiveUser, roleNameOf, snapshotsDiffer, userSnapshot } from './user.service';
 
 const JWT_EXPIRES_IN = () => process.env.JWT_EXPIRES_IN || '7d';
@@ -35,14 +35,75 @@ async function getModuleKeys(userId: number, roleName: string | null): Promise<s
   return rows.length ? rows.map(r => r.moduleKey) : null;
 }
 
-export async function login(username: string, password: string) {
-  const userRepo = AppDataSource.getRepository(User);
-  const user = await userRepo.findOne({ where: { username, isActive: true, deletedAt: IsNull() } });
+// The payload of a login event carries no password: neither the submitted
+// one, nor the stored hash, nor a key that could hold them. Only the
+// attempted username, the reason and what the request says about the client.
+//
+// A failed attempt has no actor: nobody authenticated. The user the attempt
+// targeted is the entity, and there is none when the username matches no row.
+function loginEvent(
+  eventType: 'LoginSucceeded' | 'LoginFailed',
+  target: { institutionId: number | null; entityId: number | null; actorUserId: number | null },
+  client: ClientInfo,
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    institutionId: target.institutionId,
+    eventType,
+    entityType: 'access' as const,
+    entityId: target.entityId,
+    actorUserId: target.actorUserId,
+    payload: { before: null, after: null, ...extra, ip: client.ip, userAgent: client.userAgent },
+  };
+}
 
-  if (!user) throw Object.assign(new Error('Credenciales inválidas'), { status: 401 });
+// The attempted username is cut to the size of the column: a client can send
+// anything, and the trail must not grow with it.
+function attemptedUsername(username: string): string {
+  return String(username).slice(0, 100);
+}
+
+export async function login(username: string, password: string, client: ClientInfo = NO_CLIENT) {
+  const userRepo = AppDataSource.getRepository(User);
+  // The lookup is not filtered by the account's state: an inactive or
+  // soft-deleted account has to be found too, so one query decides the case
+  // the event records. `username` is unique across every row, so the row
+  // found is the account the attempt named.
+  const user = await userRepo.findOne({ where: { username } });
+
+  if (!user) {
+    // Nobody authenticated, so there is no actor: the event points at the
+    // user the attempt meant to reach, which does not exist.
+    await recordEvents(AppDataSource.manager, [
+      loginEvent('LoginFailed', { institutionId: null, entityId: null, actorUserId: null }, client, {
+        username: attemptedUsername(username),
+        reason: 'unknown_user',
+      }),
+    ]);
+    throw Object.assign(new Error('Credenciales inválidas'), { status: 401 });
+  }
+
+  if (!user.isActive || user.deletedAt) {
+    // The account is disabled: the password is not compared, as before.
+    await recordEvents(AppDataSource.manager, [
+      loginEvent('LoginFailed', { institutionId: user.institutionId, entityId: user.id, actorUserId: null }, client, {
+        username: attemptedUsername(username),
+        reason: 'inactive_user',
+      }),
+    ]);
+    throw Object.assign(new Error('Credenciales inválidas'), { status: 401 });
+  }
 
   const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) throw Object.assign(new Error('Credenciales inválidas'), { status: 401 });
+  if (!valid) {
+    await recordEvents(AppDataSource.manager, [
+      loginEvent('LoginFailed', { institutionId: user.institutionId, entityId: user.id, actorUserId: null }, client, {
+        username: attemptedUsername(username),
+        reason: 'wrong_password',
+      }),
+    ]);
+    throw Object.assign(new Error('Credenciales inválidas'), { status: 401 });
+  }
 
   const roleRepo = AppDataSource.getRepository(Role);
   const role = user.roleId ? await roleRepo.findOne({ where: { id: user.roleId } }) : null;
@@ -54,6 +115,14 @@ export async function login(username: string, password: string) {
     roleName: role?.name ?? '',
     institutionId: user.institutionId,
   };
+
+  // The event is written before the token is signed: if the write fails the
+  // request fails and no session is issued, so every login that answered 200
+  // is in the trail. A superadmin has no institution, so its event is filed
+  // without a tenant and only the platform view reads it.
+  await recordEvents(AppDataSource.manager, [
+    loginEvent('LoginSucceeded', { institutionId: user.institutionId, entityId: user.id, actorUserId: user.id }, client),
+  ]);
 
   const token = jwt.sign(payload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN() } as any);
 

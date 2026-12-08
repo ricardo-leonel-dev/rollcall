@@ -127,8 +127,12 @@ async function userEvents(entityId: number): Promise<any[]> {
 
 async function eventsOf(institutionId: number): Promise<any[]> {
   return AppDataSource.query(
+    // The access events of the logins are not events of a user: the
+    // assertions of this file are about the changes of the accounts.
     `SELECT id, institution_id, event_type, entity_type, entity_id, actor_user_id, payload
-       FROM domain_events WHERE institution_id = $1 ORDER BY id`,
+       FROM domain_events
+      WHERE institution_id = $1 AND event_type NOT IN ('LoginSucceeded', 'LoginFailed')
+      ORDER BY id`,
     [institutionId],
   );
 }
@@ -1149,6 +1153,9 @@ test('a failing event insert rolls the change back', async (t) => {
       const row = await userRow(fx.plain.id);
       assert.equal(row.full_name, `Test ${fx.plain.username}`, 'the edit was rolled back');
       assert.notEqual(row.password_hash, undefined);
+      // The trigger is dropped before the login: a login writes an access
+      // event of its own, and what this case checks is the password.
+      await removeFailingEventTrigger();
       const login = await request('POST', '/api/auth/login', { body: { username: fx.plain.username, password: PASSWORD } });
       assert.equal(login.status, 200, 'the old password still logs in');
       assert.equal((await eventsOf(fx.institutionA)).length, 0, 'no event was stored');
@@ -1245,6 +1252,9 @@ test('a failing event insert rolls the change back', async (t) => {
       });
       assert.equal(res.status, 500);
 
+      // The trigger is dropped before the login: a login writes an access
+      // event of its own, and what this case checks is the password.
+      await removeFailingEventTrigger();
       const login = await request('POST', '/api/auth/login', { body: { username: fx.plain.username, password: PASSWORD } });
       assert.equal(login.status, 200, 'the old password still logs in');
       assert.equal((await eventsOf(fx.institutionA)).length, 0, 'no event was stored');

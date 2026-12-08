@@ -24,13 +24,30 @@ export type DomainEventType =
   | 'UserDeleted'
   | 'UserCoursesChanged'
   | 'UserModulesChanged'
-  | 'UserMessageTemplateChanged';
+  | 'UserMessageTemplateChanged'
+  | 'LoginSucceeded'
+  | 'LoginFailed'
+  | 'ExcelExported'
+  | 'RosterImported';
 
 export interface DomainEventInput {
-  institutionId: number;
+  // NULL only for a login event without a tenant (a superadmin's login, or an
+  // attempt with a username that matches no user). The database CHECK refuses
+  // any other event without an institution.
+  institutionId: number | null;
   eventType: DomainEventType;
-  entityType: 'absence' | 'citation' | 'enrollment' | 'justification' | 'student_withdrawal' | 'user';
-  entityId: number;
+  entityType:
+    | 'absence'
+    | 'citation'
+    | 'enrollment'
+    | 'justification'
+    | 'student_withdrawal'
+    | 'user'
+    | 'access'
+    | 'academic_year';
+  // NULL only for a LoginFailed with no tenant: the attempted username matches
+  // no user, so there is no row to point at.
+  entityId: number | null;
   actorUserId: number | null;
   payload: { before: Record<string, unknown> | null; after: Record<string, unknown> | null } & Record<string, unknown>;
 }
@@ -49,7 +66,7 @@ export async function recordEvents(em: EntityManager, events: DomainEventInput[]
     // The actor's name is read in the same statement, from the same
     // transaction as the action, so the event carries who the actor was at
     // the moment it happened and not who the actor is now.
-    return `($${at}, $${at + 1}, $${at + 2}, $${at + 3}, $${at + 4},
+    return `($${at}::int, $${at + 1}, $${at + 2}, $${at + 3}::int, $${at + 4},
             (SELECT username  FROM users WHERE id = $${at + 4}::int),
             (SELECT full_name FROM users WHERE id = $${at + 4}::int),
             $${at + 5}::jsonb)`;
@@ -78,7 +95,9 @@ export interface AuditEventItem {
   id: number;
   eventType: string;
   entityType: string;
-  entityId: number;
+  // null only for the platform view: a failed attempt with a username that
+  // matches no user has no row to point at.
+  entityId: number | null;
   actorUserId: number | null;
   actorUsername: string | null;
   actorName: string | null;
@@ -170,8 +189,12 @@ function enrollmentCondition(textParam: string, idParam: string): string {
 
 // Keyset pagination: the page walks backwards from the cursor instead of
 // counting rows, so the cost of a page does not grow with the history size.
+//
+// A null institutionId is the platform view: the listing answers for the
+// events that have no institution (a superadmin's login, an attempt with a
+// username that matches no user).
 export async function findAll(
-  institutionId: number,
+  institutionId: number | null,
   courseIds: number[] | null,
   query: AuditEventQuery,
 ): Promise<{ items: AuditEventItem[]; nextBeforeId: number | null }> {
@@ -182,7 +205,7 @@ export async function findAll(
     id: Number(r.id),
     eventType: r.event_type,
     entityType: r.entity_type,
-    entityId: r.entity_id,
+    entityId: r.entity_id ?? null,
     actorUserId: r.actor_user_id,
     actorUsername: r.actor_username ?? null,
     actorName: r.actor_name ?? null,
@@ -196,11 +219,19 @@ export async function findAll(
   };
 }
 
+// The platform view: the events that have no institution. It is the same
+// listing as the institution one, with the tenant predicate inverted.
+export async function findPlatform(
+  query: AuditEventQuery,
+): Promise<{ items: AuditEventItem[]; nextBeforeId: number | null }> {
+  return findAll(null, null, query);
+}
+
 // The statement the listing runs, with its parameters. It is built apart
 // from the run so the plan it produces can be measured on the very same
 // statement the endpoint uses.
 export async function buildAuditEventSql(
-  institutionId: number,
+  institutionId: number | null,
   courseIds: number[] | null,
   query: AuditEventQuery,
 ): Promise<{ text: string; params: any[]; limit: number }> {
@@ -214,8 +245,16 @@ export async function buildAuditEventSql(
   const dateTo = parseDate(query.date_to);
   const enrollmentId = parsePositiveInt(query.enrollment_id);
 
-  const params: any[] = [institutionId];
-  const conditions: string[] = ['e.institution_id = $1'];
+  const params: any[] = [];
+  const conditions: string[] = [];
+
+  if (institutionId === null) {
+    // The platform view: the rows that belong to no institution.
+    conditions.push('e.institution_id IS NULL');
+  } else {
+    params.push(institutionId);
+    conditions.push(`e.institution_id = $${params.length}`);
+  }
 
   if (entityType !== undefined) { params.push(entityType); conditions.push(`e.entity_type = $${params.length}`); }
   if (eventType !== undefined) { params.push(eventType); conditions.push(`e.event_type = $${params.length}`); }
@@ -225,11 +264,17 @@ export async function buildAuditEventSql(
   if (dateTo !== undefined) { params.push(dateTo); conditions.push(`e.occurred_at < (($${params.length}::date + 1)::timestamp AT TIME ZONE '${LOCAL_TIME_ZONE}')`); }
   if (beforeId !== undefined) {
     params.push(beforeId);
+    // The anchor has to be a row of the same tenant: an institution's event is
+    // never a paging anchor of the platform view.
+    const anchor = institutionId === null ? 'institution_id IS NULL' : 'institution_id = $1';
     conditions.push(
-      `(e.occurred_at, e.id) < (SELECT occurred_at, id FROM domain_events WHERE id = $${params.length} AND institution_id = $1)`,
+      `(e.occurred_at, e.id) < (SELECT occurred_at, id FROM domain_events WHERE id = $${params.length} AND ${anchor})`,
     );
   }
   if (enrollmentId !== undefined) {
+    // An enrollment always belongs to an institution, so the platform view
+    // has no enrollment to filter by.
+    if (institutionId === null) throw invalidQuery();
     // The enrollment has to be one the caller may see: an enrollment of
     // another institution, or of a course outside the caller's scope, is a
     // 404 and never an empty list.
