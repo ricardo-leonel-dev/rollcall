@@ -39,7 +39,10 @@
      background jobs), `data-source.ts` (the single `AppDataSource`),
      `jwt-secret.ts` (the single reader of `JWT_SECRET`, validated at startup),
      `middleware/client-info.ts` (the single reader of `CLIENT_IP_HEADER`: the
-     client address and user agent the audit trail stores).
+     client address and user agent the audit trail stores),
+     `services/login-rate-limit.service.ts` (the single reader of
+     `LOGIN_RATE_LIMIT_*`: it keeps the counters of the failed logins in
+     Redis, through its own client — not the one of BullMQ).
    Don't put business logic in a controller, and don't add a new top-level
    `src/` folder without updating this file first. (Known drift, not a
    sanctioned exception: `controllers/jobs.controller.ts`'s `GET
