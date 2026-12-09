@@ -30,8 +30,30 @@ export const ACCESS_EVENT_LABELS: Record<string, string> = {
   LoginRateLimited: 'Inicio de sesión bloqueado',
 };
 
+// The events about an account: who was created, who was changed and how the
+// account was set up. They are read in the trail of the user itself.
+export const USER_EVENT_LABELS: Record<string, string> = {
+  UserCreated: 'Usuario creado',
+  UserUpdated: 'Usuario actualizado',
+  UserDeleted: 'Usuario eliminado',
+  UserCoursesChanged: 'Cursos asignados cambiados',
+  UserModulesChanged: 'Módulos cambiados',
+  UserMessageTemplateChanged: 'Plantilla de mensaje cambiada',
+};
+
+// The events that move data in and out of the institution: the report that
+// was exported and the roster that was imported.
+export const DATA_EVENT_LABELS: Record<string, string> = {
+  ExcelExported: 'Reporte exportado a Excel',
+  RosterImported: 'Nómina importada',
+};
+
 export function auditEventLabel(eventType: string): string {
-  return AUDIT_EVENT_LABELS[eventType] ?? ACCESS_EVENT_LABELS[eventType] ?? 'Evento de auditoría';
+  return AUDIT_EVENT_LABELS[eventType]
+    ?? ACCESS_EVENT_LABELS[eventType]
+    ?? USER_EVENT_LABELS[eventType]
+    ?? DATA_EVENT_LABELS[eventType]
+    ?? 'Evento de auditoría';
 }
 
 // Why an attempt was refused: the code of the backend said in its own words.
@@ -121,8 +143,28 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   revertedAt: 'Revertido el',
 };
 
-export function auditFieldLabel(field: string): string {
-  return AUDIT_FIELD_LABELS[field] ?? field;
+// The fields of a user are read in the words of the school: the role is said
+// by its name, the courses and the modules by what they are.
+export const ENTITY_FIELD_LABELS: Record<string, Record<string, string>> = {
+  user: {
+    username: 'Usuario',
+    fullName: 'Nombre',
+    email: 'Correo',
+    roleName: 'Rol',
+    isActive: 'Usuario activo',
+    title: 'Título',
+    signatureLabel: 'Firma',
+    courseIds: 'Cursos',
+    moduleKeys: 'Módulos',
+    actionKey: 'Mensaje',
+    template: 'Plantilla',
+  },
+};
+
+export function auditFieldLabel(field: string, entityType?: string): string {
+  return ENTITY_FIELD_LABELS[entityType ?? '']?.[field]
+    ?? AUDIT_FIELD_LABELS[field]
+    ?? field;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -174,14 +216,54 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 // the change itself.
 const IDENTITY_FIELDS = ['id', 'enrollmentId'];
 
+// The ids of a user are not part of what changed: the event already says
+// which account it is about, and the role is said by its name.
+const USER_IDENTITY_FIELDS = ['roleId', 'institutionId'];
+
+// The names of the values of a field: the courses of a user are said by
+// their name, and a course nobody knows is said by its number.
+export type AuditValueLabels = Record<string, Record<string, string>>;
+
+export interface AuditChangeOptions {
+  entityType?: string;
+  valueLabels?: AuditValueLabels;
+}
+
+// A value with the name it is known by. A value nobody named keeps the value
+// it came with.
+function labeledValue(value: unknown, labels: Record<string, string> | undefined): unknown {
+  if (!labels) return value;
+  if (Array.isArray(value)) {
+    return value.map(item => {
+      const label = labels[String(item)];
+      return label !== undefined ? label : item;
+    });
+  }
+  const label = labels[String(value)];
+  return label !== undefined ? label : value;
+}
+
 // What the event changed: a creation carries the new record, a deletion the
 // one that went away, and an update the fields that differ between the two
 // sides. The fields nobody can read (a null that was always null) are left
 // out of a creation and of a deletion, but a field that became null is a
 // change and stays.
-export function auditChangeSummary(payload: Record<string, unknown> | null | undefined): AuditChangeSummary {
+export function auditChangeSummary(
+  payload: Record<string, unknown> | null | undefined,
+  options?: AuditChangeOptions,
+): AuditChangeSummary {
   const before = asRecord(payload?.['before']);
   const after = asRecord(payload?.['after']);
+  const entityType = options?.entityType;
+  const valueLabels = options?.valueLabels;
+  const isUser = entityType === 'user';
+  // A creation and a deletion leave out the identity of the record; an
+  // update shows it when it is the change itself (a record that moved to
+  // another enrollment). The ids of a user are never part of it.
+  const hidden = isUser ? [...IDENTITY_FIELDS, ...USER_IDENTITY_FIELDS] : IDENTITY_FIELDS;
+  const hiddenInUpdate = isUser ? ['id', ...USER_IDENTITY_FIELDS] : [];
+  const value = (field: string, raw: unknown): string =>
+    auditValue(labeledValue(raw, valueLabels?.[field]));
 
   if (!before && !after) return { kind: 'created', changes: [] };
 
@@ -189,9 +271,14 @@ export function auditChangeSummary(payload: Record<string, unknown> | null | und
     return {
       kind: 'created',
       changes: Object.keys(after ?? {})
-        .filter(field => !IDENTITY_FIELDS.includes(field))
+        .filter(field => !hidden.includes(field))
         .filter(field => after![field] !== null && after![field] !== undefined)
-        .map(field => ({ field, label: auditFieldLabel(field), before: null, after: auditValue(after![field]) })),
+        .map(field => ({
+          field,
+          label: auditFieldLabel(field, entityType),
+          before: null,
+          after: value(field, after![field]),
+        })),
     };
   }
 
@@ -199,24 +286,35 @@ export function auditChangeSummary(payload: Record<string, unknown> | null | und
     return {
       kind: 'deleted',
       changes: Object.keys(before)
-        .filter(field => !IDENTITY_FIELDS.includes(field))
+        .filter(field => !hidden.includes(field))
         .filter(field => before[field] !== null && before[field] !== undefined)
-        .map(field => ({ field, label: auditFieldLabel(field), before: auditValue(before[field]), after: null })),
+        .map(field => ({
+          field,
+          label: auditFieldLabel(field, entityType),
+          before: value(field, before[field]),
+          after: null,
+        })),
     };
   }
 
   const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])];
-  return {
-    kind: 'updated',
-    changes: fields
-      .filter(field => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null))
-      .map(field => ({
-        field,
-        label: auditFieldLabel(field),
-        before: auditValue(before[field] ?? null),
-        after: auditValue(after[field] ?? null),
-      })),
-  };
+  const changes: AuditChange[] = fields
+    .filter(field => !hiddenInUpdate.includes(field))
+    .filter(field => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null))
+    .map(field => ({
+      field,
+      label: auditFieldLabel(field, entityType),
+      before: value(field, before[field] ?? null),
+      after: value(field, after[field] ?? null),
+    }));
+
+  // A password is never in the payload: what changed is said, its old value
+  // is not there to be shown.
+  if (isUser && payload?.['passwordChanged'] === true) {
+    changes.push({ field: 'password', label: 'Contraseña', before: null, after: 'Cambiada' });
+  }
+
+  return { kind: 'updated', changes };
 }
 
 export function auditActorName(event: AuditEventItem): string {
@@ -240,3 +338,82 @@ export function auditEventsUrl(enrollmentId: number, beforeId: number | null, li
   if (beforeId !== null) params.push(`before_id=${beforeId}`);
   return `/api/audit-events?${params.join('&')}`;
 }
+
+// The types of event a list of the trail of a user can offer. They live here
+// with the names of the events, because the name of an event is what the
+// option of a filter shows.
+
+export interface EventTypeOption {
+  value: string | null;
+  label: string;
+}
+
+export interface EventTypeGroup {
+  label: string;
+  options: EventTypeOption[];
+}
+
+// The option that asks for everything: no type of event at all.
+export const USER_EVENT_TYPE_ALL: EventTypeOption = { value: null, label: 'Todos' };
+
+// The events of an account: the ones the backend files about a user.
+export const USER_CHANGE_EVENT_TYPES: readonly string[] = [
+  'UserCreated',
+  'UserUpdated',
+  'UserDeleted',
+  'UserCoursesChanged',
+  'UserModulesChanged',
+  'UserMessageTemplateChanged',
+];
+
+// The accesses to an account: the logins that targeted it, the successful
+// ones and the refused ones. A blocked attempt belongs to nobody, so it is
+// not here.
+export const USER_ACCESS_EVENT_TYPES: readonly string[] = ['LoginSucceeded', 'LoginFailed'];
+
+function userTypeOptions(eventTypes: readonly string[]): EventTypeOption[] {
+  return [USER_EVENT_TYPE_ALL, ...eventTypes.map(value => ({ value, label: auditEventLabel(value) }))];
+}
+
+// The list of changes offers the events of an account and nothing else.
+export const USER_CHANGES_TYPE_OPTIONS: EventTypeOption[] = userTypeOptions(USER_CHANGE_EVENT_TYPES);
+
+// The list of accesses offers the logins of an account.
+export const USER_ACCESSES_TYPE_OPTIONS: EventTypeOption[] = userTypeOptions(USER_ACCESS_EVENT_TYPES);
+
+// The list of activity offers the events a user can be the actor of, grouped
+// by the area they belong to. The accesses are not here: they have their
+// own list.
+export const USER_ACTIVITY_TYPE_GROUPS: EventTypeGroup[] = [
+  {
+    label: 'Faltas',
+    options: ['AbsenceRecorded', 'AbsenceUpdated', 'AbsenceDeleted']
+      .map(value => ({ value, label: auditEventLabel(value) })),
+  },
+  {
+    label: 'Justificaciones',
+    options: ['JustificationCreated', 'JustificationUpdated', 'JustificationDeleted']
+      .map(value => ({ value, label: auditEventLabel(value) })),
+  },
+  {
+    label: 'Citaciones',
+    options: ['CitationCreated', 'CitationUpdated', 'CitationClosed', 'CitationDeleted']
+      .map(value => ({ value, label: auditEventLabel(value) })),
+  },
+  {
+    label: 'Matrículas y retiros',
+    options: [
+      'EnrollmentCreated', 'EnrollmentUpdated', 'EnrollmentDeleted',
+      'StudentWithdrawn', 'StudentReinstated', 'WithdrawalVisibilityChanged',
+    ].map(value => ({ value, label: auditEventLabel(value) })),
+  },
+  {
+    label: 'Usuarios',
+    options: USER_CHANGE_EVENT_TYPES.map(value => ({ value, label: auditEventLabel(value) })),
+  },
+  {
+    label: 'Datos',
+    options: ['ExcelExported', 'RosterImported']
+      .map(value => ({ value, label: auditEventLabel(value) })),
+  },
+];

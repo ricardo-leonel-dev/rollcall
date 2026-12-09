@@ -11,7 +11,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom, map } from 'rxjs';
-import { AcademicYear, Course, User, Role, RolePermission, Institution, Quarter, CitationReason, WithdrawalReason, RosterImportResult } from '../../core/models/index';
+import { AcademicYear, Course, User, Role, RolePermission, Institution, Quarter, CitationReason, WithdrawalReason, RosterImportResult, EffectivePermission } from '../../core/models/index';
 import { AuthService } from '../../core/services/auth.service';
 import { InstitutionContextService } from '../../core/services/institution-context.service';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
@@ -21,9 +21,10 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
 import { SealAvatarComponent } from '../../shared/components/seal-avatar/seal-avatar.component';
 import { CITATION_REASON_SEVERITY_OPTIONS, citationReasonSeverityBadgeClass } from '../../shared/utils/citation-reason.util';
-import { NO_FLAGS, ResourceFlags, resolveResourcePermissions } from '../../shared/utils/permission.util';
+import { NO_FLAGS, ResourceFlags, loadOwnReadPermission, resolveResourcePermissions } from '../../shared/utils/permission.util';
 import { dateStringToDate, dateToDateString } from '../../shared/utils/date.util';
 import { withdrawalReasonsUrl } from '../../shared/utils/withdrawal.util';
+import { courseValueLabels, moduleValueLabels } from '../../shared/utils/user-audit-event.util';
 import {
   ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE,
   COURSE_DELETE_CONFIRM_MESSAGE,
@@ -43,8 +44,9 @@ import { CitationReasonDialogComponent, CitationReasonDialogData } from './citat
 import { WithdrawalReasonDialogComponent, WithdrawalReasonDialogData } from './withdrawal-reason-dialog.component';
 import { UserDialogComponent } from './user-dialog.component';
 import { UserPermissionsDialogComponent } from './user-permissions-dialog.component';
+import { UserActivityDialogComponent } from './user-activity-dialog.component';
 import { RoleDialogComponent } from './role-dialog.component';
-import { MODULE_KEYS } from '../../core/nav-items';
+import { MODULE_KEYS, MODULE_TREE } from '../../core/nav-items';
 
 export const ADMIN_TAB_CHAPTER_NUMERAL: Record<string, string> = {
   users: 'I',
@@ -807,6 +809,9 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                     </td>
                     <td>
                       <div style="display:flex;align-items:center;gap:4px;justify-content:flex-end">
+                        @if (canSeeUserActivity()) {
+                          <button mat-icon-button style="color:var(--muted-strong)" title="Ver actividad" [attr.aria-label]="'Ver actividad de ' + (u.fullName || u.username)" (click)="openActivityDialog(u)"><mat-icon>history</mat-icon></button>
+                        }
                         @if (u.roleName !== 'superadmin') {
                           <button mat-icon-button style="color:var(--muted-strong)" title="Editar usuario" (click)="openUserDialog(u)"><mat-icon>edit</mat-icon></button>
                           <button mat-icon-button style="color:var(--accent)" title="Configurar permisos" (click)="openPermissionsDialog(u)"><mat-icon>manage_accounts</mat-icon></button>
@@ -854,6 +859,9 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                      landscape and tablet portrait. -->
                 <div class="user-card-divider"></div>
                 <div class="admin-row-actions">
+                  @if (canSeeUserActivity()) {
+                    <button mat-icon-button style="color:var(--muted-strong)" title="Ver actividad" [attr.aria-label]="'Ver actividad de ' + (u.fullName || u.username)" (click)="openActivityDialog(u)"><mat-icon>history</mat-icon></button>
+                  }
                   @if (u.roleName !== 'superadmin') {
                     <button mat-icon-button style="color:var(--muted-strong)" (click)="openUserDialog(u)"><mat-icon>edit</mat-icon></button>
                     <button mat-icon-button style="color:var(--accent)" (click)="openPermissionsDialog(u)"><mat-icon>manage_accounts</mat-icon></button>
@@ -1008,6 +1016,9 @@ export class AdminComponent implements OnInit {
   readonly withdrawalReasonFlags = signal<ResourceFlags>(NO_FLAGS);
   readonly users = signal<User[]>([]);
   readonly roles = signal<Role[]>([]);
+  // Whether the caller may read the audit: only those who may see the
+  // activity of a user are offered the button that opens it.
+  readonly canSeeUserActivity = signal(false);
   readonly permissions = signal<RolePermission[]>([]);
   readonly importLoading = signal(false);
   readonly importResult = signal<RosterImportResult | null>(null);
@@ -1171,6 +1182,13 @@ export class AdminComponent implements OnInit {
     if (!noInstitutionYet && yearId !== null) {
       this.setQuartersForYear(yearId, quarters);
     }
+    // The gate of the audit lives in the utility: the superadmin reads it
+    // without asking, and a request that fails leaves the button hidden.
+    this.canSeeUserActivity.set(await loadOwnReadPermission(
+      url => firstValueFrom(this.http.get<EffectivePermission[]>(url)),
+      'audit-events',
+      this.auth.isSuperAdmin(),
+    ));
   }
 
   openYearDialog(year?: AcademicYear): void {
@@ -1424,6 +1442,25 @@ export class AdminComponent implements OnInit {
       data: { user, courses: this.courses() },
     }).afterClosed().subscribe(async ok => {
       if (ok) await this.loadAll();
+    });
+  }
+
+  // The activity of the user: what the user did, what was changed on the
+  // account and the accesses to it. The courses and the modules travel with
+  // the dialog, so a change of them is said by its name.
+  openActivityDialog(user: User): void {
+    this.dialog.open(UserActivityDialogComponent, {
+      width: '760px',
+      maxWidth: '96vw',
+      maxHeight: '90vh',
+      autoFocus: false,
+      data: {
+        user,
+        valueLabels: {
+          courseIds: courseValueLabels(this.courses()),
+          moduleKeys: moduleValueLabels(MODULE_TREE),
+        },
+      },
     });
   }
 

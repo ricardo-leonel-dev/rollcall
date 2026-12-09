@@ -9,6 +9,7 @@ import {
   auditAccessDetails,
   auditEventLabel,
 } from '../../utils/audit-event.util';
+import type { AuditValueLabels } from '../../utils/audit-event.util';
 import { auditEventMeta } from '../../utils/timeline-meta.util';
 
 // A list of audit events (a student's enrollment history, the superadmin
@@ -71,7 +72,7 @@ import { auditEventMeta } from '../../utils/timeline-meta.util';
                   @for (change of row.changes; track change.field) {
                     <li class="audit-change">
                       <span class="audit-change-label">{{change.label}}</span>
-                      @if (row.updated) {
+                      @if (row.updated && change.before !== null) {
                         <span class="audit-change-before">{{change.before}}</span>
                         <span class="audit-change-arrow">→</span>
                         <span class="audit-change-after">{{change.after}}</span>
@@ -184,6 +185,9 @@ export class AuditEventsListComponent {
   // Whether asking again makes sense: a request the backend refused for
   // good is not worth repeating.
   readonly canRetry = input(true);
+  // The names of the values of some fields: the courses of a user are said
+  // by their name, the modules by theirs.
+  readonly valueLabels = input<AuditValueLabels>({});
 
   readonly loadMore = output<void>();
   readonly retry = output<void>();
@@ -200,7 +204,7 @@ export class AuditEventsListComponent {
   // Every event is read once, when the list changes: the label, the mark of
   // the record it belongs to, the actor and what it changed.
   readonly rows = computed(() => this.events().map(event => {
-    const summary = auditChangeSummary(event.payload);
+    const summary = auditChangeSummary(event.payload, { entityType: event.entityType, valueLabels: this.valueLabels() });
     const access = auditAccessDetails(event);
     return {
       event,
@@ -217,7 +221,9 @@ export class AuditEventsListComponent {
         label: change.label,
         before: change.before,
         after: change.after,
-        value: summary.kind === 'created' ? change.after : change.before,
+        // A change that had no previous value (a password that changed) is
+        // said with its value alone.
+        value: change.before ?? change.after,
       })),
     };
   }));
