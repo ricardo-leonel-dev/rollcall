@@ -22,8 +22,75 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   WithdrawalVisibilityChanged: 'Visibilidad en estadísticas cambiada',
 };
 
+// The accesses to the system live outside the trail of a student: they have
+// no enrollment to belong to, so they have names of their own.
+export const ACCESS_EVENT_LABELS: Record<string, string> = {
+  LoginSucceeded: 'Inicio de sesión exitoso',
+  LoginFailed: 'Inicio de sesión fallido',
+  LoginRateLimited: 'Inicio de sesión bloqueado',
+};
+
 export function auditEventLabel(eventType: string): string {
-  return AUDIT_EVENT_LABELS[eventType] ?? 'Evento de auditoría';
+  return AUDIT_EVENT_LABELS[eventType] ?? ACCESS_EVENT_LABELS[eventType] ?? 'Evento de auditoría';
+}
+
+// Why an attempt was refused: the code of the backend said in its own words.
+export const LOGIN_FAILURE_REASONS: Record<string, string> = {
+  unknown_user: 'Usuario inexistente',
+  inactive_user: 'Usuario inactivo',
+  wrong_password: 'Contraseña incorrecta',
+};
+
+const ACCESS_EVENT_TYPES = ['LoginSucceeded', 'LoginFailed', 'LoginRateLimited'];
+
+export interface AuditAccessDetail {
+  label: 'Usuario' | 'Motivo' | 'IP' | 'Navegador';
+  value: string;
+}
+
+function textOrDash(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  const text = String(value);
+  return text ? text : '—';
+}
+
+// The reason of a blocked attempt: how many were tried, in which window, and
+// over what — the pair of the address and the user, or the address alone.
+function rateLimitReason(payload: Record<string, unknown>): string | null {
+  const limit = Number(payload['limit']);
+  const windowSeconds = Number(payload['windowSeconds']);
+  if (!Number.isFinite(limit) || !Number.isFinite(windowSeconds)) return null;
+  const window = windowSeconds % 60 === 0 ? `${windowSeconds / 60} min` : `${windowSeconds} s`;
+  const scope = payload['scope'] === 'ip' ? 'IP' : 'usuario e IP';
+  return `Bloqueado: ${limit} intentos en ${window} (${scope})`;
+}
+
+// What an access says: who was tried, why it was refused, and where it came
+// from. A successful access has no reason — nothing was refused.
+export function auditAccessDetails(event: AuditEventItem): AuditAccessDetail[] {
+  if (!ACCESS_EVENT_TYPES.includes(event.eventType)) return [];
+
+  const payload = event.payload ?? {};
+  const attemptedName = payload['username'];
+  const attempted = typeof attemptedName === 'string' && attemptedName.trim()
+    ? attemptedName
+    : event.actorUsername;
+
+  const details: AuditAccessDetail[] = [{ label: 'Usuario', value: textOrDash(attempted) }];
+
+  if (event.eventType === 'LoginFailed') {
+    const reason = payload['reason'];
+    if (typeof reason === 'string' && reason) {
+      details.push({ label: 'Motivo', value: LOGIN_FAILURE_REASONS[reason] ?? reason });
+    }
+  } else if (event.eventType === 'LoginRateLimited') {
+    const reason = rateLimitReason(payload);
+    if (reason) details.push({ label: 'Motivo', value: reason });
+  }
+
+  details.push({ label: 'IP', value: textOrDash(payload['ip']) });
+  details.push({ label: 'Navegador', value: textOrDash(payload['userAgent']) });
+  return details;
 }
 
 // The payload carries the columns of the record as the API names them; these

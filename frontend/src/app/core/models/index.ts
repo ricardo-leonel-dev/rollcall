@@ -251,7 +251,7 @@ export interface AuditEventItem {
   id: number;
   eventType: string;
   entityType: string;
-  entityId: number;
+  entityId: number | null;
   actorUserId: number | null;
   actorUsername: string | null;
   actorName: string | null;

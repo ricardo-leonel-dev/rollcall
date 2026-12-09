@@ -161,6 +161,7 @@ test('the admin tabs keep their eyebrows, titles and sidebar entries', () => {
     { label: 'Motivos de citación', icon: 'rule', moduleKey: 'admin', tab: 'citation-reasons' },
     { label: 'Importar nómina', icon: 'upload_file', moduleKey: 'admin', tab: 'roster' },
     { label: 'Instituciones', icon: 'corporate_fare', moduleKey: 'admin', tab: 'institutions' },
+    { label: 'Eventos de plataforma', icon: 'policy', moduleKey: 'admin', tab: 'platform-events' },
   ]);
 });
 
@@ -259,6 +260,7 @@ test('the admin chapters are numbered in sidebar order', () => {
     'withdrawal-reasons': 'VI',
     roster: 'VII',
     institutions: 'VIII',
+    'platform-events': 'IX',
   });
 });
 

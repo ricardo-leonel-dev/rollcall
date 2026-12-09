@@ -77,6 +77,7 @@ export const SECTIONS: SectionItem[] = [
       { route: '/admin', icon: 'person_remove',   label: 'Motivos de retiro',  moduleKey: 'admin', queryParams: { tab: 'withdrawal-reasons' } },
       { route: '/admin', icon: 'upload_file',     label: 'Importar nómina', moduleKey: 'admin', queryParams: { tab: 'roster' } },
       { route: '/admin', icon: 'corporate_fare',  label: 'Instituciones',  moduleKey: 'admin', queryParams: { tab: 'institutions' }, superAdminOnly: true },
+      { route: '/admin', icon: 'policy',          label: 'Eventos de plataforma', moduleKey: 'admin', queryParams: { tab: 'platform-events' }, superAdminOnly: true },
     ],
   },
 ];
