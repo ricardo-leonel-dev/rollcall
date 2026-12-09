@@ -9,7 +9,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import { AuditEventItem, AuditEventPage } from '../../core/models/index';
-import { StudentAuditEventsComponent } from '../students/student-audit-events.component';
 import { dateToDateString } from '../../shared/utils/date.util';
 import {
   PLATFORM_EVENTS_PAGE_SIZE,
@@ -21,6 +20,7 @@ import {
   platformDateRangeError,
   platformEventsErrorMessage,
 } from '../../shared/utils/platform-audit-event.util';
+import { AuditEventsListComponent } from '../../shared/components/audit-events-list/audit-events-list.component';
 
 // The events of the audit trail that belong to no institution: the accesses
 // of the superadmin, the attempts whose username matches no user, and the
@@ -35,7 +35,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule, MatFormFieldModule, MatSelectModule, MatInputModule, MatDatepickerModule,
-    MatButtonModule, MatIconModule, StudentAuditEventsComponent,
+    MatButtonModule, MatIconModule, AuditEventsListComponent,
   ],
   template: `
     <div class="platform-intro">
@@ -110,7 +110,7 @@ import {
       </div>
     }
 
-    <app-student-audit-events
+    <app-audit-events-list
       [events]="events()"
       [loading]="loading()"
       [loadingMore]="loadingMore()"

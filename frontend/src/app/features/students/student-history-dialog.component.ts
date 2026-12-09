@@ -15,7 +15,7 @@ import { loadOwnReadPermission } from '../../shared/utils/permission.util';
 import { AuthService } from '../../core/services/auth.service';
 import { TimelineComponent } from '../../shared/components/timeline/timeline.component';
 import { ComingSoonComponent } from '../../shared/components/coming-soon/coming-soon.component';
-import { StudentAuditEventsComponent } from './student-audit-events.component';
+import { AuditEventsListComponent } from '../../shared/components/audit-events-list/audit-events-list.component';
 
 export interface StudentHistoryDialogData {
   enrollment: StudentHistoryEnrollmentRef;
@@ -40,7 +40,7 @@ const AUDIT_PAGE_SIZE = 50;
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatDialogModule, MatTabsModule, MatButtonModule, MatIconModule, TimelineComponent, ComingSoonComponent, StudentAuditEventsComponent],
+  imports: [MatDialogModule, MatTabsModule, MatButtonModule, MatIconModule, TimelineComponent, ComingSoonComponent, AuditEventsListComponent],
   styles: [`
     :host { display: block; position: relative; }
     .dlg-header { display: flex; align-items: center; gap: 14px; padding: 4px 36px 16px 0; }
@@ -229,7 +229,7 @@ const AUDIT_PAGE_SIZE = 50;
               Auditoría
             </ng-template>
             <div class="tab-content">
-              <app-student-audit-events
+              <app-audit-events-list
                 [events]="auditEvents()"
                 [loading]="loadingAudit()"
                 [loadingMore]="loadingMoreAudit()"

@@ -1373,9 +1373,9 @@ async function captureStudentHistoryAuditTab(browser, page, outDir) {
   await wait(800);
   await emptyDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).click();
   await wait(800);
-  report.emptyState = (await emptyDialog.locator('app-student-audit-events .empty-state').textContent())
+  report.emptyState = (await emptyDialog.locator('app-audit-events-list .empty-state').textContent())
     .replace(/\s+/g, ' ').trim();
-  report.emptyRowCount = await emptyDialog.locator('app-student-audit-events .audit-row').count();
+  report.emptyRowCount = await emptyDialog.locator('app-audit-events-list .audit-row').count();
   await shot(emptyPage, 'audit-empty');
   await emptyContext.close();
 
@@ -1384,11 +1384,11 @@ async function captureStudentHistoryAuditTab(browser, page, outDir) {
   await wait(800);
   await errorDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).click();
   await wait(800);
-  report.errorState = (await errorDialog.locator('app-student-audit-events .audit-error-text').textContent())
+  report.errorState = (await errorDialog.locator('app-audit-events-list .audit-error-text').textContent())
     .replace(/\s+/g, ' ').trim();
   report.retryVisible = (await errorDialog
-    .locator('app-student-audit-events .audit-error button', { hasText: 'Reintentar' }).count()) > 0;
-  report.errorRowCount = await errorDialog.locator('app-student-audit-events .audit-row').count();
+    .locator('app-audit-events-list .audit-error button', { hasText: 'Reintentar' }).count()) > 0;
+  report.errorRowCount = await errorDialog.locator('app-audit-events-list .audit-row').count();
   await shot(errorPage, 'audit-error');
   await errorContext.close();
 

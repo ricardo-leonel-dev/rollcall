@@ -64,7 +64,7 @@ const platformSource = readFileSync(
   resolve(FE_ROOT, 'src/app/features/admin/platform-audit-events.component.ts'), 'utf8',
 );
 const studentSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/students/student-audit-events.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/shared/components/audit-events-list/audit-events-list.component.ts'), 'utf8',
 );
 
 // ----- Helpers -----
@@ -452,7 +452,7 @@ test('the platform view is a screen of the administration', () => {
 });
 
 test('the platform view shows the list of the trail of the feature 57', () => {
-  assert.match(platformSource, /<app-student-audit-events/);
+  assert.match(platformSource, /<app-audit-events-list/);
   assert.match(platformSource, /\[events\]="events\(\)"/);
   assert.match(platformSource, /\[hasMore\]="nextBeforeId\(\) !== null"/);
   assert.match(platformSource, /\(loadMore\)="loadMore\(\)"/);
