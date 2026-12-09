@@ -85,6 +85,23 @@ async function purgeRows(sql: string, params: unknown[] = []): Promise<void> {
   });
 }
 
+// The tenantless access rows an aborted run of the suites of the access
+// trail can leave behind (a blocked login, a failed attempt of a test user).
+// They are purged before the migration of the platform events runs: that
+// migration narrows the check of the tenantless rows, and a leftover of a
+// later type would make it fail. Only the prefixes of those suites are
+// purged, never a row of a real user.
+const LEFTOVER_PREFIXES = ['testuser\\_acc\\_%', 'testuser\\_rl\\_%', 'testuser\\_tf\\_%', '\\_\\_test\\_tf\\_attempt\\_%'];
+
+async function purgeTenantlessLeftovers(): Promise<void> {
+  await purgeRows(
+    `DELETE FROM domain_events
+      WHERE institution_id IS NULL AND entity_type = 'access'
+        AND (payload->>'username' LIKE ANY($1::text[]) OR actor_username LIKE ANY($1::text[]))`,
+    [LEFTOVER_PREFIXES],
+  );
+}
+
 async function purge(): Promise<void> {
   const ids = testUserIds;
   testUserIds = [];
@@ -212,7 +229,10 @@ async function captureWarnings(fn: () => Promise<void>): Promise<string[]> {
 
 before(async () => {
   await AppDataSource.initialize();
-  for (const file of MIGRATION_FILES) await runMigration(file);
+  for (const file of MIGRATION_FILES) {
+    if (file === '39_domain_events_platform_access.sql') await purgeTenantlessLeftovers();
+    await runMigration(file);
+  }
 
   // The address of the client comes from the header the deployment names,
   // so a case can play the part of two different clients.
@@ -815,4 +835,33 @@ test('P1: a request without a field is answered 400 and is never counted', async
   const third = await postLogin(user.username, 'WrongPassword123!', ip);
   assert.equal(third.status, 401, 'the third attempt is answered 401');
   assert.equal((await postLogin(user.username, 'WrongPassword123!', ip)).status, 429, 'the pair is blocked');
+});
+
+test('a blocked login left by an aborted run does not break the migration of the platform events', async () => {
+  // The row an aborted run leaves behind: a blocked login of a test user,
+  // which the narrower check of the platform events refuses.
+  const leftover = uniqueName(TEST_USER_PREFIX);
+  await recordEvents(AppDataSource.manager, [{
+    institutionId: null,
+    eventType: 'LoginRateLimited',
+    entityType: 'access',
+    entityId: null,
+    actorUserId: null,
+    payload: { before: null, after: null, scope: 'ip', username: leftover, limit: 5, windowSeconds: 900, ip: '198.51.100.2', userAgent: null },
+  }]);
+
+  try {
+    // The setup of the suites purges it first, so the migration applies.
+    await purgeTenantlessLeftovers();
+    await runMigration('39_domain_events_platform_access.sql');
+
+    const left = await AppDataSource.query(
+      `SELECT count(*)::int AS n FROM domain_events WHERE payload->>'username' = $1`,
+      [leftover],
+    );
+    assert.equal(Number(left[0].n), 0, 'the leftover row was purged');
+  } finally {
+    // The blocked login is accepted again by the rest of the run.
+    await runMigration('40_domain_events_login_rate_limited.sql');
+  }
 });

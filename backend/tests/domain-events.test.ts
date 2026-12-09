@@ -32,6 +32,7 @@ const MIGRATION_FILE = '28_domain_events.sql';
 const ENROLLMENT_FILTER_MIGRATION_FILE = '36_audit_events_enrollment_filter.sql';
 const ACTOR_SNAPSHOT_MIGRATION_FILE = '38_domain_events_actor_snapshot.sql';
 const PLATFORM_ACCESS_MIGRATION_FILE = '39_domain_events_platform_access.sql';
+const LOGIN_RATE_LIMITED_MIGRATION_FILE = '40_domain_events_login_rate_limited.sql';
 
 const TEST_INST_PREFIX = '__test_de_inst_';
 const TEST_ROLE_PREFIX = '__test_de_role_';
@@ -61,6 +62,28 @@ function migrationPath(filename: string): string {
 
 async function runMigration(filename: string = MIGRATION_FILE): Promise<void> {
   await AppDataSource.query(fs.readFileSync(migrationPath(filename), 'utf8'));
+}
+
+// The tenantless access rows an aborted run of the suites of the access
+// trail can leave behind (a blocked login, a failed attempt of a test user).
+// They are purged before the migration of the platform events runs: that
+// migration narrows the check of the tenantless rows, and a leftover of a
+// later type would make it fail. Only the prefixes of those suites are
+// purged, never a row of a real user.
+const LEFTOVER_PREFIXES = ['testuser\\_acc\\_%', 'testuser\\_rl\\_%', 'testuser\\_tf\\_%', '\\_\\_test\\_tf\\_attempt\\_%'];
+
+async function purgeTenantlessLeftovers(): Promise<void> {
+  // The audit table is append-only, so the rows go away only inside a
+  // transaction with the purge flag set.
+  await AppDataSource.transaction(async (em) => {
+    await em.query(`SET LOCAL app.domain_events_purge = 'on'`);
+    await em.query(
+      `DELETE FROM domain_events
+        WHERE institution_id IS NULL AND entity_type = 'access'
+          AND (payload->>'username' LIKE ANY($1::text[]) OR actor_username LIKE ANY($1::text[]))`,
+      [LEFTOVER_PREFIXES],
+    );
+  });
 }
 
 function isAppendOnlyError(err: unknown): boolean {
@@ -338,6 +361,11 @@ before(async () => {
   await runMigration();
   await runMigration(ENROLLMENT_FILTER_MIGRATION_FILE);
   await runMigration(ACTOR_SNAPSHOT_MIGRATION_FILE);
+  // The rows an aborted run of the access trail left behind are purged
+  // before the migration of the platform events: that migration narrows the
+  // check of the tenantless rows, and a leftover of a later type would make
+  // it fail.
+  await purgeTenantlessLeftovers();
   await runMigration(PLATFORM_ACCESS_MIGRATION_FILE);
 
   const app = express();
@@ -2008,5 +2036,40 @@ test('P1: the absence and justification endpoints keep their status codes, bodie
 
   for (const c of cases) {
     await t.test(c.name, c.run);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// R10 — the leftovers of an aborted run
+// ─────────────────────────────────────────────────────────────────────
+test('R10: a leftover of an aborted run does not break the migration of the platform events', async () => {
+  // The event of a blocked login is accepted without a tenant only by the
+  // migration that follows the platform access, so that one is applied
+  // first: the row below is the one an aborted run of the access trail
+  // leaves behind.
+  await runMigration(LOGIN_RATE_LIMITED_MIGRATION_FILE);
+  const leftover = uniqueName('testuser_acc_');
+  await recordEvents(AppDataSource.manager, [{
+    institutionId: null,
+    eventType: 'LoginRateLimited',
+    entityType: 'access',
+    entityId: null,
+    actorUserId: null,
+    payload: { before: null, after: null, scope: 'ip', username: leftover, limit: 5, windowSeconds: 900, ip: '198.51.100.2', userAgent: null },
+  }]);
+
+  try {
+    // The setup of the suite purges it first, so the migration applies.
+    await purgeTenantlessLeftovers();
+    await runMigration(PLATFORM_ACCESS_MIGRATION_FILE);
+
+    const left = await AppDataSource.query(
+      `SELECT count(*)::int AS n FROM domain_events WHERE payload->>'username' = $1`,
+      [leftover],
+    );
+    assert.equal(Number(left[0].n), 0, 'the leftover row was purged');
+  } finally {
+    // The blocked login is accepted again by the rest of the run.
+    await runMigration(LOGIN_RATE_LIMITED_MIGRATION_FILE);
   }
 });

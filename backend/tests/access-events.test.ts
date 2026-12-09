@@ -84,6 +84,23 @@ async function purgeRows(sql: string, params: unknown[] = []): Promise<void> {
   });
 }
 
+// The tenantless access rows an aborted run of the suites of the access
+// trail can leave behind (a blocked login, a failed attempt of a test user).
+// They are purged before the migration of the platform events runs: that
+// migration narrows the check of the tenantless rows, and a leftover of a
+// later type would make it fail. Only the prefixes of those suites are
+// purged, never a row of a real user.
+const LEFTOVER_PREFIXES = ['testuser\\_acc\\_%', 'testuser\\_rl\\_%', 'testuser\\_tf\\_%', '\\_\\_test\\_tf\\_attempt\\_%'];
+
+async function purgeTenantlessLeftovers(): Promise<void> {
+  await purgeRows(
+    `DELETE FROM domain_events
+      WHERE institution_id IS NULL AND entity_type = 'access'
+        AND (payload->>'username' LIKE ANY($1::text[]) OR actor_username LIKE ANY($1::text[]))`,
+    [LEFTOVER_PREFIXES],
+  );
+}
+
 async function purge(): Promise<void> {
   // The ids are copied before the list is emptied: the rows of the access
   // events are found by the user they name, and a row of a user that no
@@ -464,7 +481,10 @@ function rosterForm(buffer: Buffer, fileName: string): FormData {
 
 before(async () => {
   await AppDataSource.initialize();
-  for (const file of MIGRATION_FILES) await runMigration(file);
+  for (const file of MIGRATION_FILES) {
+    if (file === '39_domain_events_platform_access.sql') await purgeTenantlessLeftovers();
+    await runMigration(file);
+  }
 
   excelServer = http.createServer((req, res) => {
     if (excelStatus !== 200) {

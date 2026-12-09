@@ -87,6 +87,8 @@ export interface AuditEventQuery {
   event_type?: unknown;
   entity_id?: unknown;
   actor_user_id?: unknown;
+  username?: unknown;
+  ip?: unknown;
   before_id?: unknown;
   date_from?: unknown;
   date_to?: unknown;
@@ -148,6 +150,30 @@ function parseText(value: unknown): string | undefined {
   const raw = single(value);
   if (typeof raw !== 'string' || !raw.length || raw.length > 64) throw invalidQuery();
   return raw;
+}
+
+// The longest term a search accepts. It is the width of the column the term
+// is compared against, so a longer one could never match a whole name.
+const SEARCH_MAX = 255;
+
+// A search term: trimmed, and never longer than SEARCH_MAX. A term that is
+// empty after the trim is a bad query value, not "no filter": a request that
+// searches for nothing asks for something else.
+function parseSearch(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const raw = single(value);
+  if (typeof raw !== 'string') throw invalidQuery();
+  const trimmed = raw.trim();
+  if (!trimmed.length || trimmed.length > SEARCH_MAX) throw invalidQuery();
+  return trimmed;
+}
+
+// The "contains" pattern of a search term: the wildcards of ILIKE are
+// literal, so a term is matched as it was typed. The backslash is escaped
+// too, and before the other two: escaped on its own it would take the
+// wildcard that follows it as a literal character.
+function likeContains(value: string): string {
+  return `%${value.replace(/[\\%_]/g, '\\$&')}%`;
 }
 
 function parseLimit(value: unknown): number {
@@ -242,6 +268,8 @@ export async function buildAuditEventSql(
   const eventType = parseText(query.event_type);
   const entityId = parsePositiveInt(query.entity_id);
   const actorUserId = parsePositiveInt(query.actor_user_id);
+  const username = parseSearch(query.username);
+  const ip = parseSearch(query.ip);
   const beforeId = parsePositiveInt(query.before_id);
   const dateFrom = parseDate(query.date_from);
   const dateTo = parseDate(query.date_to);
@@ -262,6 +290,19 @@ export async function buildAuditEventSql(
   if (eventType !== undefined) { params.push(eventType); conditions.push(`e.event_type = $${params.length}`); }
   if (entityId !== undefined) { params.push(entityId); conditions.push(`e.entity_id = $${params.length}`); }
   if (actorUserId !== undefined) { params.push(actorUserId); conditions.push(`e.actor_user_id = $${params.length}`); }
+  if (username !== undefined) {
+    params.push(likeContains(username));
+    const param = `$${params.length}`;
+    // The username of the event is the one the request tried to use (the
+    // attempted username of a login) or the one of its actor: a login that
+    // succeeded carries no attempted username, so the actor is the only name
+    // the event has.
+    conditions.push(`(e.payload->>'username' ILIKE ${param} ESCAPE '\\' OR e.actor_username ILIKE ${param} ESCAPE '\\')`);
+  }
+  if (ip !== undefined) {
+    params.push(likeContains(ip));
+    conditions.push(`e.payload->>'ip' ILIKE $${params.length} ESCAPE '\\'`);
+  }
   if (dateFrom !== undefined) { params.push(dateFrom); conditions.push(`e.occurred_at >= (($${params.length}::date)::timestamp AT TIME ZONE '${LOCAL_TIME_ZONE}')`); }
   if (dateTo !== undefined) { params.push(dateTo); conditions.push(`e.occurred_at < (($${params.length}::date + 1)::timestamp AT TIME ZONE '${LOCAL_TIME_ZONE}')`); }
   if (beforeId !== undefined) {

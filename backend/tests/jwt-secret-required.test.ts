@@ -14,6 +14,7 @@ import { Request, Response } from 'express';
 import { jwtSecretProblem, JWT_SECRET_MIN_LENGTH } from '../src/jwt-secret';
 import { AppDataSource } from '../src/data-source';
 import { login } from '../src/services/auth.service';
+import { recordEvents } from '../src/services/domain-event.service';
 import { bullBoardCookieAuth } from '../src/controllers/bull-board';
 import { voiceAbsenceQueue } from '../src/queues/voice-absence.queue';
 import { photoAbsenceQueue } from '../src/queues/photo-absence.queue';
@@ -82,7 +83,23 @@ async function runApp(jwtSecret: string | undefined): Promise<ChildResult> {
 let baseUrl = '';
 let close: () => Promise<void>;
 
+let counter = 0;
+
+function uniqueName(prefix: string): string {
+  counter += 1;
+  return `${prefix}${process.pid.toString(36)}${Date.now().toString(36).slice(-5)}${counter.toString(36)}`;
+}
+
 const ACCESS_MIGRATION_FILE = '39_domain_events_platform_access.sql';
+const LOGIN_RATE_LIMITED_MIGRATION_FILE = '40_domain_events_login_rate_limited.sql';
+
+// The migrations the access trail needs: the table itself, the snapshot of
+// the actor and the platform access (migration 39).
+const MIGRATION_FILES = [
+  '28_domain_events.sql',
+  '38_domain_events_actor_snapshot.sql',
+  ACCESS_MIGRATION_FILE,
+];
 
 function migrationPath(filename: string): string {
   const candidates = [
@@ -94,6 +111,10 @@ function migrationPath(filename: string): string {
   return p;
 }
 
+async function runMigration(filename: string): Promise<void> {
+  await AppDataSource.query(fs.readFileSync(migrationPath(filename), 'utf8'));
+}
+
 // A login records an access event, and the test user has no institution:
 // the row has no tenant, so it is purged by the user it names.
 async function purgeLoginEvents(userId: number): Promise<void> {
@@ -103,13 +124,39 @@ async function purgeLoginEvents(userId: number): Promise<void> {
   });
 }
 
+// The tenantless access rows an aborted run of the suites of the access
+// trail can leave behind (a blocked login, a failed attempt of a test user).
+// They are purged before the migration of the platform events runs: that
+// migration narrows the check of the tenantless rows, and a leftover of a
+// later type would make it fail. Only the prefixes of those suites are
+// purged, never a row of a real user.
+const LEFTOVER_PREFIXES = ['testuser\\_acc\\_%', 'testuser\\_rl\\_%', 'testuser\\_tf\\_%', '\\_\\_test\\_tf\\_attempt\\_%'];
+
+async function purgeTenantlessLeftovers(): Promise<void> {
+  // The audit table is append-only, so the rows go away only inside a
+  // transaction with the purge flag set.
+  await AppDataSource.transaction(async (em) => {
+    await em.query(`SET LOCAL app.domain_events_purge = 'on'`);
+    await em.query(
+      `DELETE FROM domain_events
+        WHERE institution_id IS NULL AND entity_type = 'access'
+          AND (payload->>'username' LIKE ANY($1::text[]) OR actor_username LIKE ANY($1::text[]))`,
+      [LEFTOVER_PREFIXES],
+    );
+  });
+}
+
 before(async () => {
   const app = await startTestApp();
   baseUrl = app.baseUrl;
   close = app.close;
-  // The access event of a login without an institution needs the column to
-  // be nullable.
-  await AppDataSource.query(fs.readFileSync(migrationPath(ACCESS_MIGRATION_FILE), 'utf8'));
+  for (const file of MIGRATION_FILES) {
+    // The access event of a login without an institution needs the column to
+    // be nullable. The leftovers of an aborted run are purged before the
+    // migration that narrows the check of the tenantless rows.
+    if (file === ACCESS_MIGRATION_FILE) await purgeTenantlessLeftovers();
+    await runMigration(file);
+  }
 });
 
 after(async () => {
@@ -245,5 +292,37 @@ test('a token issued by the test helper is still accepted', async () => {
     assert.equal(res.status, 200);
   } finally {
     await deleteTestUser(user.id);
+  }
+});
+
+test('a leftover of an aborted run does not break the migration of the platform events', async () => {
+  // The event of a blocked login is accepted without a tenant only by the
+  // migration that follows the platform access, so that one is applied
+  // first: the row below is the one an aborted run of the access trail
+  // leaves behind.
+  await runMigration(LOGIN_RATE_LIMITED_MIGRATION_FILE);
+  const leftover = uniqueName('testuser_acc_');
+  await recordEvents(AppDataSource.manager, [{
+    institutionId: null,
+    eventType: 'LoginRateLimited',
+    entityType: 'access',
+    entityId: null,
+    actorUserId: null,
+    payload: { before: null, after: null, scope: 'ip', username: leftover, limit: 5, windowSeconds: 900, ip: '198.51.100.2', userAgent: null },
+  }]);
+
+  try {
+    // The setup of the suite purges it first, so the migration applies.
+    await purgeTenantlessLeftovers();
+    await runMigration(ACCESS_MIGRATION_FILE);
+
+    const left = await AppDataSource.query(
+      `SELECT count(*)::int AS n FROM domain_events WHERE payload->>'username' = $1`,
+      [leftover],
+    );
+    assert.equal(Number(left[0].n), 0, 'the leftover row was purged');
+  } finally {
+    // The blocked login is accepted again by the rest of the run.
+    await runMigration(LOGIN_RATE_LIMITED_MIGRATION_FILE);
   }
 });
