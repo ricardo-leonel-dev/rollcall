@@ -1,21 +1,22 @@
 import { Component, ChangeDetectionStrategy, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { AuditEventItem } from '../../core/models/index';
+import { AuditEventItem } from '../../../core/models/index';
 import {
   auditActorName,
   auditChangeSummary,
   auditDateTime,
   auditAccessDetails,
   auditEventLabel,
-} from '../../shared/utils/audit-event.util';
-import { auditEventMeta } from '../../shared/utils/timeline-meta.util';
+} from '../../utils/audit-event.util';
+import { auditEventMeta } from '../../utils/timeline-meta.util';
 
-// The audit trail of one enrollment: what happened, when, who did it and
-// what it changed. The list is fed from the outside, so it can be shown
+// A list of audit events (a student's enrollment history, the superadmin
+// platform view): what happened, when, who did it and what it changed.
+// The list is fed from the outside, so it can be shown
 // before the answer arrives (loading) and after it fails (error).
 @Component({
-  selector: 'app-student-audit-events',
+  selector: 'app-audit-events-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatButtonModule, MatIconModule],
@@ -171,7 +172,7 @@ import { auditEventMeta } from '../../shared/utils/timeline-meta.util';
     .audit-error-text { font-size: 13px; color: var(--muted-strong); max-width: 420px; }
   `],
 })
-export class StudentAuditEventsComponent {
+export class AuditEventsListComponent {
   readonly events = input<AuditEventItem[]>([]);
   readonly loading = input(false);
   readonly loadingMore = input(false);
