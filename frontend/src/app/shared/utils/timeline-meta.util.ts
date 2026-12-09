@@ -1,4 +1,4 @@
-import type { TimelineEvent } from '../../core/models/index';
+import type { AuditEventItem, TimelineEvent } from '../../core/models/index';
 
 export interface TypeMeta {
   icon: string;
@@ -35,4 +35,16 @@ const AUDIT_ENTITY_TYPES: Record<string, TimelineEvent['type']> = {
 
 export function auditEntityMeta(entityType: string): TypeMeta {
   return timelineMeta(AUDIT_ENTITY_TYPES[entityType] ?? (entityType as TimelineEvent['type']));
+}
+
+// The accesses to the system belong to no record of the domain, so they have
+// marks of their own: the entrance, the refusal and the block.
+const ACCESS_EVENT_META: Record<string, TypeMeta> = {
+  LoginSucceeded:  { icon: 'login', classes: 'bg-emerald-50 text-emerald-600 border-emerald-200', rotate: '0deg' },
+  LoginFailed:     { icon: 'lock',  classes: 'bg-red-50 text-red-600 border-red-200',             rotate: '0deg' },
+  LoginRateLimited:{ icon: 'block', classes: 'bg-amber-50 text-amber-600 border-amber-200',       rotate: '0deg' },
+};
+
+export function auditEventMeta(event: Pick<AuditEventItem, 'eventType' | 'entityType'>): TypeMeta {
+  return ACCESS_EVENT_META[event.eventType] ?? auditEntityMeta(event.entityType);
 }

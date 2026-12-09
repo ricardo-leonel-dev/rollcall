@@ -33,7 +33,9 @@ import {
 } from '../../shared/utils/delete-conflict.util';
 import { rosterImportFeedback } from '../../shared/utils/roster-import.util';
 import { roleFailureMessage } from '../../shared/utils/role-permissions.util';
+import { adminTabRedirect } from '../../shared/utils/platform-audit-event.util';
 import { InstitutionDialogComponent } from './institution-dialog.component';
+import { PlatformAuditEventsComponent } from './platform-audit-events.component';
 import { AcademicYearDialogComponent, AcademicYearDialogResult } from './academic-year-dialog.component';
 import { QuartersDialogComponent, QuartersDialogResult } from './quarters-dialog.component';
 import { CourseDialogComponent } from './course-dialog.component';
@@ -53,6 +55,7 @@ export const ADMIN_TAB_CHAPTER_NUMERAL: Record<string, string> = {
   'withdrawal-reasons': 'VI',
   roster: 'VII',
   institutions: 'VIII',
+  'platform-events': 'IX',
 };
 
 export const ADMIN_TAB_EYEBROW_SUFFIX: Record<string, string> = {
@@ -64,6 +67,7 @@ export const ADMIN_TAB_EYEBROW_SUFFIX: Record<string, string> = {
   'withdrawal-reasons': 'Motivos de retiro',
   roster: 'Importar nómina',
   institutions: 'Instituciones del sistema',
+  'platform-events': 'Eventos de plataforma',
 };
 
 export const ADMIN_TAB_TITLE: Record<string, string> = {
@@ -75,6 +79,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
   'withdrawal-reasons': 'Motivos de retiro',
   roster: 'Importar nómina',
   institutions: 'Instituciones',
+  'platform-events': 'Eventos de plataforma',
 };
 
 @Component({
@@ -82,7 +87,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatFormFieldModule, MatSelectModule,
             MatInputModule, MatButtonModule, MatIconModule, MatCheckboxModule,
-            ChapterHeaderComponent, SealAvatarComponent],
+            ChapterHeaderComponent, SealAvatarComponent, PlatformAuditEventsComponent],
   styles: [`
     .tab-content { padding: 20px; }
     .admin-row {
@@ -454,6 +459,13 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
               </div>
             </div>
           }
+        </div>
+      }
+
+      <!-- EVENTOS DE PLATAFORMA (solo superadmin) -->
+      @if (activeTab() === 'platform-events' && auth.isSuperAdmin()) {
+        <div class="tab-content">
+          <app-platform-audit-events />
         </div>
       }
 
@@ -1115,9 +1127,11 @@ export class AdminComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    // Default to users tab if no tab param in URL
-    if (!this.route.snapshot.queryParamMap.get('tab')) {
-      await this.router.navigate([], { queryParams: { tab: 'users' }, replaceUrl: true });
+    // Default to users tab if no tab param in URL, and send anyone who is not
+    // a superadmin away from the tabs reserved to them.
+    const redirect = adminTabRedirect(this.route.snapshot.queryParamMap.get('tab'), this.auth.isSuperAdmin());
+    if (redirect) {
+      await this.router.navigate([], { queryParams: { tab: redirect }, replaceUrl: true });
     }
     // For a superadmin, an institution must be selected before any
     // institution-scoped endpoint below will succeed — load/auto-select

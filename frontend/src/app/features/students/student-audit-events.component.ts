@@ -6,9 +6,10 @@ import {
   auditActorName,
   auditChangeSummary,
   auditDateTime,
+  auditAccessDetails,
   auditEventLabel,
 } from '../../shared/utils/audit-event.util';
-import { auditEntityMeta } from '../../shared/utils/timeline-meta.util';
+import { auditEventMeta } from '../../shared/utils/timeline-meta.util';
 
 // The audit trail of one enrollment: what happened, when, who did it and
 // what it changed. The list is fed from the outside, so it can be shown
@@ -25,15 +26,17 @@ import { auditEntityMeta } from '../../shared/utils/timeline-meta.util';
       <div class="audit-error">
         <mat-icon class="audit-error-icon">error_outline</mat-icon>
         <div class="audit-error-text">{{error()}}</div>
-        <button mat-stroked-button (click)="retry.emit()">
-          <mat-icon>refresh</mat-icon>
-          Reintentar
-        </button>
+        @if (canRetry()) {
+          <button mat-stroked-button (click)="retry.emit()">
+            <mat-icon>refresh</mat-icon>
+            Reintentar
+          </button>
+        }
       </div>
     } @else if (state() === 'empty') {
       <div class="empty-state">
         <mat-icon class="material-icons-round">policy</mat-icon>
-        <div>Sin eventos de auditoría para esta matrícula</div>
+        <div>{{emptyText()}}</div>
       </div>
     } @else {
       <div class="audit-list">
@@ -47,10 +50,21 @@ import { auditEntityMeta } from '../../shared/utils/timeline-meta.util';
                 <div class="audit-title">{{row.label}}</div>
                 <div class="audit-when">{{row.when}}</div>
               </div>
-              <div class="audit-actor">
-                <mat-icon>person</mat-icon>
-                <span>{{row.actor}}</span>
-              </div>
+              @if (row.showActor) {
+                <div class="audit-actor">
+                  <mat-icon>person</mat-icon>
+                  <span>{{row.actor}}</span>
+                </div>
+              }
+              @if (row.access.length) {
+                <dl class="audit-access">
+                  @for (detail of row.access; track detail.label) {
+                    <dt>{{detail.label}}</dt>
+                    <dd [class.audit-access-agent]="detail.label === 'Navegador'"
+                        [title]="detail.label === 'Navegador' ? detail.value : null">{{detail.value}}</dd>
+                  }
+                </dl>
+              }
               @if (row.changes.length) {
                 <ul class="audit-changes">
                   @for (change of row.changes; track change.field) {
@@ -127,6 +141,22 @@ import { auditEntityMeta } from '../../shared/utils/timeline-meta.util';
     .audit-change-arrow { color: var(--muted); }
     .audit-change-after { color: var(--ink-soft); font-weight: 600; }
     .audit-change-value { color: var(--ink-soft); }
+    /* The details of an access: label and value per line. The browser is a
+       long text, so it is cut to two lines and kept whole in the tooltip. */
+    .audit-access {
+      display: grid; grid-template-columns: max-content 1fr;
+      gap: 2px 10px; margin: 8px 0 0; font-size: 12.5px;
+    }
+    .audit-access dt { font-weight: 600; color: var(--muted-strong); }
+    .audit-access dd { margin: 0; color: var(--ink-soft); overflow-wrap: anywhere; }
+    .audit-access dd.audit-access-agent {
+      display: -webkit-box; -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical; overflow: hidden;
+    }
+    @media (max-width: 600px) {
+      .audit-access { grid-template-columns: 1fr; }
+      .audit-access dd { margin-bottom: 4px; }
+    }
     .audit-more { display: flex; justify-content: center; padding-top: 16px; }
     .audit-page-error {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -147,6 +177,12 @@ export class StudentAuditEventsComponent {
   readonly loadingMore = input(false);
   readonly error = input<string | null>(null);
   readonly hasMore = input(false);
+  // What an empty list says. The screen of a student says it about its
+  // enrollment; the platform view says it about its filters.
+  readonly emptyText = input('Sin eventos de auditoría para esta matrícula');
+  // Whether asking again makes sense: a request the backend refused for
+  // good is not worth repeating.
+  readonly canRetry = input(true);
 
   readonly loadMore = output<void>();
   readonly retry = output<void>();
@@ -164,13 +200,17 @@ export class StudentAuditEventsComponent {
   // the record it belongs to, the actor and what it changed.
   readonly rows = computed(() => this.events().map(event => {
     const summary = auditChangeSummary(event.payload);
+    const access = auditAccessDetails(event);
     return {
       event,
       label: auditEventLabel(event.eventType),
-      meta: auditEntityMeta(event.entityType),
+      meta: auditEventMeta(event),
       actor: auditActorName(event),
       when: auditDateTime(event.occurredAt),
       updated: summary.kind === 'updated',
+      access,
+      // An access that failed has no actor: nobody authenticated.
+      showActor: !(access.length && event.actorUserId === null),
       changes: summary.changes.map(change => ({
         field: change.field,
         label: change.label,
