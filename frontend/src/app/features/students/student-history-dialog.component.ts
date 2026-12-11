@@ -7,24 +7,40 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import {
-  Enrollment, StudentHistorySummary, StudentHistorySummaryItem,
-  StudentJustificationSummaryItem, TimelineEvent,
+  AuditEventItem, AuditEventPage, EffectivePermission, Enrollment, StudentHistorySummary,
+  StudentHistorySummaryItem, StudentJustificationSummaryItem, TimelineEvent,
 } from '../../core/models/index';
+import { auditEventsUrl } from '../../shared/utils/audit-event.util';
+import { loadOwnReadPermission } from '../../shared/utils/permission.util';
+import { AuthService } from '../../core/services/auth.service';
 import { TimelineComponent } from '../../shared/components/timeline/timeline.component';
 import { ComingSoonComponent } from '../../shared/components/coming-soon/coming-soon.component';
+import { AuditEventsListComponent } from '../../shared/components/audit-events-list/audit-events-list.component';
 
 export interface StudentHistoryDialogData {
-  enrollment: Enrollment;
+  enrollment: StudentHistoryEnrollmentRef;
   dateFrom: string | null;
   dateTo: string | null;
+  // A withdrawn enrollment is read from the screen of the withdrawn
+  // students, where its absences and justifications are already hidden: the
+  // summary items show the records but do not lead anywhere.
+  readOnly?: boolean;
 }
 
+// The dialog only reads these six fields of the student.
+export type StudentHistoryEnrollmentRef =
+  Pick<Enrollment, 'enrollmentId' | 'courseId' | 'fullName' | 'course' | 'academicYear' | 'idNumber'>;
+
 const HISTORY_TAB_INDEX = 5;
+// The audit trail comes after the history of the student, so the tabs that
+// were already there keep their place.
+const AUDIT_TAB_INDEX = 6;
+const AUDIT_PAGE_SIZE = 50;
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatDialogModule, MatTabsModule, MatButtonModule, MatIconModule, TimelineComponent, ComingSoonComponent],
+  imports: [MatDialogModule, MatTabsModule, MatButtonModule, MatIconModule, TimelineComponent, ComingSoonComponent, AuditEventsListComponent],
   styles: [`
     :host { display: block; position: relative; }
     .dlg-header { display: flex; align-items: center; gap: 14px; padding: 4px 36px 16px 0; }
@@ -51,6 +67,8 @@ const HISTORY_TAB_INDEX = 5;
       padding: 8px 6px; border-radius: 8px; cursor: pointer; transition: background .12s ease;
     }
     .summary-item:hover { background: var(--paper-deep); }
+    .summary-item--static { cursor: default; }
+    .summary-item--static:hover { background: transparent; }
     .summary-item-text { font-size: 13px; color: var(--ink-soft); }
     .summary-item-sub { font-size: 11px; color: var(--muted); }
     .summary-empty { font-size: 13px; color: var(--muted); padding: 6px; }
@@ -91,12 +109,14 @@ const HISTORY_TAB_INDEX = 5;
                     <div class="summary-empty">Sin faltas registradas</div>
                   } @else {
                     @for (item of s.absences.items; track item.id) {
-                      <div class="summary-item" (click)="goToAbsence(item)">
+                      <div class="summary-item" [class.summary-item--static]="data.readOnly" (click)="goToAbsence(item)">
                         <div>
                           <div class="summary-item-text">Falta del {{formatDate(item.date)}}</div>
                           <div class="summary-item-sub">{{item.isJustified ? 'Justificada' : 'Sin justificar'}}</div>
                         </div>
-                        <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                        @if (!data.readOnly) {
+                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                        }
                       </div>
                     }
                   }
@@ -114,12 +134,14 @@ const HISTORY_TAB_INDEX = 5;
                     <div class="summary-empty">Sin atrasos registrados</div>
                   } @else {
                     @for (item of s.tardies.items; track item.id) {
-                      <div class="summary-item" (click)="goToAbsence(item)">
+                      <div class="summary-item" [class.summary-item--static]="data.readOnly" (click)="goToAbsence(item)">
                         <div>
                           <div class="summary-item-text">Atraso del {{formatDate(item.date)}}</div>
                           <div class="summary-item-sub">{{item.isJustified ? 'Justificado' : 'Sin justificar'}}</div>
                         </div>
-                        <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                        @if (!data.readOnly) {
+                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                        }
                       </div>
                     }
                   }
@@ -137,12 +159,14 @@ const HISTORY_TAB_INDEX = 5;
                     <div class="summary-empty">Sin justificaciones registradas</div>
                   } @else {
                     @for (item of s.justifications.items; track item.id) {
-                      <div class="summary-item" (click)="goToJustification()">
+                      <div class="summary-item" [class.summary-item--static]="data.readOnly" (click)="goToJustification()">
                         <div>
                           <div class="summary-item-text">{{item.reason}}</div>
                           <div class="summary-item-sub">Cubre: {{item.absenceDates.map(formatDate).join(', ')}}</div>
                         </div>
-                        <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                        @if (!data.readOnly) {
+                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                        }
                       </div>
                     }
                   }
@@ -197,6 +221,25 @@ const HISTORY_TAB_INDEX = 5;
             <app-timeline [events]="timelineEvents()" [loading]="loadingTimeline()" />
           </div>
         </mat-tab>
+
+        @if (canSeeAudit()) {
+          <mat-tab>
+            <ng-template mat-tab-label>
+              <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">fact_check</mat-icon>
+              Auditoría
+            </ng-template>
+            <div class="tab-content">
+              <app-audit-events-list
+                [events]="auditEvents()"
+                [loading]="loadingAudit()"
+                [loadingMore]="loadingMoreAudit()"
+                [error]="auditError()"
+                [hasMore]="auditNextBeforeId() !== null"
+                (loadMore)="loadMoreAuditEvents()"
+                (retry)="retryAudit()" />
+            </div>
+          </mat-tab>
+        }
       </mat-tab-group>
     </mat-dialog-content>
   `,
@@ -206,14 +249,25 @@ export class StudentHistoryDialogComponent implements OnInit {
   readonly data: StudentHistoryDialogData = inject(MAT_DIALOG_DATA);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
   selectedTabIndex = 0;
   private timelineLoaded = false;
+  private auditLoaded = false;
 
   readonly summary = signal<StudentHistorySummary | null>(null);
   readonly loadingSummary = signal(false);
   readonly timelineEvents = signal<TimelineEvent[]>([]);
   readonly loadingTimeline = signal(false);
+
+  // The audit trail is not for everybody: the tab waits for the answer of
+  // the permissions and only shows up for the roles that may read it.
+  readonly canSeeAudit = signal(false);
+  readonly auditEvents = signal<AuditEventItem[]>([]);
+  readonly loadingAudit = signal(false);
+  readonly loadingMoreAudit = signal(false);
+  readonly auditError = signal<string | null>(null);
+  readonly auditNextBeforeId = signal<number | null>(null);
 
   formatDate = (dateStr: string): string =>
     new Date(dateStr + 'T00:00:00').toLocaleDateString('es-EC', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -226,6 +280,10 @@ export class StudentHistoryDialogComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    await Promise.all([this.loadSummary(), this.loadAuditPermission()]);
+  }
+
+  private async loadSummary(): Promise<void> {
     this.loadingSummary.set(true);
     try {
       const data = await firstValueFrom(
@@ -237,21 +295,87 @@ export class StudentHistoryDialogComponent implements OnInit {
     }
   }
 
+  // The gate lives in the utility: the caller's own permissions, the
+  // superadmin without a request, a failed request leaves the tab hidden.
+  private async loadAuditPermission(): Promise<void> {
+    const allowed = await loadOwnReadPermission(
+      url => firstValueFrom(this.http.get<EffectivePermission[]>(url)),
+      'audit-events',
+      this.auth.isSuperAdmin(),
+    );
+    this.canSeeAudit.set(allowed);
+  }
+
   async onTabChange(index: number): Promise<void> {
-    if (index !== HISTORY_TAB_INDEX || this.timelineLoaded) return;
-    this.timelineLoaded = true;
-    this.loadingTimeline.set(true);
-    try {
-      const data = await firstValueFrom(
-        this.http.get<TimelineEvent[]>(`/api/student-history/${this.data.enrollment.enrollmentId}/timeline${this.rangeQuery}`)
-      );
-      this.timelineEvents.set(data);
-    } finally {
-      this.loadingTimeline.set(false);
+    if (index === HISTORY_TAB_INDEX) {
+      if (this.timelineLoaded) return;
+      this.timelineLoaded = true;
+      this.loadingTimeline.set(true);
+      try {
+        const data = await firstValueFrom(
+          this.http.get<TimelineEvent[]>(`/api/student-history/${this.data.enrollment.enrollmentId}/timeline${this.rangeQuery}`)
+        );
+        this.timelineEvents.set(data);
+      } finally {
+        this.loadingTimeline.set(false);
+      }
+      return;
+    }
+    if (index === AUDIT_TAB_INDEX) {
+      if (this.auditLoaded) return;
+      this.auditLoaded = true;
+      await this.loadAuditEvents();
     }
   }
 
+  private async loadAuditEvents(): Promise<void> {
+    this.loadingAudit.set(true);
+    this.auditError.set(null);
+    try {
+      const page = await firstValueFrom(this.http.get<AuditEventPage>(
+        auditEventsUrl(this.data.enrollment.enrollmentId, null, AUDIT_PAGE_SIZE)
+      ));
+      this.auditEvents.set(page.items);
+      this.auditNextBeforeId.set(page.nextBeforeId);
+    } catch {
+      this.auditEvents.set([]);
+      this.auditNextBeforeId.set(null);
+      this.auditError.set('No se pudo cargar la auditoría de la matrícula.');
+    } finally {
+      this.loadingAudit.set(false);
+    }
+  }
+
+  // The trail is read backwards: the cursor of the last page says where the
+  // next one starts, and it is gone when there is nothing left to read.
+  async loadMoreAuditEvents(): Promise<void> {
+    const beforeId = this.auditNextBeforeId();
+    if (beforeId === null || this.loadingMoreAudit()) return;
+    this.loadingMoreAudit.set(true);
+    this.auditError.set(null);
+    try {
+      const page = await firstValueFrom(this.http.get<AuditEventPage>(
+        auditEventsUrl(this.data.enrollment.enrollmentId, beforeId, AUDIT_PAGE_SIZE)
+      ));
+      this.auditEvents.update(events => [...events, ...page.items]);
+      this.auditNextBeforeId.set(page.nextBeforeId);
+    } catch {
+      this.auditError.set('No se pudieron cargar los eventos anteriores.');
+    } finally {
+      this.loadingMoreAudit.set(false);
+    }
+  }
+
+  async retryAudit(): Promise<void> {
+    if (this.auditEvents().length) {
+      await this.loadMoreAuditEvents();
+      return;
+    }
+    await this.loadAuditEvents();
+  }
+
   goToAbsence(item: StudentHistorySummaryItem): void {
+    if (this.data.readOnly) return;
     this.dialogRef.close();
     this.router.navigate(['/absences'], {
       queryParams: {
@@ -264,6 +388,7 @@ export class StudentHistoryDialogComponent implements OnInit {
   }
 
   goToJustification(): void {
+    if (this.data.readOnly) return;
     this.dialogRef.close();
     this.router.navigate(['/justifications'], {
       queryParams: {

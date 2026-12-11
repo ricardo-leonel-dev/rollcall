@@ -7,6 +7,10 @@ import { Guardian } from '../entities/Guardian';
 import { Enrollment } from '../entities/Enrollment';
 import { AcademicYear } from '../entities/AcademicYear';
 import { buildWhatsappLink } from './guardian.service';
+import { enrollmentSnapshot, lockOwner } from './enrollment.service';
+import { recordEvents } from './domain-event.service';
+import type { DomainEventInput } from './domain-event.service';
+import { NO_CLIENT, ClientInfo } from '../middleware/client-info';
 
 function normalizeStr(s: string | null | undefined): string {
   return (s ?? '').toString().trim().toUpperCase();
@@ -25,21 +29,26 @@ function padDigits(raw: string): string {
   return trimmed;
 }
 
-export async function importRoster(institutionId: number, buffer: Buffer, createdByUserId: number | null = null): Promise<{
+// Everything a sheet produces while it is written: its counters, the errors of
+// its rows and the events that describe them. It all belongs to the sheet
+// until its transaction commits — a sheet that rolls back takes its counters,
+// its row errors and its events with it.
+interface SheetWork {
+  studentsCreated: number;
+  studentsUpdated: number;
+  guardiansUpdated: number;
+  enrollmentsCreated: number;
+  enrollmentsUpdated: number;
+  rowErrors: string[];
+  events: DomainEventInput[];
+}
+
+export async function importRoster(institutionId: number, buffer: Buffer, createdByUserId: number | null = null, fileName: string | null = null, client: ClientInfo = NO_CLIENT): Promise<{
   coursesProcessed: number; studentsCreated: number; studentsUpdated: number;
   enrollmentsCreated: number; enrollmentsUpdated: number; guardiansUpdated: number;
   errors: string[];
 }> {
   const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
-
-  const courseRepo   = AppDataSource.getRepository(Course);
-  const studentRepo  = AppDataSource.getRepository(Student);
-  const guardianRepo = AppDataSource.getRepository(Guardian);
-  const enrollRepo   = AppDataSource.getRepository(Enrollment);
-  const ayRepo       = AppDataSource.getRepository(AcademicYear);
-
-  const activeYear = await ayRepo.findOne({ where: { institutionId, isActive: true, deletedAt: IsNull() } });
-  if (!activeYear) throw Object.assign(new Error('No active academic year found'), { status: 400 });
 
   const stats = {
     coursesProcessed: 0, studentsCreated: 0, studentsUpdated: 0,
@@ -47,6 +56,18 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
     errors: [] as string[],
   };
 
+  // The academic year is looked up once, before any sheet is written: an
+  // import without an active year is rejected as a whole (400), the same as
+  // before, and not as one failed sheet among the others.
+  const activeYear = await AppDataSource.getRepository(AcademicYear)
+    .findOne({ where: { institutionId, isActive: true, deletedAt: IsNull() } });
+  if (!activeYear) throw Object.assign(new Error('No active academic year found'), { status: 400 });
+
+  // Each sheet is a transaction of its own: the rows it writes and the audit
+  // events that describe them commit together, so a failing event insert
+  // takes that sheet back and leaves the sheets already committed alone. The
+  // workbook is not held in one long transaction, so an import of many
+  // courses does not keep a connection and its locks for the whole file.
   for (const sheetName of wb.SheetNames) {
     const ws = wb.Sheets[sheetName];
     if (!ws) continue;
@@ -58,12 +79,10 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
     const colIndexAll = (...needles: string[]) => headers.findIndex(h => needles.every(n => h.includes(n)));
     const colIndex = (name: string) => colIndexAll(name);
 
-    const colNum    = colIndex('N°') >= 0 ? colIndex('N°') : colIndex('NO');
     const colCed    = colIndex('CEDULA');
     const colName   = colIndex('APELLIDOS');
     const colSex    = colIndex('SEXO');
     const colBirth  = colIndex('NACIMIENTO');
-    const colEnroll = colIndex('MATRICULADO');
 
     // El Excel trae columnas separadas para estudiante y representante que comparten
     // la misma palabra clave (TELEFONO / CORREO) — hace falta el segundo substring
@@ -74,133 +93,242 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
     const colGuardPhone  = colIndexAll('TELEFONO', 'REPRESENTANTE');
     const colGuardEmail  = colIndexAll('CORREO', 'REPRESENTANTE');
 
-    const courseName = normalizeStr(sheetName);
-    let course = await courseRepo.findOne({ where: { institutionId, name: courseName, deletedAt: IsNull() } });
-    if (!course) {
-      course = courseRepo.create({ institutionId, name: courseName, shift: 'MATUTINA' });
-      course = await courseRepo.save(course);
-    }
-    stats.coursesProcessed++;
+    // What the sheet produces is kept aside until its transaction commits:
+    // the report only counts work the database really has.
+    const staged: SheetWork = {
+      studentsCreated: 0, studentsUpdated: 0, guardiansUpdated: 0,
+      enrollmentsCreated: 0, enrollmentsUpdated: 0,
+      rowErrors: [], events: [],
+    };
 
-    for (let r = 6; r < rows.length; r++) {
-      const row = rows[r] as any[];
-      const rawName = colName >= 0 ? normalizeStr(String(row[colName] ?? '')) : '';
-      if (!rawName) continue;
+    try {
+      await AppDataSource.transaction(async (em) => {
+        const courseRepo   = em.getRepository(Course);
+        const studentRepo  = em.getRepository(Student);
+        const guardianRepo = em.getRepository(Guardian);
+        const enrollRepo   = em.getRepository(Enrollment);
 
-      try {
-        const rawCed = colCed >= 0 ? String(row[colCed] ?? '').trim() : '';
-        const idNumber = rawCed ? padDigits(rawCed) : undefined;
-        const gender = colSex >= 0 ? String(row[colSex] ?? '').trim().toUpperCase().charAt(0) : undefined;
+        // The owners of an enrollment are locked before any enrollment is
+        // written, in the order academic year, course, student, as every other
+        // enrollment writer does. A delete of one of them locks the owner first
+        // and then its enrollments, so it either waits for the import or the
+        // import finds the owner gone (404) instead of both deadlocking.
+        await lockOwner(em, 'academicYear', activeYear.id, institutionId, 'SHARE');
 
-        let birthDate: string | undefined;
-        if (colBirth >= 0 && row[colBirth]) {
-          const raw = row[colBirth];
-          if (raw instanceof Date) {
-            birthDate = raw.toISOString().split('T')[0];
-          } else if (typeof raw === 'string' && raw.includes('/')) {
-            const [d, m, y] = raw.split('/');
-            birthDate = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-          }
-        }
-
-        const studentPhoneRaw = colStudPhone  >= 0 ? String(row[colStudPhone]  ?? '').trim() : '';
-        const studentEmail    = colStudEmail  >= 0 ? String(row[colStudEmail]  ?? '').trim() || null : null;
-        const guardPhoneRaw    = colGuardPhone >= 0 ? String(row[colGuardPhone] ?? '').trim() : '';
-        const guardEmail       = colGuardEmail >= 0 ? String(row[colGuardEmail] ?? '').trim() || null : null;
-        const studentPhone = studentPhoneRaw ? padDigits(studentPhoneRaw) : null;
-        const guardPhone    = guardPhoneRaw ? padDigits(guardPhoneRaw) : null;
-
-        let student: Student | null = null;
-        if (idNumber) student = await studentRepo.findOne({ where: { institutionId, idNumber, deletedAt: IsNull() } });
-        if (!student) student = await studentRepo.findOne({ where: { institutionId, name: rawName, deletedAt: IsNull() } });
-
-        if (student) {
-          student.name = rawName;
-          if (idNumber)  student.idNumber  = idNumber;
-          if (gender)    student.gender    = gender;
-          if (birthDate) student.birthDate = birthDate;
-          await studentRepo.save(student);
-          stats.studentsUpdated++;
+        const courseName = normalizeStr(sheetName);
+        let course = await courseRepo.findOne({ where: { institutionId, name: courseName, deletedAt: IsNull() } });
+        if (!course) {
+          course = courseRepo.create({ institutionId, name: courseName, shift: 'MATUTINA' });
+          course = await courseRepo.save(course);
         } else {
-          student = studentRepo.create({ institutionId, name: rawName, idNumber: idNumber ?? null, gender: gender ?? null, birthDate: birthDate ?? null });
-          student = await studentRepo.save(student);
-          stats.studentsCreated++;
+          await lockOwner(em, 'course', course.id, institutionId, 'SHARE');
         }
 
-        let guardian: Guardian | null = null;
-        if (colGuard >= 0 && row[colGuard]) {
-          const guardName = normalizeStr(String(row[colGuard]));
-          if (guardName) {
-            guardian = await guardianRepo.findOne({ where: { institutionId, name: guardName, deletedAt: IsNull() } });
-            if (!guardian) {
-              guardian = guardianRepo.create({
-                institutionId,
-                name: guardName,
-                phone: guardPhone,
-                email: guardEmail,
-                whatsappLink: buildWhatsappLink(guardPhone),
-              });
-              guardian = await guardianRepo.save(guardian);
-            } else {
-              let guardianChanged = false;
-              if (guardPhone && guardian.phone !== guardPhone) {
-                guardian.phone = guardPhone;
-                guardian.whatsappLink = buildWhatsappLink(guardPhone);
-                guardianChanged = true;
-              }
-              if (guardEmail && guardian.email !== guardEmail) {
-                guardian.email = guardEmail;
-                guardianChanged = true;
-              }
-              if (guardianChanged) {
-                guardian = await guardianRepo.save(guardian);
-                stats.guardiansUpdated++;
+        for (let r = 6; r < rows.length; r++) {
+          const row = rows[r] as any[];
+          const rawName = colName >= 0 ? normalizeStr(String(row[colName] ?? '')) : '';
+          if (!rawName) continue;
+
+          await em.query(`SAVEPOINT roster_row`);
+
+          // What the row produces is undone with it: the savepoint takes the
+          // writes back, so the counters and the events of the row go back too.
+          // Otherwise the report would count work the database rolled back.
+          const countersBeforeRow = {
+            studentsCreated: staged.studentsCreated,
+            studentsUpdated: staged.studentsUpdated,
+            guardiansUpdated: staged.guardiansUpdated,
+            enrollmentsCreated: staged.enrollmentsCreated,
+            enrollmentsUpdated: staged.enrollmentsUpdated,
+          };
+          const eventsBeforeRow = staged.events.length;
+
+          try {
+            const rawCed = colCed >= 0 ? String(row[colCed] ?? '').trim() : '';
+            const idNumber = rawCed ? padDigits(rawCed) : undefined;
+            const gender = colSex >= 0 ? String(row[colSex] ?? '').trim().toUpperCase().charAt(0) : undefined;
+
+            let birthDate: string | undefined;
+            if (colBirth >= 0 && row[colBirth]) {
+              const raw = row[colBirth];
+              if (raw instanceof Date) {
+                birthDate = raw.toISOString().split('T')[0];
+              } else if (typeof raw === 'string' && raw.includes('/')) {
+                const [d, m, y] = raw.split('/');
+                birthDate = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
               }
             }
+
+            const studentPhoneRaw = colStudPhone  >= 0 ? String(row[colStudPhone]  ?? '').trim() : '';
+            const studentEmail    = colStudEmail  >= 0 ? String(row[colStudEmail]  ?? '').trim() || null : null;
+            const guardPhoneRaw    = colGuardPhone >= 0 ? String(row[colGuardPhone] ?? '').trim() : '';
+            const guardEmail       = colGuardEmail >= 0 ? String(row[colGuardEmail] ?? '').trim() || null : null;
+            const studentPhone = studentPhoneRaw ? padDigits(studentPhoneRaw) : null;
+            const guardPhone    = guardPhoneRaw ? padDigits(guardPhoneRaw) : null;
+
+            let student: Student | null = null;
+            if (idNumber) student = await studentRepo.findOne({ where: { institutionId, idNumber, deletedAt: IsNull() } });
+            if (!student) student = await studentRepo.findOne({ where: { institutionId, name: rawName, deletedAt: IsNull() } });
+
+            if (student) {
+              await lockOwner(em, 'student', student.id, institutionId, 'SHARE');
+              student.name = rawName;
+              if (idNumber)  student.idNumber  = idNumber;
+              if (gender)    student.gender    = gender;
+              if (birthDate) student.birthDate = birthDate;
+              await studentRepo.save(student);
+              staged.studentsUpdated++;
+            } else {
+              student = studentRepo.create({ institutionId, name: rawName, idNumber: idNumber ?? null, gender: gender ?? null, birthDate: birthDate ?? null });
+              student = await studentRepo.save(student);
+              staged.studentsCreated++;
+            }
+
+            let guardian: Guardian | null = null;
+            if (colGuard >= 0 && row[colGuard]) {
+              const guardName = normalizeStr(String(row[colGuard]));
+              if (guardName) {
+                guardian = await guardianRepo.findOne({ where: { institutionId, name: guardName, deletedAt: IsNull() } });
+                if (!guardian) {
+                  guardian = guardianRepo.create({
+                    institutionId,
+                    name: guardName,
+                    phone: guardPhone,
+                    email: guardEmail,
+                    whatsappLink: buildWhatsappLink(guardPhone),
+                  });
+                  guardian = await guardianRepo.save(guardian);
+                } else {
+                  let guardianChanged = false;
+                  if (guardPhone && guardian.phone !== guardPhone) {
+                    guardian.phone = guardPhone;
+                    guardian.whatsappLink = buildWhatsappLink(guardPhone);
+                    guardianChanged = true;
+                  }
+                  if (guardEmail && guardian.email !== guardEmail) {
+                    guardian.email = guardEmail;
+                    guardianChanged = true;
+                  }
+                  if (guardianChanged) {
+                    guardian = await guardianRepo.save(guardian);
+                    staged.guardiansUpdated++;
+                  }
+                }
+              }
+            }
+
+            const existing = await enrollRepo.findOne({
+              where: {
+                institutionId, studentId: student.id, courseId: course.id,
+                academicYearId: activeYear.id, deletedAt: IsNull(),
+              },
+            });
+
+            if (!existing) {
+              const created = await enrollRepo.save(enrollRepo.create({
+                institutionId,
+                studentId: student.id,
+                courseId: course.id,
+                academicYearId: activeYear.id,
+                guardianId: guardian?.id ?? null,
+                studentPhone,
+                studentEmail,
+                createdByUserId,
+              }));
+              staged.enrollmentsCreated++;
+              staged.events.push({
+                institutionId,
+                eventType: 'EnrollmentCreated',
+                entityType: 'enrollment',
+                entityId: created.id,
+                actorUserId: createdByUserId,
+                payload: { before: null, after: enrollmentSnapshot(created) },
+              });
+            } else {
+              let enrollmentChanged = false;
+              if (studentPhone && existing.studentPhone !== studentPhone) { existing.studentPhone = studentPhone; enrollmentChanged = true; }
+              if (studentEmail && existing.studentEmail !== studentEmail) { existing.studentEmail = studentEmail; enrollmentChanged = true; }
+              if (guardian && existing.guardianId !== guardian.id) { existing.guardianId = guardian.id; enrollmentChanged = true; }
+              if (enrollmentChanged) {
+                await enrollRepo.save(existing);
+                staged.enrollmentsUpdated++;
+              }
+            }
+          } catch (err: any) {
+            // The row is undone on its own: the rows that came before it and the
+            // ones that come after it keep their work.
+            await em.query(`ROLLBACK TO SAVEPOINT roster_row`);
+            staged.studentsCreated = countersBeforeRow.studentsCreated;
+            staged.studentsUpdated = countersBeforeRow.studentsUpdated;
+            staged.guardiansUpdated = countersBeforeRow.guardiansUpdated;
+            staged.enrollmentsCreated = countersBeforeRow.enrollmentsCreated;
+            staged.enrollmentsUpdated = countersBeforeRow.enrollmentsUpdated;
+            staged.events.length = eventsBeforeRow;
+            staged.rowErrors.push(`Hoja ${sheetName}, fila ${r + 1}: ${err.message}`);
           }
+
+          // The savepoint is released once the row is done, so the savepoint
+          // stack does not grow with every row. The release does not shrink the
+          // subtransaction cache of Postgres (64 per transaction): a released
+          // subtransaction stays in it until the transaction ends. What bounds
+          // the cache is the transaction per sheet, since a class sheet
+          // normally has fewer than 64 rows. A sheet with more than 64 written
+          // rows still overflows it.
+          await em.query(`RELEASE SAVEPOINT roster_row`);
         }
 
-        const existing = await enrollRepo.findOne({
-          where: {
-            institutionId, studentId: student.id, courseId: course.id,
-            academicYearId: activeYear.id, deletedAt: IsNull(),
-          },
-        });
+        // The events of the sheet travel with the rows they describe: if this
+        // insert fails, the whole sheet goes back.
+        await recordEvents(em, staged.events);
+      });
 
-        const num = colNum >= 0 ? parseInt(String(row[colNum] ?? '0')) || null : null;
-        const enrolled = colEnroll >= 0 ? String(row[colEnroll] ?? '').trim().toUpperCase() !== 'NO' : true;
-
-        if (!existing) {
-          await enrollRepo.save(enrollRepo.create({
-            institutionId,
-            studentId: student.id,
-            courseId: course.id,
-            academicYearId: activeYear.id,
-            guardianId: guardian?.id ?? null,
-            rosterNumber: num,
-            isEnrolled: enrolled,
-            studentPhone,
-            studentEmail,
-            createdByUserId,
-          }));
-          stats.enrollmentsCreated++;
-        } else {
-          let enrollmentChanged = false;
-          if (num !== null && existing.rosterNumber !== num) { existing.rosterNumber = num; enrollmentChanged = true; }
-          if (existing.isEnrolled !== enrolled) { existing.isEnrolled = enrolled; enrollmentChanged = true; }
-          if (studentPhone && existing.studentPhone !== studentPhone) { existing.studentPhone = studentPhone; enrollmentChanged = true; }
-          if (studentEmail && existing.studentEmail !== studentEmail) { existing.studentEmail = studentEmail; enrollmentChanged = true; }
-          if (guardian && existing.guardianId !== guardian.id) { existing.guardianId = guardian.id; enrollmentChanged = true; }
-          if (enrollmentChanged) {
-            await enrollRepo.save(existing);
-            stats.enrollmentsUpdated++;
-          }
-        }
-      } catch (err: any) {
-        stats.errors.push(`Row ${r + 1}: ${err.message}`);
-      }
+      // Committed: the work of the sheet joins the report.
+      stats.coursesProcessed++;
+      stats.studentsCreated += staged.studentsCreated;
+      stats.studentsUpdated += staged.studentsUpdated;
+      stats.guardiansUpdated += staged.guardiansUpdated;
+      stats.enrollmentsCreated += staged.enrollmentsCreated;
+      stats.enrollmentsUpdated += staged.enrollmentsUpdated;
+      stats.errors.push(...staged.rowErrors);
+    } catch (sheetError: any) {
+      // The sheet was rolled back: its rows, its events and its counters are
+      // gone, so only the sheet error survives.
+      stats.errors.push(`Hoja ${sheetName}: ${sheetError.message}`);
     }
   }
+
+  // The summary event is written once every sheet is done, so it describes
+  // the import as a whole. It is not part of any sheet's transaction: the
+  // sheets already committed stay committed even if this write fails, and the
+  // caller gets the 500 that follows.
+  //
+  // The errors of the report are cut to the first fifty: a workbook with
+  // thousands of bad rows would make one huge event row. The count keeps the
+  // real total.
+  await recordEvents(AppDataSource.manager, [{
+    institutionId,
+    eventType: 'RosterImported',
+    entityType: 'academic_year',
+    entityId: activeYear.id,
+    actorUserId: createdByUserId,
+    payload: {
+      before: null,
+      after: null,
+      fileName: fileName ? fileName.slice(0, 255) : null,
+      summary: {
+        coursesProcessed: stats.coursesProcessed,
+        studentsCreated: stats.studentsCreated,
+        studentsUpdated: stats.studentsUpdated,
+        enrollmentsCreated: stats.enrollmentsCreated,
+        enrollmentsUpdated: stats.enrollmentsUpdated,
+        guardiansUpdated: stats.guardiansUpdated,
+        errorCount: stats.errors.length,
+        errors: stats.errors.slice(0, 50),
+      },
+      ip: client.ip,
+      userAgent: client.userAgent,
+    },
+  }]);
 
   return stats;
 }

@@ -35,6 +35,12 @@ const OUT_DIR = resolve(process.env.VISUAL_OUT_DIR || join(ROOT, 'progress'));
 const [VW = 1440, VH = 900] = (process.env.VISUAL_VIEWPORT || '1440x900').split('x').map(Number);
 const NO_SERVER = process.env.VISUAL_NO_SERVER === '1';
 
+// The features whose evidence is the audit trail of the history dialog: the
+// one that built it and the ones that polish it. The fixtures and the
+// capture sequence are shared, so the evidence of a polish is re-run by the
+// same command.
+const AUDIT_TAB_FEATURES = ['student_history_audit_tab', 'audit_tab_frontend_polish'];
+
 mkdirSync(OUT_DIR, { recursive: true });
 
 const BASE_URL = `http://localhost:${PORT}`;
@@ -156,7 +162,142 @@ const MOCK_CITATION_REASONS = [
   { id: 3, institutionId: 1, name: 'Agresión a un compañero', severity: 'high', description: 'Requiere presencia del representante el mismo día.', isActive: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
 ];
 
-async function mockApi(context) {
+// Withdrawal reasons fixture: one row with a description and one without, so
+// the capture shows both the description cell and its "—" fallback. The
+// empty state is captured with VISUAL_EMPTY_WITHDRAWAL_REASONS=1.
+const MOCK_WITHDRAWAL_REASONS = [
+  { id: 1, institutionId: 1, name: 'Cambio de domicilio', description: 'La familia se mudó de ciudad.', isActive: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
+  { id: 2, institutionId: 1, name: 'Otro', description: null, isActive: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
+  { id: 3, institutionId: 1, name: 'Motivo anterior', description: null, isActive: false, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
+];
+
+// Roster fixture for the students screen: two students of 5° A, so the
+// capture can show the row menu of a student and the numbers the roster
+// keeps as they are stored.
+const MOCK_ENROLLMENTS = [
+  {
+    enrollmentId: 101, academicYearId: 1, academicYear: 'Año Lectivo 2026', courseId: 1, course: '5° A',
+    teacher: null, studentId: 11, rosterNumber: 1, idNumber: '0750110011', fullName: 'Ana Torres',
+    gender: 'F', birthDate: '2013-04-11', age: 13, isEnrolled: true, studentPhone: null, studentEmail: null,
+    guardianId: 21, guardianName: 'María Torres', guardianPhone: '+593991234567',
+    whatsappLink: 'https://wa.me/593991234567', guardianEmail: null, guardianIdNumber: null, isActive: true,
+  },
+  {
+    enrollmentId: 102, academicYearId: 1, academicYear: 'Año Lectivo 2026', courseId: 1, course: '5° A',
+    teacher: null, studentId: 12, rosterNumber: 2, idNumber: '0750110022', fullName: 'Luis Pérez',
+    gender: 'M', birthDate: '2012-09-02', age: 14, isEnrolled: true, studentPhone: null, studentEmail: null,
+    guardianId: 22, guardianName: 'Carlos Pérez', guardianPhone: '+593992345678',
+    whatsappLink: 'https://wa.me/593992345678', guardianEmail: null, guardianIdNumber: null, isActive: true,
+  },
+];
+
+// Withdrawals fixture: one active withdrawal and one that was already
+// reincorporated, so the capture shows both states of the table (the flat
+// pills and the muted name of a reincorporated student).
+const MOCK_WITHDRAWALS = [
+  {
+    id: 11, enrollmentId: 101, studentId: 21, studentName: 'Ana Torres', idNumber: '0750110011',
+    courseId: 1, courseName: '5° A', academicYearId: 1, academicYear: 'Año Lectivo 2026',
+    withdrawalDate: '2026-05-10', reason: { id: 1, name: 'Cambio de domicilio' },
+    notes: 'La familia se mudó de ciudad.', statsVisibility: 'until_withdrawal',
+    withdrawnAt: '2026-05-10T14:00:00.000Z', withdrawnBy: { id: 1, fullName: 'Visual Smoke' },
+    revertedAt: null, revertedBy: null,
+  },
+  {
+    id: 12, enrollmentId: 102, studentId: 22, studentName: 'Luis Pérez', idNumber: '0750110022',
+    courseId: 2, courseName: '5° B', academicYearId: 1, academicYear: 'Año Lectivo 2026',
+    withdrawalDate: '2026-04-02', reason: { id: 2, name: 'Otro' },
+    notes: null, statsVisibility: 'whole_year',
+    withdrawnAt: '2026-04-02T14:00:00.000Z', withdrawnBy: { id: 1, fullName: 'Visual Smoke' },
+    revertedAt: '2026-06-01T15:30:00.000Z', revertedBy: { id: 1, fullName: 'Visual Smoke' },
+  },
+];
+
+// The record of the withdrawals of one student, drawn as a ledger.
+const MOCK_WITHDRAWAL_RECORD = [
+  MOCK_WITHDRAWALS[1],
+  MOCK_WITHDRAWALS[0],
+];
+
+// The counts of the panel of the withdrawals: six reasons, so the panel has
+// to fill its two columns row by row, and two of them without withdrawals.
+const MOCK_WITHDRAWAL_STATS = {
+  total: 8,
+  byReason: [
+    { reasonId: 1, reasonName: 'Cambio de domicilio', count: 3 },
+    { reasonId: 2, reasonName: 'Motivos económicos', count: 2 },
+    { reasonId: 4, reasonName: 'Salud', count: 0 },
+    { reasonId: 5, reasonName: 'Cambio de ciudad', count: 1 },
+    { reasonId: 6, reasonName: 'Problemas familiares', count: 1 },
+    { reasonId: 7, reasonName: 'Otros', count: 0 },
+  ],
+};
+
+const MOCK_STUDENT_HISTORY_SUMMARY = {
+  enrollment: {
+    enrollmentId: 101, studentName: 'Ana Torres', idNumber: '0750110011', rosterNumber: 1,
+    courseId: 1, courseName: '5° A', academicYearId: 1, academicYear: 'Año Lectivo 2026',
+  },
+  absences: { total: 1, items: [{ id: 1, date: '2026-05-01', createdAt: '2026-05-01T08:00:00.000Z', isJustified: false }] },
+  tardies: { total: 0, items: [] },
+  justifications: { total: 0, items: [] },
+  citations: { total: 0, items: [] },
+};
+
+// The timeline of the history, with a citation among the other events.
+const MOCK_STUDENT_HISTORY_TIMELINE = [
+  { type: 'enrollment', recordedAt: '2026-01-10T08:00:00.000Z', occurredAt: '2026-01-10', title: 'Matrícula', description: 'El estudiante fue matriculado en el curso.', createdByName: 'Visual Smoke', origin: null },
+  { type: 'absence', recordedAt: '2026-05-01T08:00:00.000Z', occurredAt: '2026-05-01', title: 'Falta', description: 'Falta registrada en el curso.', createdByName: 'Visual Smoke', origin: null },
+  { type: 'citation', recordedAt: '2026-05-05T10:30:00.000Z', occurredAt: '2026-05-05', title: 'Citación', description: 'Citación al representante el 15 de octubre de 2026 a las 10:30. Motivos: Conducta', createdByName: 'Visual Smoke', origin: null },
+];
+
+// The audit trail of one enrollment: a reversion that carries a moment in
+// time (the column the API stores as a timestamp), an update with the two
+// sides of the change, a creation and a withdrawal. The second page is
+// older, so the trail can be read backwards with the cursor of the last page.
+const MOCK_AUDIT_EVENTS = [
+  {
+    id: 503, eventType: 'StudentReinstated', entityType: 'student_withdrawal', entityId: 11,
+    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    payload: {
+      before: { id: 11, enrollmentId: 101, withdrawalDate: '2026-05-10', revertedAt: null },
+      after: { id: 11, enrollmentId: 101, withdrawalDate: '2026-05-10', revertedAt: '2026-06-01T15:30:00.000Z' },
+    },
+    occurredAt: '2026-06-01T15:30:00.000Z',
+  },
+  {
+    id: 502, eventType: 'JustificationCreated', entityType: 'justification', entityId: 21,
+    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    payload: {
+      before: null,
+      after: { id: 21, enrollmentId: 101, reason: 'Cita del tutor', notifiedBy: 'Visual Smoke', absenceIds: [11] },
+    },
+    occurredAt: '2026-05-02T10:30:00.000Z',
+  },
+  {
+    id: 501, eventType: 'AbsenceUpdated', entityType: 'absence', entityId: 11,
+    actorUserId: 3, actorUsername: 'mferna', actorName: 'María Fernández',
+    payload: {
+      before: { id: 11, enrollmentId: 101, date: '2026-05-01', type: 'falta', notes: null },
+      after: { id: 11, enrollmentId: 101, date: '2026-05-01', type: 'atraso', notes: null },
+    },
+    occurredAt: '2026-05-01T08:00:00.000Z',
+  },
+];
+
+const MOCK_AUDIT_EVENTS_OLDER = [
+  {
+    id: 500, eventType: 'EnrollmentCreated', entityType: 'enrollment', entityId: 101,
+    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    payload: {
+      before: null,
+      after: { id: 101, studentId: 22, courseId: 1, academicYearId: 1, guardianId: null, studentPhone: null, studentEmail: null, isActive: true },
+    },
+    occurredAt: '2026-01-10T08:00:00.000Z',
+  },
+];
+
+async function mockApi(context, options = {}) {
   await context.route('**/api/**', async (route) => {
     const url = route.request().url();
     if (url.includes('/api/auth/login')) {
@@ -183,11 +324,30 @@ async function mockApi(context) {
       // table on @if (permissions().length)). Resource names match the
       // backend's role_permissions schema so the eyebrow + table render
       // together.
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
+      const rows = [
         { resource: 'absences',       canRead: true,  canCreate: true,  canUpdate: true,  canDelete: false },
         { resource: 'students',        canRead: true,  canCreate: true,  canUpdate: true,  canDelete: false },
         { resource: 'justifications',  canRead: true,  canCreate: true,  canUpdate: true,  canDelete: true  },
-      ]) });
+        { resource: 'withdrawal-reasons', canRead: true, canCreate: true, canUpdate: true, canDelete: true },
+      ];
+      if (FEATURE === 'student_withdraw_action') {
+        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: false });
+      }
+      if (FEATURE === 'withdrawn_students_view') {
+        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: true });
+      }
+      if (FEATURE === 'withdrawal_stats_panel') {
+        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: true });
+      }
+      if (AUDIT_TAB_FEATURES.includes(FEATURE)) {
+        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: true });
+        // The audit trail is a resource of its own: without the permission to
+        // read it the tab stays away, and the rest of the dialog is the same.
+        if (!options.auditDenied) {
+          rows.push({ resource: 'audit-events', canRead: true, canCreate: false, canUpdate: false, canDelete: false });
+        }
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
     }
     if (url.includes('/api/roles')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
@@ -196,6 +356,60 @@ async function mockApi(context) {
     }
     if (url.includes('/api/citation-reasons')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_CITATION_REASONS) });
+    }
+    if (url.includes('/api/withdrawal-reasons')) {
+      const empty = options.emptyReasons === true || process.env.VISUAL_EMPTY_WITHDRAWAL_REASONS === '1';
+      const reasons = empty ? [] : MOCK_WITHDRAWAL_REASONS;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reasons) });
+    }
+    if (url.includes('/api/enrollments')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_ENROLLMENTS) });
+    }
+    if (url.includes('/api/student-withdrawals/students/')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_WITHDRAWAL_RECORD) });
+    }
+    if (url.includes('/api/student-history/') && url.includes('/summary')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_STUDENT_HISTORY_SUMMARY) });
+    }
+    if (url.includes('/api/student-history/') && url.includes('/timeline')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_STUDENT_HISTORY_TIMELINE) });
+    }
+    if (url.includes('/api/audit-events')) {
+      // The trail is read backwards: the first page carries the cursor of
+      // the next one, and the page that follows it says there is nothing
+      // left to read. The trail without events and the trail the backend
+      // refuses are captured with the auditEmpty / auditError options.
+      const failed = options.auditError === true || process.env.VISUAL_AUDIT_ERROR === '1';
+      if (failed) {
+        return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Error interno al cargar la auditoría' }) });
+      }
+      const empty = options.auditEmpty === true || process.env.VISUAL_EMPTY_AUDIT_EVENTS === '1';
+      const page = empty
+        ? { items: [], nextBeforeId: null }
+        : url.includes('before_id')
+          ? { items: MOCK_AUDIT_EVENTS_OLDER, nextBeforeId: null }
+          : { items: MOCK_AUDIT_EVENTS, nextBeforeId: 501 };
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(page) });
+    }
+    if (url.includes('/api/student-withdrawals/stats')) {
+      // The counts of the panel of the withdrawals. The empty and the refused
+      // answers are captured with VISUAL_EMPTY_WITHDRAWAL_STATS=1 and
+      // VISUAL_WITHDRAWAL_STATS_ERROR=1.
+      const empty = options.statsEmpty === true || process.env.VISUAL_EMPTY_WITHDRAWAL_STATS === '1';
+      const failed = options.statsError === true || process.env.VISUAL_WITHDRAWAL_STATS_ERROR === '1';
+      if (failed) {
+        return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Sin permiso de read en student-withdrawals' }) });
+      }
+      const body = empty ? { total: 0, byReason: [] } : MOCK_WITHDRAWAL_STATS;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    }
+    if (url.includes('/api/student-withdrawals')) {
+      const failed = options.withdrawalsError === true || process.env.VISUAL_WITHDRAWALS_ERROR === '1';
+      if (failed) {
+        return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Sin permiso de read en student-withdrawals' }) });
+      }
+      const empty = options.emptyWithdrawals === true || process.env.VISUAL_EMPTY_WITHDRAWALS === '1';
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(empty ? [] : MOCK_WITHDRAWALS) });
     }
     if (url.includes('/api/courses')) {
       // feature 34 fixture: three courses (5° A, 5° B, 6° A) so the folio's
@@ -480,7 +694,7 @@ async function extractDom(page) {
       })(),
       // feature 33 assertions — Cuaderno Instituciones tab behavior.
       // Each one is a real behavior check, not a structural node count:
-      // the chapter-header eyebrow must read "Capítulo VII — Instituciones
+      // the chapter-header eyebrow must read "Capítulo VIII — Instituciones
       // del sistema", every institution row must show the live stats line
       // with the bold numbers and singular/plural grammar the spec
       // requires, the seal must be the circular double-ring feature-base
@@ -539,11 +753,12 @@ async function extractDom(page) {
       })(),
       institutionFolioAbsent: !document.querySelector('.inst-folio, .institutions-folio, [class*="inst"][class*="folio"]'),
     };
-    // feature 34 assertions — Cuaderno admin tabs II/IV/V/VI. Each tab's
-    // eyebrow Roman numeral must read correctly, the page-level double
-    // filete must render, and (for Cursos/Motivos) the folio must show
-    // the real count with correct singular/plural grammar. Severity
-    // badges in Motivos are checked to still emit .badge-F/.badge-AT/
+    // feature 34 assertions — Cuaderno admin tabs II/IV/V/VI (roster is
+    // VII and institutions VIII since the withdrawal reasons tab took
+    // VI). Each tab's eyebrow Roman numeral must read correctly, the
+    // page-level double filete must render, and (for Cursos/Motivos) the
+    // folio must show the real count with correct singular/plural grammar.
+    // Severity badges in Motivos are checked to still emit .badge-F/.badge-AT/
     // .badge-J (NOT replaced by a folio class). Lateral spine check
     // confirms .admin-row cards keep the border-left: 4px the spec calls
     // for, matching Usuarios/Años lectivos.
@@ -576,7 +791,8 @@ async function extractDom(page) {
     // Eyebrow / filete / title are shared across every active tab (the
     // page-level <app-chapter-header> reads the same ADMIN_TAB_* maps);
     // these helpers report what's rendered so a per-tab smoke can assert
-    // the Roman numeral matches (II / IV / V / VI).
+    // the Roman numeral matches (II / IV / V / VI, roster VII and
+    // institutions VIII).
     const eyebrowInfo = (() => {
       const el = document.querySelector('.chapter-eyebrow');
       if (!el) return { present: false };
@@ -623,6 +839,35 @@ async function extractDom(page) {
     const permissionsFiletePresent = chapterFilete.ink && chapterFilete.border;
     // Permisos tab doesn't render a folio (per spec) — explicit absent check.
     const permissionsFolioAbsent = !document.querySelector('.permissions-folio');
+    // Withdrawal reasons tab: the folio, the rows (name + description, with
+    // the "—" fallback for a reason without description) and the empty state.
+    const withdrawalReasonsFolio = folioSnapshot('.withdrawal-reasons-folio');
+    const withdrawalReasonsEyebrow = eyebrowInfo;
+    const withdrawalReasonsTitle = document.querySelector('.chapter-title')?.textContent?.trim() ?? null;
+    const withdrawalReasonsFiletePresent = chapterFilete.ink && chapterFilete.border;
+    const withdrawalReasonsRows = Array.from(document.querySelectorAll('.data-table tbody tr')).map((tr) => {
+      const cells = Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent || '').replace(/\s+/g, ' ').trim());
+      return {
+        name: cells[0] ?? null,
+        description: cells[1] ?? null,
+        hasEdit: !!tr.querySelector('button[aria-label="Editar motivo"]'),
+        hasDelete: !!tr.querySelector('button[aria-label="Eliminar motivo"]'),
+      };
+    });
+    const withdrawalReasonsEmptyState = (() => {
+      const p = Array.from(document.querySelectorAll('.tab-content p'))
+        .find(el => /No hay motivos de retiro registrados\./.test(el.textContent || ''));
+      if (!p) return { present: false };
+      const cs = getComputedStyle(p);
+      return {
+        present: true,
+        text: (p.textContent || '').replace(/\s+/g, ' ').trim(),
+        padding: cs.padding,
+        textAlign: cs.textAlign,
+        color: cs.color,
+        fontSize: cs.fontSize,
+      };
+    })();
     const rosterEyebrow = eyebrowInfo;
     const rosterTitle = document.querySelector('.chapter-title')?.textContent?.trim() ?? null;
     const rosterFiletePresent = chapterFilete.ink && chapterFilete.border;
@@ -676,6 +921,12 @@ async function extractDom(page) {
       permissionsTitle,
       permissionsFiletePresent,
       permissionsFolioAbsent,
+      withdrawalReasonsEyebrow,
+      withdrawalReasonsTitle,
+      withdrawalReasonsFiletePresent,
+      withdrawalReasonsFolio,
+      withdrawalReasonsRows,
+      withdrawalReasonsEmptyState,
       rosterEyebrow,
       rosterTitle,
       rosterFiletePresent,
@@ -686,12 +937,475 @@ async function extractDom(page) {
   });
 }
 
+// The "Retirar" action of the students screen: the states worth looking at
+// (the row menu, the dialog, the counter, the catalog without active reasons
+// and the confirmation) live behind clicks, so this feature gets its own
+// capture sequence.
+async function captureStudentWithdrawAction(browser, page, outDir) {
+  const report = { states: [] };
+  const shot = async (target, name) => {
+    const path = join(outDir, `visual_${FEATURE}_${VW}_${name}.png`);
+    await target.screenshot({ path, fullPage: false });
+    report.states.push({ name, screenshot: path });
+  };
+
+  // Below the md breakpoint the roster is a list of cards instead of a
+  // table, so the row and its menu live in a different place.
+  const isMobile = Number(VW) < 768;
+
+  const openRoster = async (target) => {
+    await target.goto(`${BASE_URL}/students/manage`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    const courseSelect = target.locator('mat-form-field:has(mat-label:text-is("Curso")) mat-select').first();
+    await courseSelect.waitFor({ state: 'visible', timeout: 15000 });
+    await courseSelect.click();
+    await target.locator('mat-option', { hasText: '5° A' }).first().click();
+    // The course filter is a multiple select: the overlay stays open.
+    await target.keyboard.press('Escape');
+    await firstRow(target).waitFor({ state: 'visible', timeout: 15000 });
+  };
+
+  const firstRow = (target) => isMobile
+    ? target.locator('.md\\:hidden .card').first()
+    : target.locator('table.data-table tbody tr').first();
+
+  const menuTrigger = (target) => isMobile
+    ? target.locator('.md\\:hidden .card').first().locator('button').last()
+    : target.locator('table.data-table tbody tr').first().locator('td:last-child button');
+
+  const openRowMenu = async (target) => {
+    await menuTrigger(target).click();
+    await target.locator('.mat-mdc-menu-panel').waitFor({ state: 'visible', timeout: 10000 });
+  };
+
+  const openWithdrawDialog = async (target) => {
+    const dialog = target.locator('mat-dialog-container').filter({ hasText: 'Fecha de retiro' });
+    await dialog.waitFor({ state: 'visible', timeout: 10000 });
+    await wait(600);
+    return dialog;
+  };
+
+  await openRoster(page);
+
+  // 1. the row menu of a student, with the Retirar item.
+  await openRowMenu(page);
+  report.menuItems = (await page.locator('.mat-mdc-menu-item').allTextContents())
+    .map(t => t.replace(/\s+/g, ' ').trim());
+  await shot(page, 'menu');
+
+  // 2. the dialog in its default state.
+  await page.locator('.mat-mdc-menu-item', { hasText: 'Retirar' }).first().click();
+  const dialog = await openWithdrawDialog(page);
+  report.dialog = {
+    title: (await dialog.locator('h2[mat-dialog-title]').textContent()).trim(),
+    student: (await dialog.locator('.who-name').textContent()).trim(),
+    course: (await dialog.locator('.who-course').textContent()).replace(/\s+/g, ' ').trim(),
+    fields: (await dialog.locator('mat-label').allTextContents()).map(t => t.trim()),
+    date: await dialog.locator('input[matinput]').first().inputValue(),
+    counter: (await dialog.locator('.notes-counter').textContent()).trim(),
+    visibilityOptions: await dialog.locator('.visibility-row').evaluateAll(rows => rows.map(row => ({
+      label: row.querySelector('.option-label')?.textContent.trim() ?? null,
+      help: row.querySelector('.option-help')?.textContent.trim() ?? null,
+      selected: row.classList.contains('selected'),
+    }))),
+    notices: (await dialog.locator('.pending-banner').allTextContents()).map(t => t.replace(/\s+/g, ' ').trim()),
+  };
+  await shot(page, 'dialog');
+
+  // 3. the counter near the limit.
+  await dialog.locator('textarea').fill('x'.repeat(980));
+  await wait(300);
+  report.counterNearLimit = (await dialog.locator('.notes-counter').textContent()).trim();
+  await shot(page, 'notes');
+
+  // 4. the confirmation.
+  await dialog.locator('mat-select').click();
+  await page.locator('mat-option', { hasText: 'Cambio de domicilio' }).first().click();
+  await wait(300);
+  await dialog.locator('mat-dialog-actions button', { hasText: 'Retirar' }).click();
+  const confirm = page.locator('mat-dialog-container').filter({ hasText: '¿Retirar a' });
+  await confirm.waitFor({ state: 'visible', timeout: 10000 });
+  await wait(400);
+  report.confirmation = {
+    title: (await confirm.locator('.title').textContent()).trim(),
+    message: (await confirm.locator('.message').textContent()).replace(/\s+/g, ' ').trim(),
+  };
+  await shot(page, 'confirm');
+
+  // 5. the catalog without active reasons (its own context, so the reasons
+  // list is empty for that page only).
+  const emptyContext = await browser.newContext({
+    viewport: { width: Number(VW), height: Number(VH) },
+    serviceWorkers: 'block',
+  });
+  await mockApi(emptyContext, { emptyReasons: true });
+  const emptyPage = await emptyContext.newPage();
+  await injectAuth(emptyPage);
+  await openRoster(emptyPage);
+  await openRowMenu(emptyPage);
+  await emptyPage.locator('.mat-mdc-menu-item', { hasText: 'Retirar' }).first().click();
+  const emptyDialog = await openWithdrawDialog(emptyPage);
+  report.emptyCatalogNotice = (await emptyDialog.locator('.pending-banner').textContent())
+    .replace(/\s+/g, ' ').trim();
+  report.emptyCatalogRetirarDisabled = await emptyDialog
+    .locator('mat-dialog-actions button', { hasText: 'Retirar' }).isDisabled();
+  await shot(emptyPage, 'no_reasons');
+  await emptyContext.close();
+
+  return report;
+}
+
+// The screen of the withdrawn students: most of its states live behind a
+// click (the row menu, the two dialogs, the timeline tab) and two of them
+// live behind the mocks (the empty list and the list the backend refuses),
+// so this feature gets its own capture sequence.
+async function captureWithdrawnStudentsView(browser, page, outDir) {
+  const report = { states: [] };
+  const shot = async (target, name) => {
+    const path = join(outDir, `visual_${FEATURE}_${VW}_${name}.png`);
+    await target.screenshot({ path, fullPage: false });
+    report.states.push({ name, screenshot: path });
+  };
+
+  // Below the md breakpoint the list is a set of cards instead of a table,
+  // so the row and its menu live in a different place.
+  const isMobile = Number(VW) < 768;
+
+  const firstRow = (target) => isMobile
+    ? target.locator('.md\\:hidden .card').first()
+    : target.locator('table.data-table tbody tr').first();
+
+  const menuTrigger = (target) => isMobile
+    ? target.locator('.md\\:hidden .card').first().locator('button').last()
+    : target.locator('table.data-table tbody tr').first().locator('td:last-child button');
+
+  const openList = async (target) => {
+    await target.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await firstRow(target).waitFor({ state: 'visible', timeout: 15000 });
+  };
+
+  const openRowMenu = async (target) => {
+    await menuTrigger(target).click();
+    await target.locator('.mat-mdc-menu-panel').waitFor({ state: 'visible', timeout: 10000 });
+  };
+
+  await openList(page);
+
+  // 1. the list, with an active and a reincorporated withdrawal.
+  report.header = (await page.locator('.page-title').textContent()).trim();
+  report.eyebrow = (await page.locator('.chapter-eyebrow').textContent()).replace(/\s+/g, ' ').trim();
+  report.counter = (await page.locator('.filter-bar div', { hasText: /retiro/ }).first().textContent()).replace(/\s+/g, ' ').trim();
+  report.rows = (await page.locator('table.data-table tbody tr').allTextContents())
+    .map(t => t.replace(/\s+/g, ' ').trim());
+  await shot(page, 'list');
+
+  // 2. the row menu.
+  await openRowMenu(page);
+  report.menuItems = (await page.locator('.mat-mdc-menu-item .mat-mdc-menu-item-text').allTextContents())
+    .map(t => t.replace(/\s+/g, ' ').trim());
+  await shot(page, 'menu');
+
+  // 3. the record of the withdrawals of the student, drawn as a ledger.
+  await page.locator('.mat-mdc-menu-item', { hasText: 'Ver retiros' }).first().click();
+  const record = page.locator('mat-dialog-container').filter({ hasText: 'Retiros de Ana Torres' });
+  await record.waitFor({ state: 'visible', timeout: 10000 });
+  await wait(500);
+  report.record = {
+    title: (await record.locator('h2[mat-dialog-title]').textContent()).trim(),
+    entries: await record.locator('.entry').evaluateAll(rows => rows.map(row => ({
+      text: row.textContent.replace(/\s+/g, ' ').trim(),
+      stamp: row.querySelector('.stamp')?.textContent.trim() ?? null,
+      stampColor: row.querySelector('.stamp') ? getComputedStyle(row.querySelector('.stamp')).color : null,
+    }))),
+  };
+  await shot(page, 'record');
+  await page.keyboard.press('Escape');
+  await wait(400);
+
+  // 4. the visibility of the records.
+  await openRowMenu(page);
+  await page.locator('.mat-mdc-menu-item', { hasText: 'Cambiar visibilidad' }).first().click();
+  const visibility = page.locator('mat-dialog-container').filter({ hasText: 'Visibilidad en reportes' });
+  await visibility.waitFor({ state: 'visible', timeout: 10000 });
+  await wait(400);
+  report.visibility = {
+    title: (await visibility.locator('h2[mat-dialog-title]').textContent()).trim(),
+    options: await visibility.locator('.visibility-row').evaluateAll(rows => rows.map(row => ({
+      label: row.querySelector('.option-label')?.textContent.trim() ?? null,
+      selected: row.classList.contains('selected'),
+    }))),
+    guardarDisabled: await visibility.locator('mat-dialog-actions button', { hasText: 'Guardar' }).isDisabled(),
+  };
+  await shot(page, 'visibility');
+  await page.keyboard.press('Escape');
+  await wait(400);
+
+  // 5. the history of the student, with the citation on the timeline.
+  await openRowMenu(page);
+  await page.locator('.mat-mdc-menu-item', { hasText: 'Ver historial' }).first().click();
+  const history = page.locator('mat-dialog-container').filter({ hasText: 'Ana Torres' });
+  await history.waitFor({ state: 'visible', timeout: 10000 });
+  await history.locator('.mat-mdc-tab', { hasText: 'Histórica' }).click();
+  await wait(800);
+  report.timeline = {
+    events: await history.locator('.timeline-title').allTextContents(),
+    descriptions: await history.locator('.timeline-desc').allTextContents(),
+    nodeClasses: await history.locator('.timeline-node').evaluateAll(nodes => nodes.map(n => n.className)),
+  };
+  await shot(page, 'history');
+  await page.keyboard.press('Escape');
+  await wait(400);
+
+  // 6. the list without withdrawals, and the list the backend refuses.
+  const stateContext = async (options) => {
+    const context = await browser.newContext({
+      viewport: { width: Number(VW), height: Number(VH) },
+      serviceWorkers: 'block',
+    });
+    await mockApi(context, options);
+    const target = await context.newPage();
+    await injectAuth(target);
+    return { context, target };
+  };
+
+  const { context: emptyContext, target: emptyPage } = await stateContext({ emptyWithdrawals: true });
+  await emptyPage.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await emptyPage.locator('.empty-state').first().waitFor({ state: 'visible', timeout: 15000 });
+  report.emptyState = (await emptyPage.locator('.empty-state').first().textContent()).replace(/\s+/g, ' ').trim();
+  await shot(emptyPage, 'empty');
+  await emptyContext.close();
+
+  const { context: errorContext, target: errorPage } = await stateContext({ withdrawalsError: true });
+  await errorPage.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await errorPage.locator('.empty-state').first().waitFor({ state: 'visible', timeout: 15000 });
+  report.errorState = (await errorPage.locator('.empty-state').first().textContent()).replace(/\s+/g, ' ').trim();
+  await shot(errorPage, 'error');
+  await errorContext.close();
+
+  return report;
+}
+
+// The panel of the counts of the withdrawals, above the list of the withdrawn
+// students. Its states live behind the mocks (the empty counts and the counts
+// the backend refuses) and behind the disclosure button, so this feature gets
+// its own capture sequence.
+async function captureWithdrawalStatsPanel(browser, page, outDir) {
+  const report = { states: [] };
+  const shot = async (target, name) => {
+    const path = join(outDir, `visual_${FEATURE}_${VW}_${name}.png`);
+    await target.screenshot({ path, fullPage: false });
+    report.states.push({ name, screenshot: path });
+  };
+
+  const isMobile = Number(VW) < 768;
+  const toggle = page.getByRole('button', { name: 'Retiros vigentes por motivo' });
+  const panel = page.locator('section[aria-labelledby]', { has: toggle });
+  const text = async (target) => (await target.innerText()).replace(/\s+/g, ' ').trim();
+
+  // On a phone the filters take the whole screen, so the panel is brought
+  // into view before every capture.
+  const showPanel = async (target) => {
+    await target.locator('section[aria-labelledby]', {
+      has: target.getByRole('button', { name: 'Retiros vigentes por motivo' }),
+    }).scrollIntoViewIfNeeded();
+    await wait(300);
+  };
+
+  const filterSelect = (target, label) => target.locator('mat-form-field', {
+    has: target.locator(`mat-label:text-is("${label}")`),
+  }).locator('mat-select').first();
+
+  const pickOption = async (target, label, optionText) => {
+    await filterSelect(target, label).click();
+    const option = target.locator('mat-option', { hasText: optionText }).first();
+    await option.waitFor({ state: 'visible', timeout: 10000 });
+    await option.click();
+    await wait(400);
+  };
+
+  const open = async (target) => {
+    await target.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await toggle.waitFor({ state: 'visible', timeout: 15000 });
+    await wait(700);
+  };
+
+  await open(page);
+
+  // 1. the panel as it opens: closed on a phone, open on a screen.
+  await showPanel(page);
+  report.expandedOnOpen = await toggle.getAttribute('aria-expanded');
+  report.panelOnOpen = await text(panel);
+  await shot(page, isMobile ? 'collapsed' : 'panel');
+
+  if (isMobile) {
+    await toggle.click();
+    await wait(400);
+    report.expandedAfterToggle = await toggle.getAttribute('aria-expanded');
+    report.panelExpanded = await text(panel);
+    await showPanel(page);
+    await shot(page, 'expanded');
+  }
+
+  // 2. the panel with the filters of the screen, so the caption names them.
+  await pickOption(page, 'Curso', '5° A');
+  await pickOption(page, 'Motivo', 'Cambio de domicilio');
+  report.caption = await text(panel);
+  await showPanel(page);
+  await shot(page, 'filters');
+
+  // 3. the panel without withdrawals, and the counts the backend refuses.
+  const stateContext = async (options) => {
+    const context = await browser.newContext({
+      viewport: { width: Number(VW), height: Number(VH) },
+      serviceWorkers: 'block',
+    });
+    await mockApi(context, options);
+    const target = await context.newPage();
+    await injectAuth(target);
+    return { context, target };
+  };
+
+  const { context: emptyContext, target: emptyPage } = await stateContext({ statsEmpty: true });
+  await open(emptyPage);
+  await showPanel(emptyPage);
+  report.emptyState = await text(emptyPage.locator('section[aria-labelledby]', { has: emptyPage.getByRole('button', { name: 'Retiros vigentes por motivo' }) }));
+  await shot(emptyPage, 'empty');
+  await emptyContext.close();
+
+  const { context: errorContext, target: errorPage } = await stateContext({ statsError: true });
+  await open(errorPage);
+  await showPanel(errorPage);
+  report.errorState = await text(errorPage.locator('section[aria-labelledby]', { has: errorPage.getByRole('button', { name: 'Retiros vigentes por motivo' }) }));
+  await shot(errorPage, 'error');
+  await errorContext.close();
+
+  return report;
+}
+
+// The audit trail of the enrollment, inside the history dialog of the
+// student: the tab appears for the roles that may read it, the events are
+// listed with their actor and their change, the next page is read with the
+// cursor of the last one, and a role without the permission never sees it.
+async function captureStudentHistoryAuditTab(browser, page, outDir) {
+  const report = { states: [] };
+  const shot = async (target, name) => {
+    const path = join(outDir, `visual_${FEATURE}_${VW}_${name}.png`);
+    await target.screenshot({ path, fullPage: false });
+    report.states.push({ name, screenshot: path });
+  };
+
+  const tabLabels = async (dialog) =>
+    (await dialog.locator('.mat-mdc-tab .mdc-tab__text-label').allTextContents())
+      .map(t => t.replace(/\s+/g, ' ').trim());
+
+  const openHistoryDialog = async (target) => {
+    await target.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await target.locator('table.data-table tbody tr').first().waitFor({ state: 'visible', timeout: 15000 });
+    await target.locator('table.data-table tbody tr').first().locator('td:last-child button').click();
+    await target.locator('.mat-mdc-menu-panel').waitFor({ state: 'visible', timeout: 10000 });
+    await target.locator('.mat-mdc-menu-item', { hasText: 'Ver historial' }).first().click();
+    const dialog = target.locator('mat-dialog-container').filter({ hasText: 'Ana Torres' });
+    await dialog.waitFor({ state: 'visible', timeout: 10000 });
+    return dialog;
+  };
+
+  const dialog = await openHistoryDialog(page);
+  await wait(800);
+  report.tabs = await tabLabels(dialog);
+
+  const auditTab = dialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' });
+  report.auditTabVisible = (await auditTab.count()) > 0;
+
+  await auditTab.click();
+  await wait(800);
+  report.events = await dialog.locator('.audit-title').allTextContents();
+  report.when = await dialog.locator('.audit-when').allTextContents();
+  report.actors = await dialog.locator('.audit-actor').allTextContents();
+  report.changes = (await dialog.locator('.audit-change').allTextContents())
+    .map(t => t.replace(/\s+/g, ' ').trim());
+  report.nodeClasses = await dialog.locator('.audit-node').evaluateAll(nodes => nodes.map(n => n.className));
+  report.changeLayout = await dialog.locator('.audit-change').first().evaluate(el => ({
+    display: getComputedStyle(el).display,
+    gap: getComputedStyle(el).gap,
+    kids: [...el.children].map(k => ({ cls: k.className, left: Math.round(k.getBoundingClientRect().left), width: Math.round(k.getBoundingClientRect().width) })),
+  }));
+  report.loadMoreVisible = (await dialog.locator('.audit-more button').count()) > 0;
+  await shot(page, 'audit');
+
+  // The next page: the cursor of the last page says where it starts.
+  await dialog.locator('.audit-more button').click();
+  await wait(800);
+  report.eventsAfterMore = await dialog.locator('.audit-title').allTextContents();
+  report.loadMoreVisibleAfter = (await dialog.locator('.audit-more button').count()) > 0;
+  await shot(page, 'audit-more');
+  await page.keyboard.press('Escape');
+  await wait(400);
+
+  // A role without the permission to read the trail: the tab stays away.
+  const deniedContext = await browser.newContext({
+    viewport: { width: Number(VW), height: Number(VH) },
+    serviceWorkers: 'block',
+  });
+  await mockApi(deniedContext, { auditDenied: true });
+  const deniedPage = await deniedContext.newPage();
+  await injectAuth(deniedPage);
+  const deniedDialog = await openHistoryDialog(deniedPage);
+  await wait(800);
+  report.tabsWithoutPermission = await tabLabels(deniedDialog);
+  report.auditTabHidden = (await deniedDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).count()) === 0;
+  await shot(deniedPage, 'audit-denied');
+  await deniedContext.close();
+
+  // The trail without events, and the trail the backend refuses: both live
+  // behind the mocks, so each one gets its own context.
+  const stateContext = async (options) => {
+    const context = await browser.newContext({
+      viewport: { width: Number(VW), height: Number(VH) },
+      serviceWorkers: 'block',
+    });
+    await mockApi(context, options);
+    const target = await context.newPage();
+    await injectAuth(target);
+    return { context, target };
+  };
+
+  const { context: emptyContext, target: emptyPage } = await stateContext({ auditEmpty: true });
+  const emptyDialog = await openHistoryDialog(emptyPage);
+  await wait(800);
+  await emptyDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).click();
+  await wait(800);
+  report.emptyState = (await emptyDialog.locator('app-audit-events-list .empty-state').textContent())
+    .replace(/\s+/g, ' ').trim();
+  report.emptyRowCount = await emptyDialog.locator('app-audit-events-list .audit-row').count();
+  await shot(emptyPage, 'audit-empty');
+  await emptyContext.close();
+
+  const { context: errorContext, target: errorPage } = await stateContext({ auditError: true });
+  const errorDialog = await openHistoryDialog(errorPage);
+  await wait(800);
+  await errorDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).click();
+  await wait(800);
+  report.errorState = (await errorDialog.locator('app-audit-events-list .audit-error-text').textContent())
+    .replace(/\s+/g, ' ').trim();
+  report.retryVisible = (await errorDialog
+    .locator('app-audit-events-list .audit-error button', { hasText: 'Reintentar' }).count()) > 0;
+  report.errorRowCount = await errorDialog.locator('app-audit-events-list .audit-row').count();
+  await shot(errorPage, 'audit-error');
+  await errorContext.close();
+
+  return report;
+}
+
 async function main() {
   if (!NO_SERVER) await startServer();
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ viewport: { width: Number(VW), height: Number(VH) } });
+    const context = await browser.newContext({
+      viewport: { width: Number(VW), height: Number(VH) },
+      // The service worker caches two API paths of its own; blocking it keeps
+      // the mocked API in charge of every request the page makes.
+      serviceWorkers: FEATURE === 'student_withdraw_action' || FEATURE === 'withdrawn_students_view' || FEATURE === 'withdrawal_stats_panel' || AUDIT_TAB_FEATURES.includes(FEATURE) ? 'block' : 'allow',
+    });
     await mockApi(context);
     const page = await context.newPage();
     await injectAuth(page);
@@ -699,6 +1413,45 @@ async function main() {
     page.on('console', (msg) => {
       if (msg.type() === 'error') console.error('[console.error]', msg.text());
     });
+    if (FEATURE === 'withdrawn_students_view') {
+      const info = await captureWithdrawnStudentsView(browser, page, OUT_DIR);
+      const payload = { ...info, viewport: { width: Number(VW), height: Number(VH) } };
+      // One report per width, so the captures of both sizes are kept.
+      const widthReport = join(OUT_DIR, `visual_${FEATURE}_${VW}.json`);
+      writeFileSync(widthReport, JSON.stringify(payload, null, 2));
+      writeFileSync(REPORT_PATH, JSON.stringify(payload, null, 2));
+      console.log(JSON.stringify({ ok: true, report: widthReport, ...info }, null, 2));
+      return;
+    }
+    if (FEATURE === 'student_withdraw_action') {
+      const info = await captureStudentWithdrawAction(browser, page, OUT_DIR);
+      const payload = { ...info, viewport: { width: Number(VW), height: Number(VH) } };
+      // One report per width, so the captures of both sizes are kept.
+      const widthReport = join(OUT_DIR, `visual_${FEATURE}_${VW}.json`);
+      writeFileSync(widthReport, JSON.stringify(payload, null, 2));
+      writeFileSync(REPORT_PATH, JSON.stringify(payload, null, 2));
+      console.log(JSON.stringify({ ok: true, report: widthReport, ...info }, null, 2));
+      return;
+    }
+    if (FEATURE === 'withdrawal_stats_panel') {
+      const info = await captureWithdrawalStatsPanel(browser, page, OUT_DIR);
+      const payload = { ...info, viewport: { width: Number(VW), height: Number(VH) } };
+      // One report per width, so the captures of both sizes are kept.
+      const widthReport = join(OUT_DIR, `visual_${FEATURE}_${VW}.json`);
+      writeFileSync(widthReport, JSON.stringify(payload, null, 2));
+      writeFileSync(REPORT_PATH, JSON.stringify(payload, null, 2));
+      console.log(JSON.stringify({ ok: true, report: widthReport, ...info }, null, 2));
+      return;
+    }
+    if (AUDIT_TAB_FEATURES.includes(FEATURE)) {
+      const info = await captureStudentHistoryAuditTab(browser, page, OUT_DIR);
+      const payload = { ...info, viewport: { width: Number(VW), height: Number(VH) } };
+      const widthReport = join(OUT_DIR, `visual_${FEATURE}_${VW}.json`);
+      writeFileSync(widthReport, JSON.stringify(payload, null, 2));
+      writeFileSync(REPORT_PATH, JSON.stringify(payload, null, 2));
+      console.log(JSON.stringify({ ok: true, report: widthReport, ...info }, null, 2));
+      return;
+    }
     // The admin page's activeTab is bound to ?tab= queryParam (default 'users').
 // Navigate directly to the years tab so we don't depend on the sidebar nav.
 await page.goto(`${BASE_URL}${process.env.VISUAL_PATH || '/admin?tab=years'}`, { waitUntil: 'domcontentloaded', timeout: 15000 });

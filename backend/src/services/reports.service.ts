@@ -1,4 +1,6 @@
 import { AppDataSource } from '../data-source';
+import { visibleRecordSql } from './enrollment-withdrawal';
+import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 
 export interface StudentReportItem {
   id: number;
@@ -30,12 +32,17 @@ export async function getStudentSummary(
   if (!courseIdsToQuery.length) return [];
 
   const rows = await AppDataSource.query(
-    `SELECT
-       c.id            AS "courseId",
-       c.name          AS "courseName",
-       e.id            AS "studentId",
-       e.name          AS "studentName",
-       m.roster_number AS "rosterNumber",
+    `${rosterNumberCte({
+      institutionId: '$1',
+      visibleAt: '$4::date',
+      scope: ['m.academic_year_id = $2', 'm.course_id = ANY($3)'],
+    })}
+     SELECT
+       c.id             AS "courseId",
+       c.name           AS "courseName",
+       e.id             AS "studentId",
+       e.name           AS "studentName",
+       rn.roster_position AS "rosterNumber",
        COUNT(a.id) FILTER (WHERE a.type = 'F')  AS "absences",
        COUNT(a.id) FILTER (WHERE a.type = 'AT') AS "tardies",
        COUNT(a.id) FILTER (WHERE EXISTS (
@@ -49,12 +56,15 @@ export async function getStudentSummary(
        AND a.deleted_at     IS NULL
        AND a.institution_id = $1
        AND a.date BETWEEN $4 AND $5
+       AND ${visibleRecordSql('a.enrollment_id', 'a.date')}
+     ${rosterNumberJoin('m.id')}
      WHERE m.deleted_at     IS NULL
        AND m.institution_id = $1
        AND m.academic_year_id = $2
        AND m.course_id = ANY($3)
-     GROUP BY c.id, c.name, e.id, e.name, m.roster_number
-     ORDER BY c.name, m.roster_number NULLS LAST, e.name`,
+       AND ${visibleRecordSql('m.id', '$4::date')}
+     GROUP BY c.id, c.name, e.id, e.name, rn.roster_position
+     ORDER BY c.name, rn.roster_position, e.name`,
     [institutionId, academicYearId, courseIdsToQuery, dateFrom, dateTo],
   );
 

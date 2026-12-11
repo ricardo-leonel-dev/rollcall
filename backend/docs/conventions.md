@@ -42,11 +42,22 @@ their first use.
 
 ## Tests
 
-- **Test file location/naming:** none exist yet — no `*.spec.ts`/`*.test.ts`
-  files and no test script in `package.json`.
-- **Test framework:** not set up. If one is added, record the exact run
-  command in `docs/verification.md` and `.harness.json`'s `verify_command`.
-- **Fixture/isolation convention:** N/A until a framework is chosen.
+- **Test file location/naming:** `tests/<behavior>.test.ts` — one file per
+  behavior, named after the behavior it checks. No `*.spec.ts`.
+- **Test framework:** Node's built-in `node:test` runner — no third-party
+  framework and no dependency. `package.json` has no `test` script: run the
+  suite with `timeout 580 bash tests/run.sh` from `backend/`. It compiles the listed
+  files to `/tmp/test-build` with `tsc` and runs the compiled `.js` with
+  `node --test --test-concurrency=1`. It has no per-file flag, so a new test
+  file must be added to both lists in `tests/run.sh`. Exception:
+  `tests/institutions-stats.test.ts` runs separately via
+  `tests/run-institutions.sh`.
+- **Fixture/isolation convention:** shared helpers live in `tests/helpers/`
+  (`test-app.ts`, `test-users.ts`, `test-templates.ts`,
+  `test-template-actions.ts`). Tests are integration-style: they boot the
+  **real** Express app and the **real** `AppDataSource` against the
+  **real** Postgres (`DATABASE_URL`/`DB_SCHEMA` from `.env`);
+  `AppDataSource` is never mocked and each test cleans up its own rows.
 
 ## Error Handling
 
@@ -62,6 +73,108 @@ their first use.
   don't put sensitive internals in a plain `throw new Error(...)` message
   destined for an unexpected-error path; give it a `status` if it's an
   expected, user-facing condition.
+
+## Transactions and Locking
+
+- A mutation that reads a row before changing it locks that row inside the
+  transaction (`em.findOne(..., { lock: { mode: 'pessimistic_write' } })`)
+  and works on the locked copy, not on one read before the transaction.
+- Every check that depends on state another request can change (the
+  enrollment being withdrawn, the record's status, guardian conflicts,
+  ownership) runs **inside the transaction, after the lock, through `em`**
+  — e.g. `assertEnrollmentNotWithdrawn(id, em)`. A check run before the lock
+  can pass and then be invalidated before the write lands.
+- Don't keep checks outside the transaction "so a rejected operation leaves
+  no trace": throwing inside the transaction rolls everything back,
+  including the `domain_events` row. Only pure input validation (missing or
+  malformed fields) belongs before the transaction.
+- The withdrawal check serializes with a withdrawal **only through the
+  `enrollments` row lock**. A withdrawal just inserts into
+  `student_withdrawals`; its foreign key to `enrollments` takes `FOR KEY
+  SHARE` on the enrollment row, which conflicts only with `FOR UPDATE` (not
+  with `FOR SHARE` nor `FOR NO KEY UPDATE`). Locking the record being
+  changed (the citation, the absence, the justification) is not enough: the
+  withdrawal never touches it, so it can commit between the check and the
+  write.
+- `assertEnrollmentNotWithdrawn(enrollmentId, em)` takes that lock itself
+  (`SELECT 1 FROM enrollments WHERE id = $1 FOR UPDATE`) before reading
+  `student_withdrawals`, and `em` is required. Every mutation of an
+  enrollment's data calls it inside the same transaction as its write —
+  creations and attachment uploads included. A withdrawal started after the
+  check waits until that transaction ends; one committed before it is seen.
+- **Lock order: the enrollment first, then its records** (absences,
+  citations, justifications, their links and attachments). A mutation of a
+  record uses
+  `lockRecordOfEnrollment(em, Entity, where, checkScope)`: it reads the record
+  without a lock to learn its `enrollmentId` (it never changes), runs the
+  caller's course-scope check on it (a 404 comes before the 409 of a
+  withdrawn enrollment, and no lock is taken on an enrollment outside the
+  caller's courses), runs the withdrawal
+  check (which locks the enrollment), then locks the record and reads it
+  again — `null` (a 404) when it is gone by then. Locking the record first
+  and the enrollment second deadlocks against a concurrent enrollment
+  delete. The absence edit (`absence.service` `update()`) keeps its
+  optimistic conditioned write instead of the record lock, but reads the
+  absence again after the withdrawal check, so it follows the same order.
+- **Deleting an enrollment never deletes its records.** An enrollment is
+  deleted only while it is empty: no absence or tardy, justification or
+  citation not deleted, and no withdrawal (active or reverted); otherwise
+  the delete answers 409 and the user withdraws the student instead. The
+  check runs under the enrollment lock, and every record creation locks its
+  enrollment first through `lockEnrollmentForNewRecord(id, em)`, which also
+  rejects (404) an enrollment deleted meanwhile — so a record and the delete
+  of its enrollment never both land. The student delete goes through
+  `removeEmptyEnrollmentsOf(em, ...)`: it locks all its live enrollments with
+  **one** `SELECT ... ORDER BY id FOR UPDATE` (several enrollments are always
+  locked in id order, so two deletes sharing enrollments wait instead of
+  deadlocking), rejects the whole delete when any has records, and records
+  one `EnrollmentDeleted` per enrollment. The course and academic-year
+  deletes never touch their enrollments: an enrollment is related data of
+  them, so their delete is refused (409) and the enrollments stay live.
+- **Full lock order: owner -> enrollment -> records.** The owners of an
+  enrollment are its academic year, course and student. The student delete
+  locks its own row `FOR UPDATE` first (inside `removeEmptyEnrollmentsOf`,
+  which answers the owner's 404 when it is gone meanwhile) and only then its
+  enrollments. The course and academic-year deletes lock their own row
+  `FOR UPDATE` and refuse the delete (409) when a live enrollment, a
+  course-year link, a course assignment or a touched quarter points at them;
+  the academic year also locks its live quarters before that check. Every
+  writer of those rows locks the owner (or the quarter) `FOR SHARE` first,
+  so the answer cannot go stale between the check and the delete.
+  `enrollment.service` `create()` locks the owners `FOR SHARE`
+  inside its transaction, always in the order academic year, course,
+  student, and answers the same 404 the owner check gives ('Academic year
+  not found', 'Course not found', 'Student not found') when one is deleted;
+  a delete of the owner started after that waits for the new enrollment and
+  then refuses the delete (the enrollment is related data). `FOR SHARE` keeps
+  concurrent creations from waiting on each other while still blocking the
+  delete.
+  The roster import (`import.service` `importRoster()`, one transaction per
+  sheet of the workbook) follows the same rule: it locks the active academic
+  year `FOR SHARE` at the start of each sheet, each sheet's existing course
+  `FOR SHARE` before that sheet's rows, and each matched student `FOR SHARE`
+  before writing it or its enrollment; a deleted year or course fails the
+  sheet that finds it gone, a deleted student fails only its row. A sheet
+  that fails is rolled back with its events and reported in `errors`, and
+  the sheets already committed stay; the report only counts the work that
+  was committed. The rule every enrollment writer must keep: lock the
+  enrollment's owners before writing any enrollment of that owner. An
+  enrollment `INSERT` also takes `KEY SHARE` on its owners through the
+  foreign keys, so a transaction that holds enrollment rows and then
+  inserts another one without having locked that owner first can deadlock
+  with the student delete (which holds the student and waits for its
+  enrollments).
+- A withdrawal (`student-withdrawal.service` `withdraw()`) locks its
+  enrollment `FOR UPDATE` inside its transaction, answers 404 'Enrollment
+  not found' when it is deleted by then, and looks up the active withdrawal
+  under that lock (409); the partial unique index on active withdrawals
+  stays as the backstop. Without the lock its insert would wait for a
+  concurrent enrollment delete through the foreign key and then land on the
+  soft-deleted row.
+- The domain event is written with `recordEvents(em, ...)` on the same
+  transaction as the mutation. Reference implementations: `citation.service`
+  `update()`/`close()`/`remove()`, `absence.service` `createRange()`/`remove()`
+  and `enrollment.service` `update()`/`remove()`.
 
 ## Comments
 

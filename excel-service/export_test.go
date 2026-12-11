@@ -62,7 +62,7 @@ func TestCommentBoxSize_Bounds(t *testing.T) {
 // per-shape (R1, R6) ─────────────────────────────────────────────────────────
 
 func TestProcessCourse_DistinctAnchorsForDifferentHeights(t *testing.T) {
-	sheet, dates, _ := probePlantilla(t, 2)
+	sheet, dates, _ := probeTemplate(t, 2)
 	dateShort, dateLong := dates[0], dates[1]
 
 	shortText := "Nota: gripe"
@@ -75,15 +75,15 @@ func TestProcessCourse_DistinctAnchorsForDifferentHeights(t *testing.T) {
 	}
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-		{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+		{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+		{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
 	}
 	cd := courseData{
-		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", paralelo: "A",
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
-		registros: []absenceRecord{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1), date: dateShort, typ: "F", notes: shortText[len("Nota: "):]},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2), date: dateLong, typ: "F", notes: longText[len("Nota: "):]},
+		records: []absenceRecord{
+			{enrollmentID: 1, date: dateShort, typ: "F", notes: shortText[len("Nota: "):]},
+			{enrollmentID: 2, date: dateLong, typ: "F", notes: longText[len("Nota: "):]},
 		},
 	}
 
@@ -126,33 +126,33 @@ func TestProcessCourse_DistinctAnchorsForDifferentHeights(t *testing.T) {
 // ── T7 — diagonal border on noted F/AT/J cells, not on non-noted F / styleP ─
 
 func TestProcessCourse_DiagonalBorderOnNotedCells(t *testing.T) {
-	sheet, dates, cols := probePlantilla(t, 4)
+	sheet, dates, cols := probeTemplate(t, 4)
 	dateFnote, dateFn, dateAT, dateJ := dates[0], dates[1], dates[2], dates[3]
 	colFnote, colFn, colAT, colJ := cols[0], cols[1], cols[2], cols[3]
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-		{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
-		{studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
-		{studentName: "ALUMNO CUATRO", rosterNumber: intPtr(4)},
-		{studentName: "ALUMNO CINCO", rosterNumber: intPtr(5)},
+		{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+		{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+		{enrollmentID: 3, studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
+		{enrollmentID: 4, studentName: "ALUMNO CUATRO", rosterNumber: intPtr(4)},
+		{enrollmentID: 5, studentName: "ALUMNO CINCO", rosterNumber: intPtr(5)},
 	}
 	cd := courseData{
-		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", paralelo: "A",
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
-		registros: []absenceRecord{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1), date: dateFnote, typ: "F", notes: "F with note"},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2), date: dateFn, typ: "F"}, // F, no note
-			{studentName: "ALUMNO TRES", rosterNumber: intPtr(3), date: dateAT, typ: "AT", notes: "AT with note"},
-			{studentName: "ALUMNO CUATRO", rosterNumber: intPtr(4), date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
-			// ALUMNO CINCO has no absence record -> diasDelRango fallback writes styleP at filaInicialNomina+4
+		records: []absenceRecord{
+			{enrollmentID: 1, date: dateFnote, typ: "F", notes: "F with note"},
+			{enrollmentID: 2, date: dateFn, typ: "F"}, // F, no note
+			{enrollmentID: 3, date: dateAT, typ: "AT", notes: "AT with note"},
+			{enrollmentID: 4, date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
+			// ALUMNO CINCO has no absence record -> rangeDays fallback writes styleP at rosterFirstRow+4
 		},
 	}
 
 	outputDir := t.TempDir()
 	ts := time.Now().Format("20060102_150405")
-	dias := []time.Time{dateFnote, dateFn, dateAT, dateJ}
-	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, cd, sheet, 0, dias, nil)
+	days := []time.Time{dateFnote, dateFn, dateAT, dateJ}
+	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, cd, sheet, 0, days, nil)
 	if err != nil {
 		t.Fatalf("processCourse: %v", err)
 	}
@@ -164,11 +164,11 @@ func TestProcessCourse_DiagonalBorderOnNotedCells(t *testing.T) {
 	}
 	defer f.Close()
 
-	fnoteRef, _ := excelize.CoordinatesToCellName(colFnote, filaInicialNomina)
-	fnRef, _ := excelize.CoordinatesToCellName(colFn, filaInicialNomina+1)
-	atRef, _ := excelize.CoordinatesToCellName(colAT, filaInicialNomina+2)
-	jRef, _ := excelize.CoordinatesToCellName(colJ, filaInicialNomina+3)
-	pRef, _ := excelize.CoordinatesToCellName(colFnote, filaInicialNomina+4) // ALUMNO CINCO, no record -> styleP
+	fnoteRef, _ := excelize.CoordinatesToCellName(colFnote, rosterFirstRow)
+	fnRef, _ := excelize.CoordinatesToCellName(colFn, rosterFirstRow+1)
+	atRef, _ := excelize.CoordinatesToCellName(colAT, rosterFirstRow+2)
+	jRef, _ := excelize.CoordinatesToCellName(colJ, rosterFirstRow+3)
+	pRef, _ := excelize.CoordinatesToCellName(colFnote, rosterFirstRow+4) // ALUMNO CINCO, no record -> styleP
 
 	hasDiagonal := func(ref string) bool {
 		t.Helper()
@@ -380,13 +380,13 @@ func TestDedupeCommentShapeIDs_Unit(t *testing.T) {
 func intPtr(n int) *int          { return &n }
 func stringPtr(s string) *string { return &s }
 
-// probePlantilla returns the first n valid (month, day) pairs from the first
+// probeTemplate returns the first n valid (month, day) pairs from the first
 // sheet of plantilla_asistencia.xlsx, paired with their resolved column index.
 // Year is fixed to 2026 — processCourse only consults month + day.
-func probePlantilla(t *testing.T, n int) (sheet string, dates []time.Time, cols []int) {
+func probeTemplate(t *testing.T, n int) (sheet string, dates []time.Time, cols []int) {
 	t.Helper()
-	const plantillaPath = "plantilla_asistencia.xlsx"
-	f, err := excelize.OpenFile(plantillaPath)
+	const templatePath = "plantilla_asistencia.xlsx"
+	f, err := excelize.OpenFile(templatePath)
 	if err != nil {
 		t.Fatalf("open plantilla: %v", err)
 	}
@@ -396,8 +396,8 @@ func probePlantilla(t *testing.T, n int) (sheet string, dates []time.Time, cols 
 	if err != nil {
 		t.Fatalf("getColumnMap: %v", err)
 	}
-	for _, mes := range monthNames {
-		cd, ok := colMap[mes]
+	for _, month := range monthNames {
+		cd, ok := colMap[month]
 		if !ok {
 			continue
 		}
@@ -406,7 +406,7 @@ func probePlantilla(t *testing.T, n int) (sheet string, dates []time.Time, cols 
 			if !ok {
 				continue
 			}
-			mIdx := slices.Index(monthNames, mes) + 1
+			mIdx := slices.Index(monthNames, month) + 1
 			dates = append(dates, time.Date(2026, time.Month(mIdx), d, 0, 0, 0, 0, time.UTC))
 			cols = append(cols, c)
 			if len(dates) >= n {
@@ -414,7 +414,7 @@ func probePlantilla(t *testing.T, n int) (sheet string, dates []time.Time, cols 
 			}
 		}
 	}
-	t.Fatalf("probePlantilla: only found %d valid date(s), need %d", len(dates), n)
+	t.Fatalf("probeTemplate: only found %d valid date(s), need %d", len(dates), n)
 	return
 }
 
@@ -432,20 +432,20 @@ func findVMLDrawing(entries []zipEntry) []byte {
 // ── T3 — F-record comment present, AT-with-empty-fields has no comment (R1, R3)
 
 func TestProcessCourse_FRecordComment_NoCommentForATEmptyFields(t *testing.T) {
-	sheet, dates, cols := probePlantilla(t, 1)
+	sheet, dates, cols := probeTemplate(t, 1)
 	date := dates[0]
 	col := cols[0]
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-		{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+		{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+		{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
 	}
 	cd := courseData{
-		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", paralelo: "A",
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
-		registros: []absenceRecord{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1), date: date, typ: "F", notes: "F note"},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2), date: date, typ: "AT"},
+		records: []absenceRecord{
+			{enrollmentID: 1, date: date, typ: "F", notes: "F note"},
+			{enrollmentID: 2, date: date, typ: "AT"},
 		},
 	}
 
@@ -471,8 +471,8 @@ func TestProcessCourse_FRecordComment_NoCommentForATEmptyFields(t *testing.T) {
 		t.Fatalf("xl/comments1.xml missing in output")
 	}
 
-	fcellRef, _ := excelize.CoordinatesToCellName(col, filaInicialNomina)
-	atcellRef, _ := excelize.CoordinatesToCellName(col, filaInicialNomina+1)
+	fcellRef, _ := excelize.CoordinatesToCellName(col, rosterFirstRow)
+	atcellRef, _ := excelize.CoordinatesToCellName(col, rosterFirstRow+1)
 
 	if !bytes.Contains(commentsXML, []byte(fmt.Sprintf(`ref="%s"`, fcellRef))) {
 		t.Fatalf("R1: xl/comments1.xml missing comment ref for F cell %s\n--- comments1.xml ---\n%s", fcellRef, commentsXML)
@@ -489,24 +489,24 @@ func TestProcessCourse_FRecordComment_NoCommentForATEmptyFields(t *testing.T) {
 // ── T4 — three records (F / AT / J) on same sheet, 3 distinct shape ids (R1, R2, R4, R5, R11)
 
 func TestProcessCourse_F_AT_J_ThreeDistinctShapeIDs(t *testing.T) {
-	sheet, dates, cols := probePlantilla(t, 3)
+	sheet, dates, cols := probeTemplate(t, 3)
 	// Spread the three absences across three different dates → three different
 	// columns. (Same date would still work but gives identical test coverage.)
 	dateF, dateAT, dateJ := dates[0], dates[1], dates[2]
 	colF, colAT, colJ := cols[0], cols[1], cols[2]
 
 	roster := []rosterStudent{
-		{studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
-		{studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
-		{studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
+		{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+		{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+		{enrollmentID: 3, studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
 	}
 	cd := courseData{
-		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", paralelo: "A",
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
 		shift: "MAÑANA", roster: roster,
-		registros: []absenceRecord{
-			{studentName: "ALUMNO UNO", rosterNumber: intPtr(1), date: dateF, typ: "F", notes: "F note"},
-			{studentName: "ALUMNO DOS", rosterNumber: intPtr(2), date: dateAT, typ: "AT", notes: "AT note"},
-			{studentName: "ALUMNO TRES", rosterNumber: intPtr(3), date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
+		records: []absenceRecord{
+			{enrollmentID: 1, date: dateF, typ: "F", notes: "F note"},
+			{enrollmentID: 2, date: dateAT, typ: "AT", notes: "AT note"},
+			{enrollmentID: 3, date: dateJ, typ: "F", justified: true, notes: "J note", justificationReason: stringPtr("illness")},
 		},
 	}
 
@@ -532,9 +532,9 @@ func TestProcessCourse_F_AT_J_ThreeDistinctShapeIDs(t *testing.T) {
 		t.Fatalf("xl/comments1.xml missing in output")
 	}
 
-	fRef, _ := excelize.CoordinatesToCellName(colF, filaInicialNomina)
-	atRef, _ := excelize.CoordinatesToCellName(colAT, filaInicialNomina+1)
-	jRef, _ := excelize.CoordinatesToCellName(colJ, filaInicialNomina+2)
+	fRef, _ := excelize.CoordinatesToCellName(colF, rosterFirstRow)
+	atRef, _ := excelize.CoordinatesToCellName(colAT, rosterFirstRow+1)
+	jRef, _ := excelize.CoordinatesToCellName(colJ, rosterFirstRow+2)
 
 	type want struct {
 		cellRef, text string
@@ -569,5 +569,849 @@ func TestProcessCourse_F_AT_J_ThreeDistinctShapeIDs(t *testing.T) {
 			t.Fatalf("R4: duplicate shape id %s after dedupe\n--- vml ---\n%s", id, vml)
 		}
 		seen[string(id)] = true
+	}
+}
+
+// ── retiro: último día visible, filtrado de nómina y marca ───────────────────
+
+// withdrawalUntil builds a withdrawal whose last visible day is the given date.
+func withdrawalUntil(date, lastVisibleDay time.Time) *withdrawal {
+	return &withdrawal{date: date, lastVisibleDay: &lastVisibleDay}
+}
+
+// wholeYearWithdrawal builds a withdrawal that is never visible.
+func wholeYearWithdrawal(date time.Time) *withdrawal {
+	return &withdrawal{date: date, lastVisibleDay: nil}
+}
+
+// buildRoster returns a five-student roster in the order the export shows it
+// (by name); the withdrawal of each student is taken from withdrawals
+// (nil = none). The students carry no roster number: the number is computed
+// from the position in the visible roster, not read from the database. Each
+// student gets its own enrollment id: that is what ties a student to the
+// absences that belong to them.
+func buildRoster(withdrawals []*withdrawal) []rosterStudent {
+	names := []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"}
+	roster := make([]rosterStudent, 0, len(names))
+	for i, name := range names {
+		roster = append(roster, rosterStudent{
+			enrollmentID: i + 1,
+			studentName:  name,
+			withdrawal:   withdrawals[i],
+		})
+	}
+	return roster
+}
+
+// absenceLabel describes an absence record compactly for comparisons.
+func absenceLabel(rec absenceRecord) string {
+	return fmt.Sprintf("%d|%s|%s", rec.enrollmentID, rec.typ, rec.date.Format("2006-01-02"))
+}
+
+func TestWithdrawalVisibleOn(t *testing.T) {
+	last := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name       string
+		withdrawal *withdrawal
+		day        time.Time
+		visible    bool
+	}{
+		{
+			name:       "a withdrawal with no visible day hides every day",
+			withdrawal: wholeYearWithdrawal(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)),
+			day:        time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC),
+			visible:    false,
+		},
+		{
+			name:       "the day before the last visible day still counts",
+			withdrawal: withdrawalUntil(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), last),
+			day:        time.Date(2026, 10, 14, 0, 0, 0, 0, time.UTC),
+			visible:    true,
+		},
+		{
+			name:       "the last visible day itself still counts",
+			withdrawal: withdrawalUntil(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), last),
+			day:        last,
+			visible:    true,
+		},
+		{
+			name:       "the day after the last visible day does not count",
+			withdrawal: withdrawalUntil(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), last),
+			day:        time.Date(2026, 10, 16, 0, 0, 0, 0, time.UTC),
+			visible:    false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.withdrawal.visibleOn(tc.day); got != tc.visible {
+				t.Fatalf("visibleOn(%s): got %v, want %v", tc.day.Format("2006-01-02"), got, tc.visible)
+			}
+		})
+	}
+}
+
+func TestVisibleCourseData(t *testing.T) {
+	september := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	november := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	december := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+
+	// Cada retiro se comparte entre la fila de la nómina y sus ausencias: en
+	// el export real ambas salen de la misma matrícula.
+	octoberWithdrawal := withdrawalUntil(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC))
+	decemberWithdrawal := withdrawalUntil(december, november)
+	yearLongWithdrawal := wholeYearWithdrawal(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC))
+
+	cases := []struct {
+		name         string
+		from         time.Time
+		roster       []rosterStudent
+		records      []absenceRecord
+		wantNames    []string
+		wantNumbers  []int
+		wantAbsences []string
+	}{
+		{
+			name: "a withdrawal visible in the period keeps the student in the roster",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil,
+				withdrawalUntil(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)),
+				nil,
+			}),
+			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
+			wantNumbers: []int{1, 2, 3, 4, 5},
+		},
+		{
+			name: "a withdrawal whose last visible day is the first day of the period keeps the student",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil,
+				withdrawalUntil(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), september),
+				nil,
+			}),
+			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
+			wantNumbers: []int{1, 2, 3, 4, 5},
+		},
+		{
+			name: "a withdrawal whose last visible day is the last day of the period keeps the student",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil,
+				withdrawalUntil(november, november),
+				nil,
+			}),
+			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
+			wantNumbers: []int{1, 2, 3, 4, 5},
+		},
+		{
+			name: "a withdrawal whose last visible day is after the period keeps the student",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil,
+				withdrawalUntil(december, december),
+				nil,
+			}),
+			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
+			wantNumbers: []int{1, 2, 3, 4, 5},
+		},
+		{
+			name: "a withdrawal whose last visible day is before the period drops the student and the rest keep consecutive numbers",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil,
+				withdrawalUntil(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), time.Date(2026, 8, 31, 0, 0, 0, 0, time.UTC)),
+				nil,
+			}),
+			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
+			wantNumbers: []int{1, 2, 3, 4},
+		},
+		{
+			name: "a withdrawal for the whole year drops the student and the rest keep consecutive numbers",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil,
+				wholeYearWithdrawal(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)),
+				nil,
+			}),
+			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
+			wantNumbers: []int{1, 2, 3, 4},
+		},
+		{
+			name: "the period start decides who is listed",
+			from: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC),
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil,
+				withdrawalUntil(december, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)),
+				nil,
+			}),
+			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
+			wantNumbers: []int{1, 2, 3, 4},
+		},
+		{
+			name: "an absence after the last visible day is dropped",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil, octoberWithdrawal, nil,
+			}),
+			records: []absenceRecord{
+				{enrollmentID: 4, date: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC), typ: "F", notes: "posterior", withdrawal: octoberWithdrawal},
+			},
+			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
+			wantNumbers:  []int{1, 2, 3, 4, 5},
+			wantAbsences: nil,
+		},
+		{
+			name: "an absence on the last visible day is kept",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil, octoberWithdrawal, nil,
+			}),
+			records: []absenceRecord{
+				{enrollmentID: 4, date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: octoberWithdrawal},
+			},
+			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
+			wantNumbers:  []int{1, 2, 3, 4, 5},
+			wantAbsences: []string{"4|F|2026-10-15"},
+		},
+		{
+			name: "an absence between the last visible day and the withdrawal date is dropped",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil, decemberWithdrawal, nil,
+			}),
+			records: []absenceRecord{
+				{enrollmentID: 4, date: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: decemberWithdrawal},
+			},
+			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
+			wantNumbers:  []int{1, 2, 3, 4, 5},
+			wantAbsences: nil,
+		},
+		{
+			name: "a withdrawal for the whole year drops the student and all their absences",
+			from: september,
+			roster: buildRoster([]*withdrawal{
+				nil, nil, nil, yearLongWithdrawal, nil,
+			}),
+			records: []absenceRecord{
+				{enrollmentID: 4, date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: yearLongWithdrawal},
+			},
+			wantNames:    []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CINCO"},
+			wantNumbers:  []int{1, 2, 3, 4},
+			wantAbsences: nil,
+		},
+		{
+			name: "the absences of a dropped student never reach a student sharing their name",
+			from: september,
+			roster: []rosterStudent{
+				{enrollmentID: 1, studentName: "PEREZ LOPEZ JUAN"},
+				{enrollmentID: 2, studentName: "PEREZ LOPEZ PEDRO", withdrawal: yearLongWithdrawal},
+			},
+			records: []absenceRecord{
+				{enrollmentID: 2, date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F", withdrawal: yearLongWithdrawal},
+			},
+			wantNames:    []string{"PEREZ LOPEZ JUAN"},
+			wantNumbers:  []int{1},
+			wantAbsences: nil,
+		},
+		{
+			name:   "a student without withdrawal keeps everything",
+			from:   september,
+			roster: buildRoster([]*withdrawal{nil, nil, nil, nil, nil}),
+			records: []absenceRecord{
+				{enrollmentID: 4, date: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), typ: "F"},
+				{enrollmentID: 1, date: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC), typ: "AT"},
+			},
+			wantNames:   []string{"ALUMNO UNO", "ALUMNO DOS", "ALUMNO TRES", "ALUMNO CUATRO", "ALUMNO CINCO"},
+			wantNumbers: []int{1, 2, 3, 4, 5},
+			wantAbsences: []string{
+				"4|F|2026-09-15",
+				"1|AT|2026-10-20",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cd := courseData{id: 1, name: "CURSO DE PRUEBA", roster: tc.roster, records: tc.records}
+			got := visibleCourseData(cd, tc.from)
+
+			var names []string
+			var numbers []int
+			for _, student := range got.roster {
+				names = append(names, student.studentName)
+				if student.rosterNumber != nil {
+					numbers = append(numbers, *student.rosterNumber)
+				}
+			}
+			if !reflect.DeepEqual(names, tc.wantNames) {
+				t.Fatalf("roster names: got %v, want %v", names, tc.wantNames)
+			}
+			if !reflect.DeepEqual(numbers, tc.wantNumbers) {
+				t.Fatalf("roster numbers: got %v, want %v", numbers, tc.wantNumbers)
+			}
+
+			var labels []string
+			for _, rec := range got.records {
+				labels = append(labels, absenceLabel(rec))
+			}
+			if !reflect.DeepEqual(labels, tc.wantAbsences) {
+				t.Fatalf("absences: got %v, want %v", labels, tc.wantAbsences)
+			}
+
+			// The input must stay untouched: the filter returns a copy.
+			if len(cd.roster) != len(tc.roster) {
+				t.Fatalf("input roster was mutated: got %d entries, want %d", len(cd.roster), len(tc.roster))
+			}
+			if len(cd.records) != len(tc.records) {
+				t.Fatalf("input absences were mutated: got %d entries, want %d", len(cd.records), len(tc.records))
+			}
+		})
+	}
+}
+
+// El número de lista es la posición del estudiante entre los que el export
+// muestra: los números van del 1 al último sin huecos, el estudiante retirado
+// que todavía cuenta conserva el suyo y el que no se muestra no ocupa número.
+func TestVisibleCourseData_NumbersTheVisibleRosterConsecutively(t *testing.T) {
+	september := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	october := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
+
+	roster := []rosterStudent{
+		{enrollmentID: 1, studentName: "ALUMNO A"},
+		{enrollmentID: 2, studentName: "ALUMNO B", withdrawal: withdrawalUntil(october, september)},
+		{enrollmentID: 3, studentName: "ALUMNO C", withdrawal: wholeYearWithdrawal(october)},
+		{enrollmentID: 4, studentName: "ALUMNO D"},
+	}
+
+	got := visibleCourseData(courseData{id: 1, name: "CURSO DE PRUEBA", roster: roster}, september)
+
+	wantNames := []string{"ALUMNO A", "ALUMNO B", "ALUMNO D"}
+	var names []string
+	var numbers []int
+	for _, student := range got.roster {
+		names = append(names, student.studentName)
+		if student.rosterNumber == nil {
+			t.Fatalf("student %q has no roster number", student.studentName)
+		}
+		numbers = append(numbers, *student.rosterNumber)
+	}
+	if !reflect.DeepEqual(names, wantNames) {
+		t.Fatalf("roster names: got %v, want %v", names, wantNames)
+	}
+	if !reflect.DeepEqual(numbers, []int{1, 2, 3}) {
+		t.Fatalf("roster numbers: got %v, want [1 2 3]", numbers)
+	}
+
+	// El estudiante retirado que todavía cuenta conserva su número y su marca.
+	withdrawn := got.roster[1]
+	if withdrawn.withdrawal == nil {
+		t.Fatalf("student %q lost its withdrawal", withdrawn.studentName)
+	}
+	if mark := nameWithWithdrawalMark(withdrawn); mark != "ALUMNO B (RETIRADO 15/10/2026)" {
+		t.Fatalf("withdrawal mark: got %q", mark)
+	}
+}
+
+func TestNameWithWithdrawalMark(t *testing.T) {
+	cases := []struct {
+		name    string
+		student rosterStudent
+		want    string
+	}{
+		{
+			name:    "a student without withdrawal keeps the plain name",
+			student: rosterStudent{studentName: "PEREZ LOPEZ JUAN", rosterNumber: intPtr(1)},
+			want:    "PEREZ LOPEZ JUAN",
+		},
+		{
+			name: "the mark shows the withdrawal date",
+			student: rosterStudent{
+				studentName:  "PEREZ LOPEZ JUAN",
+				rosterNumber: intPtr(1),
+				withdrawal:   withdrawalUntil(time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)),
+			},
+			want: "PEREZ LOPEZ JUAN (RETIRADO 15/10/2026)",
+		},
+		{
+			name: "the day of the withdrawal is zero padded",
+			student: rosterStudent{
+				studentName:  "PEREZ LOPEZ JUAN",
+				rosterNumber: intPtr(1),
+				withdrawal:   withdrawalUntil(time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC)),
+			},
+			want: "PEREZ LOPEZ JUAN (RETIRADO 05/03/2026)",
+		},
+		{
+			name: "the mark shows the withdrawal date, not the last visible day",
+			student: rosterStudent{
+				studentName:  "PEREZ LOPEZ JUAN",
+				rosterNumber: intPtr(1),
+				withdrawal:   withdrawalUntil(time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)),
+			},
+			want: "PEREZ LOPEZ JUAN (RETIRADO 10/12/2026)",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nameWithWithdrawalMark(tc.student); got != tc.want {
+				t.Fatalf("name cell: got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// ── processCourse con estudiantes retirados ─────────────────────────────────
+
+// commentTextFor returns the text of the comment attached to the given cell
+// reference in an xl/comments1.xml payload ("" when the cell has none).
+func commentTextFor(commentsXML []byte, ref string) string {
+	re := regexp.MustCompile(`(?s)<comment ref="` + regexp.QuoteMeta(ref) + `"[^>]*>(.*?)</comment>`)
+	m := re.FindSubmatch(commentsXML)
+	if m == nil {
+		return ""
+	}
+	tm := regexp.MustCompile(`(?s)<t[^>]*>(.*?)</t>`).FindSubmatch(m[1])
+	if tm == nil {
+		return ""
+	}
+	return string(tm[1])
+}
+
+// readCommentsPart returns the xl/comments1.xml payload of a workbook (nil
+// when the workbook has no comments).
+func readCommentsPart(t *testing.T, path string) []byte {
+	t.Helper()
+	entries, err := readZipEntries(path)
+	if err != nil {
+		t.Fatalf("readZipEntries(%s): %v", path, err)
+	}
+	for _, e := range entries {
+		if e.name == "xl/comments1.xml" {
+			return e.content
+		}
+	}
+	return nil
+}
+
+// cellSnapshot is the value and style of one cell of a generated workbook.
+type cellSnapshot struct {
+	ref   string
+	value string
+	style int
+}
+
+// snapshotCells reads the value and the style of every given cell reference.
+func snapshotCells(t *testing.T, path, sheet string, refs []string) []cellSnapshot {
+	t.Helper()
+	f, err := excelize.OpenFile(path)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	defer f.Close()
+	snapshot := make([]cellSnapshot, 0, len(refs))
+	for _, ref := range refs {
+		value, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		style, err := f.GetCellStyle(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellStyle(%s): %v", ref, err)
+		}
+		snapshot = append(snapshot, cellSnapshot{ref: ref, value: value, style: style})
+	}
+	return snapshot
+}
+
+func TestProcessCourse_WithdrawnStudent(t *testing.T) {
+	sheet, dates, cols := probeTemplate(t, 5)
+	day1, day2, day3, day4, day5 := dates[0], dates[1], dates[2], dates[3], dates[4]
+	col1, col2, col3, col4 := cols[0], cols[1], cols[2], cols[3]
+
+	withdrawalUntilDay2 := withdrawalUntil(day2, day2)
+	withdrawalUntilTrimesterStart := withdrawalUntil(day4, day2)
+	withdrawalAfterPeriod := withdrawalUntil(day5, day5)
+
+	roster := []rosterStudent{
+		{enrollmentID: 1, studentName: "ALUMNO RETIRADO", rosterNumber: intPtr(1), withdrawal: withdrawalUntilDay2},
+		{enrollmentID: 2, studentName: "ALUMNO TRIMESTRE", rosterNumber: intPtr(2), withdrawal: withdrawalUntilTrimesterStart},
+		{enrollmentID: 3, studentName: "ALUMNO POSTERIOR", rosterNumber: intPtr(3), withdrawal: withdrawalAfterPeriod},
+		{enrollmentID: 4, studentName: "ALUMNO NORMAL", rosterNumber: intPtr(4)},
+	}
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
+		shift: "MAÑANA", roster: roster,
+		records: []absenceRecord{
+			{enrollmentID: 1, date: day2, typ: "F", notes: "gripe", withdrawal: withdrawalUntilDay2},
+			{enrollmentID: 1, date: day3, typ: "F", notes: "posterior al retiro", withdrawal: withdrawalUntilDay2},
+			{enrollmentID: 2, date: day3, typ: "F", notes: "entre el trimestre y el retiro", withdrawal: withdrawalUntilTrimesterStart},
+		},
+	}
+
+	cd = visibleCourseData(cd, day1)
+
+	outputDir := t.TempDir()
+	ts := time.Now().Format("20060102_150405")
+	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, cd, sheet, 0, []time.Time{day1, day2, day3, day4}, nil)
+	if err != nil {
+		t.Fatalf("processCourse: %v", err)
+	}
+
+	f, err := excelize.OpenFile(p)
+	if err != nil {
+		t.Fatalf("open %s: %v", p, err)
+	}
+	defer f.Close()
+
+	value := func(row, col int) string {
+		t.Helper()
+		ref, _ := excelize.CoordinatesToCellName(col, row)
+		v, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		return v
+	}
+	style := func(row, col int) int {
+		t.Helper()
+		ref, _ := excelize.CoordinatesToCellName(col, row)
+		idx, err := f.GetCellStyle(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellStyle(%s): %v", ref, err)
+		}
+		return idx
+	}
+	nameCell := func(row int) string {
+		t.Helper()
+		ref, _ := excelize.CoordinatesToCellName(2, row)
+		v, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		return v
+	}
+
+	// La marca del retiro va en la celda del nombre, con la fecha del retiro.
+	for _, tc := range []struct {
+		row  int
+		want string
+	}{
+		{rosterFirstRow, "ALUMNO RETIRADO (RETIRADO " + day2.Format("02/01/2006") + ")"},
+		{rosterFirstRow + 1, "ALUMNO TRIMESTRE (RETIRADO " + day4.Format("02/01/2006") + ")"},
+		{rosterFirstRow + 2, "ALUMNO POSTERIOR (RETIRADO " + day5.Format("02/01/2006") + ")"},
+		{rosterFirstRow + 3, "ALUMNO NORMAL"},
+	} {
+		if got := nameCell(tc.row); got != tc.want {
+			t.Fatalf("name cell of row %d: got %q, want %q", tc.row, got, tc.want)
+		}
+	}
+
+	// El número de lista es la posición del estudiante en la nómina exportada.
+	for i, row := range []int{rosterFirstRow, rosterFirstRow + 1, rosterFirstRow + 2, rosterFirstRow + 3} {
+		ref, _ := excelize.CoordinatesToCellName(1, row)
+		got, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		if got != fmt.Sprintf("%d", i+1) {
+			t.Fatalf("roster number of row %d: got %q, want %d", row, got, i+1)
+		}
+	}
+
+	// Días: hasta el último día visible la absences manda, después la celda
+	// queda en blanco y sin el estilo de presencia.
+	for _, tc := range []struct {
+		row  int
+		want []string
+	}{
+		{rosterFirstRow, []string{"A", "F", "", ""}},
+		{rosterFirstRow + 1, []string{"A", "A", "", ""}},
+		{rosterFirstRow + 2, []string{"A", "A", "A", "A"}},
+		{rosterFirstRow + 3, []string{"A", "A", "A", "A"}},
+	} {
+		for i, want := range tc.want {
+			col := []int{col1, col2, col3, col4}[i]
+			if got := value(tc.row, col); got != want {
+				t.Fatalf("cell of row %d and day %d: got %q, want %q", tc.row, i+1, got, want)
+			}
+		}
+	}
+
+	// La celda en blanco conserva el estilo de la plantilla: ni el de la
+	// ausencia ni el de la presencia.
+	if style(rosterFirstRow, col3) == style(rosterFirstRow, col2) {
+		t.Fatalf("blanked cell must not keep the absence style")
+	}
+	if style(rosterFirstRow, col3) == style(rosterFirstRow+3, col3) {
+		t.Fatalf("blanked cell must not use the presence style")
+	}
+
+	// Las celdas en blanco no llevan comentario.
+	commentsXML := readCommentsPart(t, p)
+	if commentsXML == nil {
+		t.Fatalf("xl/comments1.xml missing in output")
+	}
+	rowRef, _ := excelize.CoordinatesToCellName(col2, rosterFirstRow)
+	if commentTextFor(commentsXML, rowRef) == "" {
+		t.Fatalf("the absence on the last visible day must keep its comment")
+	}
+	for _, row := range []int{rosterFirstRow, rosterFirstRow + 1} {
+		for _, col := range []int{col3, col4} {
+			ref, _ := excelize.CoordinatesToCellName(col, row)
+			if text := commentTextFor(commentsXML, ref); text != "" {
+				t.Fatalf("cell %s must not carry a comment, got %q", ref, text)
+			}
+		}
+	}
+}
+
+func TestProcessCourse_WithdrawnStudentKeepsEarlierRecords(t *testing.T) {
+	sheet, dates, cols := probeTemplate(t, 3)
+	day1, day2, day3 := dates[0], dates[1], dates[2]
+	col1, col2, col3 := cols[0], cols[1], cols[2]
+
+	withdrawalUntilDay3 := withdrawalUntil(day3, day3)
+
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
+		shift: "MAÑANA",
+		roster: []rosterStudent{
+			{enrollmentID: 1, studentName: "ALUMNO RETIRADO", rosterNumber: intPtr(1), withdrawal: withdrawalUntilDay3},
+			{enrollmentID: 2, studentName: "ALUMNO NORMAL", rosterNumber: intPtr(2)},
+		},
+		records: []absenceRecord{
+			{enrollmentID: 1, date: day1, typ: "F", notes: "gripe", withdrawal: withdrawalUntilDay3},
+			{enrollmentID: 1, date: day2, typ: "AT", withdrawal: withdrawalUntilDay3},
+			{enrollmentID: 1, date: day3, typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad"), withdrawal: withdrawalUntilDay3},
+			{enrollmentID: 2, date: day1, typ: "F", notes: "gripe"},
+			{enrollmentID: 2, date: day2, typ: "AT"},
+			{enrollmentID: 2, date: day3, typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad")},
+		},
+	}
+
+	cd = visibleCourseData(cd, day1)
+
+	outputDir := t.TempDir()
+	ts := time.Now().Format("20060102_150405")
+	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, cd, sheet, 0, []time.Time{day1, day2, day3}, nil)
+	if err != nil {
+		t.Fatalf("processCourse: %v", err)
+	}
+
+	commentsXML := readCommentsPart(t, p)
+	if commentsXML == nil {
+		t.Fatalf("xl/comments1.xml missing in output")
+	}
+
+	f, err := excelize.OpenFile(p)
+	if err != nil {
+		t.Fatalf("open %s: %v", p, err)
+	}
+	defer f.Close()
+
+	hasDiagonal := func(ref string) bool {
+		t.Helper()
+		idx, err := f.GetCellStyle(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellStyle(%s): %v", ref, err)
+		}
+		s, err := f.GetStyle(idx)
+		if err != nil {
+			t.Fatalf("GetStyle(%d): %v", idx, err)
+		}
+		for _, b := range s.Border {
+			if b.Type == "diagonalUp" {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Las ausencias hasta el último día visible se exportan igual que las de
+	// un estudiante sin retiro.
+	for i, tc := range []struct {
+		col   int
+		value string
+	}{
+		{col1, "F"},
+		{col2, "AT"},
+		{col3, "J"},
+	} {
+		withdrawnRef, _ := excelize.CoordinatesToCellName(tc.col, rosterFirstRow)
+		regularRef, _ := excelize.CoordinatesToCellName(tc.col, rosterFirstRow+1)
+
+		gotWithdrawn, err := f.GetCellValue(sheet, withdrawnRef)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", withdrawnRef, err)
+		}
+		gotRegular, err := f.GetCellValue(sheet, regularRef)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", regularRef, err)
+		}
+		if gotWithdrawn != tc.value || gotRegular != tc.value {
+			t.Fatalf("record %d: withdrawn cell %s is %q and regular cell %s is %q, want %q in both", i+1, withdrawnRef, gotWithdrawn, regularRef, gotRegular, tc.value)
+		}
+
+		if hasDiagonal(withdrawnRef) != hasDiagonal(regularRef) {
+			t.Fatalf("record %d: the note border of %s and %s must match", i+1, withdrawnRef, regularRef)
+		}
+
+		withdrawnText := commentTextFor(commentsXML, withdrawnRef)
+		regularText := commentTextFor(commentsXML, regularRef)
+		if withdrawnText != regularText {
+			t.Fatalf("record %d: comment of %s is %q and comment of %s is %q, want the same text", i+1, withdrawnRef, withdrawnText, regularRef, regularText)
+		}
+	}
+}
+
+func TestProcessCourse_NoWithdrawalsUnchanged(t *testing.T) {
+	sheet, dates, cols := probeTemplate(t, 4)
+	days := dates[:4]
+
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
+		shift: "MAÑANA",
+		roster: []rosterStudent{
+			{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)},
+			{enrollmentID: 2, studentName: "ALUMNO DOS", rosterNumber: intPtr(2)},
+			{enrollmentID: 3, studentName: "ALUMNO TRES", rosterNumber: intPtr(3)},
+		},
+		records: []absenceRecord{
+			{enrollmentID: 1, date: days[0], typ: "F", notes: "gripe"},
+			{enrollmentID: 2, date: days[1], typ: "AT"},
+			{enrollmentID: 3, date: days[2], typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad")},
+		},
+	}
+
+	outputDir := t.TempDir()
+	ts := time.Now().Format("20060102_150405")
+
+	filtered := visibleCourseData(cd, days[0])
+	filtered.id = 11
+	pFiltered, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, filtered, sheet, 0, days, nil)
+	if err != nil {
+		t.Fatalf("processCourse (filtered): %v", err)
+	}
+
+	unfiltered := cd
+	unfiltered.id = 12
+	pUnfiltered, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, unfiltered, sheet, 0, days, nil)
+	if err != nil {
+		t.Fatalf("processCourse (not filtered): %v", err)
+	}
+
+	var refs []string
+	for i := range 3 {
+		row := rosterFirstRow + i
+		for _, col := range []int{1, 2} {
+			ref, _ := excelize.CoordinatesToCellName(col, row)
+			refs = append(refs, ref)
+		}
+		for _, col := range cols[:4] {
+			ref, _ := excelize.CoordinatesToCellName(col, row)
+			refs = append(refs, ref)
+		}
+	}
+
+	filteredCells := snapshotCells(t, pFiltered, sheet, refs)
+	unfilteredCells := snapshotCells(t, pUnfiltered, sheet, refs)
+	if !reflect.DeepEqual(filteredCells, unfilteredCells) {
+		t.Fatalf("a course without withdrawals must export exactly as before:\nfiltered:   %+v\nnot filtered: %+v", filteredCells, unfilteredCells)
+	}
+
+	filteredComments := readCommentsPart(t, pFiltered)
+	unfilteredComments := readCommentsPart(t, pUnfiltered)
+	if !bytes.Equal(filteredComments, unfilteredComments) {
+		t.Fatalf("the comments of a course without withdrawals must not change")
+	}
+}
+
+// ── homónimos: dos estudiantes con el mismo nombre en el mismo curso ─────────
+
+// Dos estudiantes con el mismo nombre exacto en un mismo curso son dos
+// matrículas distintas: cada una recibe sus propias faltas. Con el nombre
+// como única clave las dos faltas caían en la fila del último homónimo.
+func TestProcessCourse_HomonymsGetTheirOwnAbsences(t *testing.T) {
+	sheet, dates, cols := probeTemplate(t, 2)
+	day1, day2 := dates[0], dates[1]
+	col1, col2 := cols[0], cols[1]
+
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A",
+		shift: "MAÑANA",
+		roster: []rosterStudent{
+			{enrollmentID: 101, studentName: "PEREZ LOPEZ JUAN", rosterNumber: intPtr(1)},
+			{enrollmentID: 102, studentName: "PEREZ LOPEZ JUAN", rosterNumber: intPtr(2)},
+		},
+		records: []absenceRecord{
+			{enrollmentID: 101, date: day1, typ: "F", notes: "falta del primero"},
+			{enrollmentID: 102, date: day2, typ: "AT", notes: "falta del segundo"},
+		},
+	}
+
+	outputDir := t.TempDir()
+	ts := time.Now().Format("20060102_150405")
+	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, ts, cd, sheet, 0, []time.Time{day1, day2}, nil)
+	if err != nil {
+		t.Fatalf("processCourse: %v", err)
+	}
+
+	f, err := excelize.OpenFile(p)
+	if err != nil {
+		t.Fatalf("open %s: %v", p, err)
+	}
+	defer f.Close()
+
+	value := func(row, col int) string {
+		t.Helper()
+		ref, _ := excelize.CoordinatesToCellName(col, row)
+		v, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		return v
+	}
+
+	// Las dos filas muestran el mismo nombre: solo la matrícula las distingue.
+	for _, row := range []int{rosterFirstRow, rosterFirstRow + 1} {
+		ref, _ := excelize.CoordinatesToCellName(2, row)
+		got, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		if got != "PEREZ LOPEZ JUAN" {
+			t.Fatalf("name cell of row %d: got %q, want %q", row, got, "PEREZ LOPEZ JUAN")
+		}
+	}
+
+	// Cada falta cae en la fila de su matrícula y el día sin falta de cada uno
+	// sigue siendo una A.
+	for _, tc := range []struct {
+		row  int
+		col  int
+		want string
+	}{
+		{rosterFirstRow, col1, "F"},
+		{rosterFirstRow + 1, col2, "AT"},
+		{rosterFirstRow, col2, "A"},
+		{rosterFirstRow + 1, col1, "A"},
+	} {
+		if got := value(tc.row, tc.col); got != tc.want {
+			t.Fatalf("cell of row %d and column %d: got %q, want %q", tc.row, tc.col, got, tc.want)
+		}
+	}
+
+	// Cada comentario acompaña a la falta de su fila.
+	commentsXML := readCommentsPart(t, p)
+	if commentsXML == nil {
+		t.Fatalf("xl/comments1.xml missing in output")
+	}
+	firstRef, _ := excelize.CoordinatesToCellName(col1, rosterFirstRow)
+	secondRef, _ := excelize.CoordinatesToCellName(col2, rosterFirstRow+1)
+	if got := commentTextFor(commentsXML, firstRef); !strings.Contains(got, "falta del primero") {
+		t.Fatalf("comment of %s: got %q, want the note of the first student", firstRef, got)
+	}
+	if got := commentTextFor(commentsXML, secondRef); !strings.Contains(got, "falta del segundo") {
+		t.Fatalf("comment of %s: got %q, want the note of the second student", secondRef, got)
 	}
 }

@@ -3,6 +3,7 @@ import { requirePermission } from '../middleware/role.middleware';
 import { requireInstitution } from '../middleware/institution.middleware';
 import * as svc from '../services/export.service';
 import { getSigners } from '../services/user.service';
+import { clientInfo } from '../middleware/client-info';
 
 const router = Router();
 
@@ -44,7 +45,7 @@ router.get('/excel', requirePermission('export','read'), async (req, res) => {
   }
 
   const signers = await getSigners(req.institutionId);
-  const ocrResp = await svc.exportExcel(req.institutionId, courseIds, +academic_year_id, date_from, date_to, signers, quarterId);
+  const ocrResp = await svc.exportExcel(req.institutionId, courseIds, +academic_year_id, date_from, date_to, signers, quarterId, req.user!.id, clientInfo(req));
 
   const contentType = ocrResp.headers.get('content-type') || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const disposition = ocrResp.headers.get('content-disposition') || 'attachment; filename="asistencia.xlsx"';

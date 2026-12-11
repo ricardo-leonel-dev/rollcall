@@ -10,14 +10,23 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
-import { Enrollment, Course, Student } from '../../core/models/index';
+import { Enrollment, Course, EffectivePermission, Student } from '../../core/models/index';
+import { NO_FLAGS, ResourceFlags, loadOwnResourceFlags } from '../../shared/utils/permission.util';
+import {
+  STUDENT_DELETE_CONFIRM_MESSAGE,
+  deleteFailure,
+  deleteThenReload,
+  deleteTargetUrl,
+} from '../../shared/utils/delete-conflict.util';
 import { WhatsappIconComponent } from '../../shared/components/whatsapp-icon/whatsapp-icon.component';
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
+import { AuthService } from '../../core/services/auth.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { StudentDialogComponent } from './student-dialog.component';
 import { StudentDetailDialogComponent } from './student-detail-dialog.component';
+import { StudentWithdrawDialogComponent } from './student-withdraw-dialog.component';
 
 @Component({
   standalone: true,
@@ -149,6 +158,9 @@ import { StudentDetailDialogComponent } from './student-detail-dialog.component'
                   <mat-menu #rowMenu="matMenu">
                     <button mat-menu-item (click)="openDetail(e, 'view')"><mat-icon>visibility</mat-icon> Ver</button>
                     <button mat-menu-item (click)="openEditDirect(e)"><mat-icon>edit</mat-icon> Editar</button>
+                    @if (withdrawalFlags().canCreate) {
+                      <button mat-menu-item (click)="openWithdraw(e)"><mat-icon>person_remove</mat-icon> Retirar</button>
+                    }
                     <button mat-menu-item (click)="deleteStudent(e)"><mat-icon>delete</mat-icon> Eliminar</button>
                   </mat-menu>
                 </td>
@@ -182,6 +194,9 @@ import { StudentDetailDialogComponent } from './student-detail-dialog.component'
               <mat-menu #rowMenuMobile="matMenu">
                 <button mat-menu-item (click)="openDetail(e, 'view')"><mat-icon>visibility</mat-icon> Ver</button>
                 <button mat-menu-item (click)="openEditDirect(e)"><mat-icon>edit</mat-icon> Editar</button>
+                @if (withdrawalFlags().canCreate) {
+                  <button mat-menu-item (click)="openWithdraw(e)"><mat-icon>person_remove</mat-icon> Retirar</button>
+                }
                 <button mat-menu-item (click)="deleteStudent(e)"><mat-icon>delete</mat-icon> Eliminar</button>
               </mat-menu>
             </div>
@@ -195,12 +210,14 @@ export class StudentManagementComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly notify = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
+  private readonly auth = inject(AuthService);
   readonly academicYearContext = inject(AcademicYearContextService);
 
   readonly courses = signal<Course[]>([]);
   readonly enrollments = signal<Enrollment[]>([]);
   readonly loading = signal(false);
   readonly searchTerm = signal('');
+  readonly withdrawalFlags = signal<ResourceFlags>(NO_FLAGS);
 
   selYear: number | null = null;
   selectModel: number[] = [];
@@ -218,9 +235,22 @@ export class StudentManagementComponent implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
-    this.courses.set(await firstValueFrom(this.http.get<Course[]>('/api/courses')));
+    const [courses] = await Promise.all([
+      firstValueFrom(this.http.get<Course[]>('/api/courses')),
+      this.loadWithdrawalFlags(),
+    ]);
+    this.courses.set(courses);
     const active = this.academicYearContext.selected();
     if (active) this.selYear = active.id;
+  }
+
+  // A failed request never hides the roster: the action simply stays away.
+  private async loadWithdrawalFlags(): Promise<void> {
+    this.withdrawalFlags.set(await loadOwnResourceFlags(
+      url => firstValueFrom(this.http.get<EffectivePermission[]>(url)),
+      'student-withdrawals',
+      this.auth.isSuperAdmin(),
+    ));
   }
 
   handleSelectChange(values: number[]): void {
@@ -297,15 +327,56 @@ export class StudentManagementComponent implements OnInit {
     });
   }
 
+  openWithdraw(e: Enrollment): void {
+    const year = this.academicYearContext.years().find(y => y.id === e.academicYearId) ?? null;
+    this.dialog.open(StudentWithdrawDialogComponent, {
+      width: '480px',
+      data: { enrollment: e, year },
+    }).afterClosed().subscribe(async result => {
+      if (result === 'withdrawn' || result === 'stale') await this.load();
+    });
+  }
+
   deleteStudent(e: Enrollment): void {
     this.dialog.open(ConfirmDialogComponent, {
       width: '420px',
-      data: { title: 'Eliminar estudiante', message: '¿Eliminar este estudiante? También se eliminarán sus matrículas, faltas y justificaciones asociadas. Esta acción no se puede deshacer.' },
+      data: { title: 'Eliminar estudiante', message: STUDENT_DELETE_CONFIRM_MESSAGE },
     }).afterClosed().subscribe(async ok => {
       if (!ok) return;
-      await firstValueFrom(this.http.delete(`/api/students/${e.studentId}`));
-      this.notify.success('Eliminado');
-      await this.load();
+      // The delete and the reload that follows it are told apart: the record
+      // is already gone when the reload starts, so a failure of the reload
+      // never looks like a delete that did not happen.
+      await deleteThenReload({
+        remove: () => firstValueFrom(this.http.delete(deleteTargetUrl('student', e.studentId))),
+        reload: () => this.load(),
+        notify: this.notify,
+        successMessage: 'Eliminado',
+        onDeleteFailure: (err) => this.handleDeleteFailure(e, err),
+      });
+    });
+  }
+
+  // A student whose enrollments still hold records cannot be deleted: the
+  // way out is to withdraw, so the dialog offers it to whoever is allowed
+  // to. The message of the backend says that one of the enrollments is the
+  // one with records, not which one, so nothing here points at this row.
+  private handleDeleteFailure(e: Enrollment, err: unknown): void {
+    const failure = deleteFailure(err);
+    if (!failure.isConflict || !this.withdrawalFlags().canCreate) {
+      this.notify.error(failure.message);
+      return;
+    }
+    this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      data: {
+        title: 'No se puede eliminar el estudiante',
+        message: failure.message,
+        confirmLabel: 'Retirar',
+        icon: 'person_remove',
+        severity: 'primary',
+      },
+    }).afterClosed().subscribe((withdraw?: boolean) => {
+      if (withdraw) this.openWithdraw(e);
     });
   }
 }

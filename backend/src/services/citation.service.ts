@@ -1,16 +1,18 @@
 import { AppDataSource } from '../data-source';
-import { In, IsNull } from 'typeorm';
+import { EntityManager, In, IsNull } from 'typeorm';
 import { Citation } from '../entities/Citation';
 import { CitationCitationReason } from '../entities/CitationCitationReason';
 import { CitationAttachment } from '../entities/CitationAttachment';
 import { CitationReason } from '../entities/CitationReason';
 import { Enrollment } from '../entities/Enrollment';
+import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
+import { rosterNumberCte, rosterNumberJoin } from './roster-number';
+import { recordEvents } from './domain-event.service';
 import fs from 'fs';
 import path from 'path';
 
 const repo = () => AppDataSource.getRepository(Citation);
 const ccrRepo = () => AppDataSource.getRepository(CitationCitationReason);
-const attRepo = () => AppDataSource.getRepository(CitationAttachment);
 
 const ATTACHMENTS_DIR = path.join(process.cwd(), 'uploads', 'citaciones');
 const attachmentUrl = (fileName: string) => `/api/uploads/citaciones/${fileName}`;
@@ -34,20 +36,25 @@ const CITATION_FIELDS_SQL = `
   ), '[]') AS "attachments"
 `;
 
-async function assertEnrollmentInScope(institutionId: number, courseIds: number[] | null, enrollmentId: number): Promise<Enrollment> {
-  const enrollment = await AppDataSource.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
+async function assertEnrollmentInScope(
+  institutionId: number,
+  courseIds: number[] | null,
+  enrollmentId: number,
+  em: EntityManager = AppDataSource.manager,
+): Promise<Enrollment> {
+  const enrollment = await em.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
   if (!enrollment || (courseIds !== null && !courseIds.includes(enrollment.courseId))) {
     throw Object.assign(new Error('Enrollment not found'), { status: 404 });
   }
   return enrollment;
 }
 
-async function assertReasonIds(institutionId: number, reasonIds: unknown): Promise<number[]> {
+async function assertReasonIds(institutionId: number, reasonIds: unknown, em: EntityManager = AppDataSource.manager): Promise<number[]> {
   if (!Array.isArray(reasonIds) || reasonIds.length === 0) {
     throw Object.assign(new Error('Debe seleccionar al menos un motivo'), { status: 400 });
   }
   const ids = [...new Set(reasonIds.map(Number))];
-  const found = await AppDataSource.getRepository(CitationReason).find({
+  const found = await em.getRepository(CitationReason).find({
     where: { id: In(ids), institutionId, deletedAt: IsNull() },
   });
   if (found.length !== ids.length) {
@@ -63,8 +70,9 @@ async function assertNoGuardianConflict(
   time: string,
   courseIds: number[] | null,
   excludeId?: number,
+  em: EntityManager = AppDataSource.manager,
 ): Promise<void> {
-  const rows = await AppDataSource.query(
+  const rows = await em.query(
     `
     SELECT c.id, c.date::text AS "date", c.time::text AS "time",
            v.full_name      AS "studentName",
@@ -104,14 +112,71 @@ async function findOwned(institutionId: number, courseIds: number[] | null, id: 
   return c;
 }
 
+type CitationSnapshot = {
+  id: number;
+  enrollmentId: number;
+  guardianId: number | null;
+  date: string;
+  time: string;
+  status: string;
+  observations: string | null;
+  reasonIds: number[];
+};
+
+// The snapshot is read from the row itself: the stored values are the
+// canonical ones, so an edit that repeats the current value is not read as a
+// change ('07:55' and '07:55:00' are the same moment). The reasons come
+// sorted, so the order of the request does not make a relinking look like a
+// change.
+async function citationState(em: EntityManager, id: number): Promise<CitationSnapshot> {
+  const [row] = await em.query(
+    `SELECT c.id, c.enrollment_id AS "enrollmentId", c.guardian_id AS "guardianId",
+            c.date::text AS date, c.time::text AS time, c.status, c.observations,
+            COALESCE((
+              SELECT json_agg(ccr.citation_reason_id ORDER BY ccr.citation_reason_id)
+              FROM citation_citation_reasons ccr WHERE ccr.citation_id = c.id
+            ), '[]') AS "reasonIds"
+       FROM citations c WHERE c.id = $1`,
+    [id],
+  );
+  return {
+    id: Number(row.id),
+    enrollmentId: Number(row.enrollmentId),
+    guardianId: row.guardianId === null ? null : Number(row.guardianId),
+    date: row.date,
+    time: row.time,
+    status: row.status,
+    observations: row.observations ?? null,
+    reasonIds: (row.reasonIds as unknown[]).map(Number),
+  };
+}
+
+// Only the fields the snapshot carries count as a change: the audit trail
+// says what the edit touched, so a request that repeats the same values
+// leaves the citation exactly as it was for the trail.
+function citationChanged(before: CitationSnapshot, after: CitationSnapshot): boolean {
+  return before.id !== after.id
+    || before.enrollmentId !== after.enrollmentId
+    || before.guardianId !== after.guardianId
+    || before.date !== after.date
+    || before.time !== after.time
+    || before.status !== after.status
+    || before.observations !== after.observations
+    || before.reasonIds.length !== after.reasonIds.length
+    || before.reasonIds.some((reasonId, i) => reasonId !== after.reasonIds[i]);
+}
+
 export async function findRoster(institutionId: number, courseIds: number[] | null, courseId: number, academicYearId: number) {
   if (courseIds !== null && !courseIds.includes(courseId)) {
     throw Object.assign(new Error('Course not found'), { status: 404 });
   }
-  const sql = `
+  const sql = `${rosterNumberCte({
+    institutionId: '$1',
+    scope: ['m.course_id = $2', 'm.academic_year_id = $3'],
+  })}
     SELECT
       v.enrollment_id AS "enrollmentId",
-      v.roster_number AS "rosterNumber",
+      rn.roster_position AS "rosterNumber",
       v.full_name AS "studentName",
       v.guardian_id AS "guardianId",
       v.guardian_name AS "guardianName",
@@ -139,8 +204,10 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
         WHERE c.enrollment_id = v.enrollment_id AND c.deleted_at IS NULL
       ), '[]') AS citations
     FROM v_enrollments_detail v
+    ${rosterNumberJoin('v.enrollment_id')}
     WHERE v.institution_id = $1 AND v.course_id = $2 AND v.academic_year_id = $3
-    ORDER BY v.roster_number
+      AND ${notWithdrawnSql('v', 'enrollment_id')}
+    ORDER BY rn.roster_position
   `;
   const rows = await AppDataSource.query(sql, [institutionId, courseId, academicYearId]);
   return rows.map((r: any) => ({
@@ -158,7 +225,11 @@ export async function findByEnrollment(institutionId: number, courseIds: number[
   }
   await assertEnrollmentInScope(institutionId, courseIds, enrollmentId);
 
-  const conditions = ['c.enrollment_id = $1', 'c.deleted_at IS NULL'];
+  const conditions = [
+    'c.enrollment_id = $1',
+    'c.deleted_at IS NULL',
+    visibleRecordSql('c.enrollment_id', 'c.date'),
+  ];
   const params: any[] = [enrollmentId];
   if (status) { conditions.push(`c.status = $2`); params.push(status); }
 
@@ -182,13 +253,17 @@ export async function create(institutionId: number, courseIds: number[] | null, 
     throw Object.assign(new Error('El campo date es obligatorio'), { status: 400 });
   }
   const enrollment = await assertEnrollmentInScope(institutionId, courseIds, data.enrollmentId);
-  if (enrollment.guardianId === null) {
-    throw Object.assign(new Error('La matrícula no tiene representante asignado'), { status: 400 });
-  }
-  await assertNoGuardianConflict(institutionId, enrollment.guardianId, data.date, data.time, courseIds);
-  const reasonIds = await assertReasonIds(institutionId, data.reasonIds);
 
   return AppDataSource.transaction(async (em) => {
+    // Checked behind the enrollment lock the withdrawal check takes. A
+    // rejection throws, rolling the transaction back.
+    await lockEnrollmentForNewRecord(data.enrollmentId, em);
+    if (enrollment.guardianId === null) {
+      throw Object.assign(new Error('La matrícula no tiene representante asignado'), { status: 400 });
+    }
+    await assertNoGuardianConflict(institutionId, enrollment.guardianId, data.date, data.time, courseIds, undefined, em);
+    const reasonIds = await assertReasonIds(institutionId, data.reasonIds, em);
+
     const c = em.create(Citation, {
       institutionId,
       enrollmentId: data.enrollmentId,
@@ -202,77 +277,199 @@ export async function create(institutionId: number, courseIds: number[] | null, 
     for (const reasonId of reasonIds) {
       await em.save(em.create(CitationCitationReason, { citationId: saved.id, citationReasonId: reasonId }));
     }
+
+    // The citation and the audit event that describes it are written on the
+    // same transaction: the event exists if and only if the citation was
+    // created, and a failing event insert rolls the citation back.
+    const after = await citationState(em, saved.id);
+    await recordEvents(em, [{
+      institutionId,
+      eventType: 'CitationCreated',
+      entityType: 'citation',
+      entityId: saved.id,
+      actorUserId: createdByUserId,
+      payload: { before: null, after },
+    }]);
+
     return saved;
   });
 }
 
 export async function update(institutionId: number, courseIds: number[] | null, id: number, data: Partial<{
   date: string; time: string | null; observations: string | null; reasonIds: unknown;
-}>) {
+}>, actorUserId: number | null = null) {
   if (data.time !== undefined && !data.time) {
     throw Object.assign(new Error('El campo time no puede estar vacío'), { status: 400 });
   }
 
-  const c = await findOwned(institutionId, courseIds, id);
+  // The values the request carries, taken out of the request: the narrowing
+  // of the guard above does not survive inside the transaction.
+  const newDate = data.date;
+  const newTime = data.time;
+  const newObservations = data.observations;
 
-  if (c.guardianId === null) {
-    throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede editarse'), { status: 400 });
-  }
-
-  const nextDate = data.date ?? c.date;
-  const nextTime = data.time ?? c.time;
-  await assertNoGuardianConflict(institutionId, c.guardianId, nextDate, nextTime, courseIds, c.id);
-
-  const reasonIds = data.reasonIds !== undefined ? await assertReasonIds(institutionId, data.reasonIds) : undefined;
-
-  if (data.date !== undefined) c.date = data.date;
-  if (data.time !== undefined) c.time = data.time;
-  if (data.observations !== undefined) c.observations = data.observations;
-
+  // The row and its reasons are read and written through the transaction's
+  // manager, so the audit event and the edit share one fate: a failing event
+  // insert rolls the edit and the relinking back. The row lock serializes
+  // concurrent edits: each one reads the "before" the previous one left.
   return AppDataSource.transaction(async (em) => {
-    await em.save(c);
+    // Course scope first (a 404), then the enrollment lock and the citation;
+    // the withdrawal check runs under the enrollment lock, so the edit and its event never land on a
+    // withdrawn enrollment. A rejection throws, rolling the transaction back.
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
+    if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+
+    if (current.guardianId === null) {
+      throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede editarse'), { status: 400 });
+    }
+
+    // The date and time of the edit come from the locked row, so the conflict
+    // is looked up against the values the edit starts from.
+    const nextDate = newDate ?? current.date;
+    const nextTime = newTime ?? current.time;
+    await assertNoGuardianConflict(institutionId, current.guardianId, nextDate, nextTime, courseIds, current.id, em);
+
+    const reasonIds = data.reasonIds !== undefined ? await assertReasonIds(institutionId, data.reasonIds, em) : undefined;
+
+    const before = await citationState(em, id);
+
+    if (newDate !== undefined) current.date = newDate;
+    if (newTime !== undefined) current.time = newTime;
+    if (newObservations !== undefined) current.observations = newObservations;
+
+    await em.save(current);
+
     if (reasonIds !== undefined) {
       await em.delete(CitationCitationReason, { citationId: id });
       for (const reasonId of reasonIds) {
         await em.save(em.create(CitationCitationReason, { citationId: id, citationReasonId: reasonId }));
       }
     }
-    return c;
+
+    const after = await citationState(em, id);
+
+    // An edit that leaves the snapshot as it was leaves no audit trail: the
+    // event says what changed, and nothing changed.
+    if (citationChanged(before, after)) {
+      await recordEvents(em, [{
+        institutionId,
+        eventType: 'CitationUpdated',
+        entityType: 'citation',
+        entityId: id,
+        actorUserId,
+        payload: { before, after },
+      }]);
+    }
+
+    return current;
   });
 }
 
 export async function close(institutionId: number, courseIds: number[] | null, id: number, closedByUserId: number | null) {
-  const c = await findOwned(institutionId, courseIds, id);
-  if (c.status === 'closed') {
-    throw Object.assign(new Error('La citación ya está cerrada'), { status: 409 });
-  }
-  c.status = 'closed';
-  c.closedAt = new Date();
-  c.closedByUserId = closedByUserId;
-  return repo().save(c);
+  // The row is read and written through the transaction's manager, so the
+  // audit event and the closing share one fate: a failing event insert rolls
+  // the closing back. The row lock serializes concurrent closings: only the
+  // first one finds the citation open.
+  return AppDataSource.transaction(async (em) => {
+    // Course scope first (a 404), then the enrollment lock and the citation;
+    // the withdrawal check runs under the enrollment lock, so the closing and its event never land on a
+    // withdrawn enrollment. A rejection throws, rolling the transaction back.
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
+    if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+
+    if (current.status === 'closed') {
+      throw Object.assign(new Error('La citación ya está cerrada'), { status: 409 });
+    }
+
+    const before = await citationState(em, id);
+
+    current.status = 'closed';
+    current.closedAt = new Date();
+    current.closedByUserId = closedByUserId;
+
+    await em.save(current);
+
+    const after = await citationState(em, id);
+
+    await recordEvents(em, [{
+      institutionId,
+      eventType: 'CitationClosed',
+      entityType: 'citation',
+      entityId: id,
+      actorUserId: closedByUserId,
+      payload: { before, after },
+    }]);
+
+    return current;
+  });
 }
 
-export async function remove(institutionId: number, courseIds: number[] | null, id: number) {
-  await findOwned(institutionId, courseIds, id);
-  await repo().update({ id }, { deletedAt: new Date(), isActive: false });
+export async function remove(institutionId: number, courseIds: number[] | null, id: number, actorUserId: number | null = null) {
+  // The row is read and written through the transaction's manager, so the
+  // audit event and the delete share one fate: a failing event insert rolls
+  // the delete back. The row lock serializes concurrent deletes and keeps the
+  // snapshot in step with the state the delete removed.
+  await AppDataSource.transaction(async (em) => {
+    // Course scope first (a 404), then the enrollment lock and the citation;
+    // the withdrawal check runs under the enrollment lock, so the delete and its event never land on a
+    // withdrawn enrollment. A rejection throws, rolling the transaction back.
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
+    if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+
+    const before = await citationState(em, id);
+
+    await em.update(Citation, { id }, { deletedAt: new Date(), isActive: false });
+
+    await recordEvents(em, [{
+      institutionId,
+      eventType: 'CitationDeleted',
+      entityType: 'citation',
+      entityId: id,
+      actorUserId,
+      payload: { before, after: null },
+    }]);
+  });
 }
 
 export async function addAttachments(institutionId: number, courseIds: number[] | null, citationId: number, files: Express.Multer.File[]) {
-  await findOwned(institutionId, courseIds, citationId);
-  const rows = files.map(f => attRepo().create({
-    citationId,
-    fileName: f.filename,
-    originalName: f.originalname,
-    mimeType: f.mimetype,
-  }));
-  const saved = await attRepo().save(rows);
+  let saved: CitationAttachment[];
+  try {
+    const c = await findOwned(institutionId, courseIds, citationId);
+    saved = await AppDataSource.transaction(async (em) => {
+      await assertEnrollmentNotWithdrawn(c.enrollmentId, em);
+      const rows = files.map(f => em.create(CitationAttachment, {
+        citationId,
+        fileName: f.filename,
+        originalName: f.originalname,
+        mimeType: f.mimetype,
+      }));
+      return em.save(rows);
+    });
+  } catch (err) {
+    // The upload is already on disk; a refused write must not leave it there.
+    await Promise.allSettled(files.map(f => fs.promises.unlink(f.path)));
+    throw err;
+  }
   return saved.map(a => ({ ...a, url: attachmentUrl(a.fileName) }));
 }
 
 export async function removeAttachment(institutionId: number, courseIds: number[] | null, citationId: number, attachmentId: number) {
-  await findOwned(institutionId, courseIds, citationId);
-  const att = await attRepo().findOne({ where: { id: attachmentId, citationId } });
-  if (!att) throw Object.assign(new Error('Attachment not found'), { status: 404 });
-  await attRepo().remove(att);
+  const c = await findOwned(institutionId, courseIds, citationId);
+  const att = await AppDataSource.transaction(async (em) => {
+    await assertEnrollmentNotWithdrawn(c.enrollmentId, em);
+    const found = await em.findOne(CitationAttachment, { where: { id: attachmentId, citationId } });
+    if (!found) throw Object.assign(new Error('Attachment not found'), { status: 404 });
+    await em.remove(found);
+    return found;
+  });
   fs.unlink(path.join(ATTACHMENTS_DIR, att.fileName), () => {});
 }

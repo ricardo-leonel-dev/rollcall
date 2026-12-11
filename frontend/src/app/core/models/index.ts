@@ -24,7 +24,7 @@ export interface Course {
   id: number;
   name: string;
   fullName: string | null;
-  paralelo: string | null;
+  section: string | null;
   shift: string;
   isActive: boolean;
 }
@@ -41,6 +41,66 @@ export interface CitationReason {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+}
+
+export interface WithdrawalReason {
+  id: number;
+  institutionId: number;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+// How much of a withdrawn student's records keep counting in the reports.
+export type StatsVisibility = 'until_withdrawal' | 'until_quarter_start' | 'whole_year';
+
+export interface CreateStudentWithdrawalPayload {
+  enrollmentId: number;
+  withdrawalDate: string;
+  reasonId: number;
+  notes: string | null;
+  statsVisibility: StatsVisibility;
+}
+
+export interface WithdrawalActor {
+  id: number;
+  fullName: string | null;
+}
+
+export interface WithdrawalItem {
+  id: number;
+  enrollmentId: number;
+  studentId: number;
+  studentName: string;
+  idNumber: string | null;
+  courseId: number;
+  courseName: string;
+  academicYearId: number;
+  academicYear: string;
+  withdrawalDate: string;
+  reason: { id: number; name: string };
+  notes: string | null;
+  statsVisibility: StatsVisibility;
+  withdrawnAt: string;
+  withdrawnBy: WithdrawalActor | null;
+  revertedAt: string | null;
+  revertedBy: WithdrawalActor | null;
+}
+
+// How many students left the institution for each reason, and how many left
+// in total.
+export interface WithdrawalReasonCount {
+  reasonId: number;
+  reasonName: string;
+  count: number;
+}
+
+export interface WithdrawalStats {
+  total: number;
+  byReason: WithdrawalReasonCount[];
 }
 
 export interface CourseAcademicYear {
@@ -84,7 +144,6 @@ export interface Enrollment {
   gender: string | null;
   birthDate: string | null;
   age: number | null;
-  isEnrolled: boolean;
   studentPhone: string | null;
   studentEmail: string | null;
   guardianId: number | null;
@@ -152,6 +211,15 @@ export interface StudentJustificationSummaryItem {
   absenceDates: string[];
 }
 
+export interface StudentCitationSummaryItem {
+  id: number;
+  date: string;
+  time: string;
+  status: 'pending' | 'closed';
+  reasons: string[];
+  createdAt: string;
+}
+
 export interface StudentHistorySummary {
   enrollment: {
     enrollmentId: number;
@@ -166,17 +234,34 @@ export interface StudentHistorySummary {
   absences: { total: number; items: StudentHistorySummaryItem[] };
   tardies: { total: number; items: StudentHistorySummaryItem[] };
   justifications: { total: number; items: StudentJustificationSummaryItem[] };
-  citations: { status: 'not_implemented' };
+  citations: { total: number; items: StudentCitationSummaryItem[] };
 }
 
 export interface TimelineEvent {
-  type: 'enrollment' | 'absence' | 'tardy' | 'justification';
+  type: 'enrollment' | 'absence' | 'tardy' | 'justification' | 'citation' | 'withdrawal' | 'reinstatement';
   recordedAt: string;
   occurredAt: string | null;
   title: string;
   description: string;
   createdByName: string | null;
   origin: string | null;
+}
+
+export interface AuditEventItem {
+  id: number;
+  eventType: string;
+  entityType: string;
+  entityId: number | null;
+  actorUserId: number | null;
+  actorUsername: string | null;
+  actorName: string | null;
+  payload: Record<string, unknown>;
+  occurredAt: string;
+}
+
+export interface AuditEventPage {
+  items: AuditEventItem[];
+  nextBeforeId: number | null;
 }
 
 export interface DashboardSummary {
@@ -247,14 +332,19 @@ export interface Role {
   isActive: boolean;
 }
 
-export interface RolePermission {
-  id: number;
-  roleId: number;
+// What the caller may do on one resource: GET /api/permissions/me answers
+// with these rows, without the role they come from.
+export interface EffectivePermission {
   resource: string;
   canRead: boolean;
   canCreate: boolean;
   canUpdate: boolean;
   canDelete: boolean;
+}
+
+export interface RolePermission extends EffectivePermission {
+  id: number;
+  roleId: number;
 }
 
 export interface AuthResponse {
@@ -320,6 +410,16 @@ export interface PhotoAbsencePreview {
   matched:  PhotoAbsenceItem[];
   notFound: string[];
   total:    number;
+}
+
+export interface RosterImportResult {
+  coursesProcessed: number;
+  studentsCreated: number;
+  studentsUpdated: number;
+  enrollmentsCreated: number;
+  enrollmentsUpdated: number;
+  guardiansUpdated: number;
+  errors: string[];
 }
 
 export interface NotificationTemplatePlaceholder {

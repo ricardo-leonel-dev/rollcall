@@ -82,7 +82,7 @@ services:
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - DB_SCHEMA=${DB_SCHEMA}
-      - JWT_SECRET=${JWT_SECRET}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET es obligatoria}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN}
       - EXCEL_SERVICE_URL=http://excel-service:8002
       - WHISPER_URL=${WHISPER_URL}
@@ -92,6 +92,7 @@ services:
       - REDIS_URL=redis://redis:6379
       - BULL_BOARD_USER=${BULL_BOARD_USER}
       - BULL_BOARD_PASS=${BULL_BOARD_PASS}
+      - CLIENT_IP_HEADER=${CLIENT_IP_HEADER:-}
       - NODE_ENV=production
     depends_on:
       postgres:

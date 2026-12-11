@@ -5,17 +5,19 @@
 
 ## Current state (read this first)
 
-This project has **no automated test suite** yet (no `*.spec.ts`/`*.test.ts`
-files, no test script in `package.json`). `.harness.json`'s `verify_command`
-is intentionally left **empty** until a real test framework is added —
-`init.sh` will skip verification with a `[WARN]`, not a failure. Until then,
-"verified" means Level 1 (build) + Level 3 (manual smoke test) below, not an
-automated pass. Say explicitly that a change was build-checked and manually
-smoke-tested, not unit-tested.
+This project **has an automated test suite**: the `*.test.ts` files under
+`tests/`, run by Node's built-in `node:test` runner. There is **no `test`
+script in `package.json`** — the suite is run with `bash tests/run.sh` from
+`backend/` (not from the `ai-personal/` repo root). One file,
+`tests/institutions-stats.test.ts`, is not in `run.sh` and runs on its own
+with `bash tests/run-institutions.sh` (see Level 2). `.harness.json`'s `verify_command` is deliberately left
+**empty** (the suite needs a live Postgres): `init.sh` skips verification
+with a `[WARN]`, not a failure. "Verified" means Level 1 (build) + Level 2
+(automated suite) + Level 4 (manual smoke test) below.
 
 ## Verification Levels
 
-### Level 1 — Build check (mandatory, stands in for unit tests today)
+### Level 1 — Build check (mandatory)
 
 ```bash
 pnpm run build
@@ -24,13 +26,35 @@ pnpm run build
 This runs `tsc` with `strict: true` — it catches type errors across the
 whole `src/` tree. It does **not** verify runtime behavior (no DB
 connection, no route is actually invoked). Run it after every change before
-calling a feature done.
+calling a feature done. Level 2 below is the automated pass; the build
+check stays required because it is much faster than the suite.
 
-If a real unit test suite is added later, set `.harness.json`'s
-`verify_command` to that command and update this section — it then becomes
-the mandatory Level 1 check instead of `pnpm run build`.
+### Level 2 — Automated test suite (against the real DB)
 
-### Level 2 — Integration check (against the real API + DB)
+```bash
+cd backend
+timeout 580 bash tests/run.sh
+bash tests/run-institutions.sh   # institutions-stats.test.ts, not in run.sh
+```
+
+Always wrap the suite in `timeout`: a failing `after` hook can leave
+`node --test` hanging indefinitely instead of exiting red.
+
+`tests/run.sh` compiles the tests to `/tmp/test-build` with `tsc`, then
+runs the compiled `.js` with Node's built-in `node --test` runner
+(`--test-concurrency=1`). It has no per-file flag: to run a single file,
+edit the lists in `tests/run.sh`.
+
+The tests boot the **real** Express app (`tests/helpers/test-app.ts`) and
+the **real** `AppDataSource` against the **real** Postgres — `DATABASE_URL`
+and `DB_SCHEMA` come from `.env`; `AppDataSource` is never mocked. When
+reporting a run, quote the pass/fail count you observed.
+
+Both scripts write to a fixed path (`/tmp/test-build`,
+`/tmp/test-build-inst`), so two worktrees must not run the suite at the
+same time — they overwrite each other's build.
+
+### Level 3 — Integration check (against the real API + DB)
 
 From the repo root (`ai-personal/`), bring up the full stack:
 
@@ -57,7 +81,7 @@ JWT (`Authorization: Bearer <token>`) to hit a protected route and confirm
 the response shape matches the relevant `entities/`/service return type —
 not a mock.
 
-### Level 3 — Manual Smoke Test (recommended before closing a session)
+### Level 4 — Manual Smoke Test (recommended before closing a session)
 
 1. `docker compose up --build`.
 2. Log in via the API (above) or through the frontend at `http://localhost`.
@@ -69,13 +93,51 @@ not a mock.
    job and confirm the corresponding row lands in its log table
    (`voice_absence_logs`/equivalent) with `status: 'completed'`.
 
+### Level 5 — Collation check before applying the student roster ordering
+
+The student roster is ordered with the `es-EC-x-icu` collation, so that
+database has to provide it before the migration that assigns it is
+applied. Check it first — the migration refuses to run when the collation
+is missing:
+
+```bash
+psql "$DATABASE_URL" -c "SELECT collname FROM pg_collation WHERE collname = 'es-EC-x-icu';"
+```
+
+The query must return exactly one row (`es-EC-x-icu`). If it returns
+nothing, the database has no ICU collation available and the migration
+must not be applied.
+
+To see which collation the column is using right now:
+
+```bash
+psql "$DATABASE_URL" -c "
+SELECT a.attname, c.collname
+  FROM pg_attribute a
+  JOIN pg_class t ON t.oid = a.attrelid
+  JOIN pg_namespace n ON n.oid = t.relnamespace
+  LEFT JOIN pg_collation c ON c.oid = a.attcollation
+ WHERE n.nspname = 'attendance'
+   AND t.relname = 'students'
+   AND a.attname = 'name';"
+```
+
+And to apply the migration:
+
+```bash
+psql "$DATABASE_URL" -f postgres/34_students_name_es_ec_collation.sql
+```
+
+These commands are documented here only. They are run by hand against
+Supabase; no test, script or automated job applies them.
+
 ## Anti-patterns (do not do)
 
 - "I added the feature, it should work." → missing executable proof (at
   minimum, a passing `pnpm run build` plus a described manual/API smoke
   test).
-- Claiming "tests pass" when there is no test suite — there isn't one yet;
-  say what was actually checked.
+- Claiming "tests pass" without running `bash tests/run.sh` — the suite
+  exists; run it and quote the count you observed.
 - Testing a service function by calling it directly with a mocked
   `AppDataSource` instead of hitting the real endpoint against Postgres.
 - Marking a feature `done` when `pnpm run build` fails, or when a soft
@@ -87,8 +149,9 @@ not a mock.
 ./init.sh   # must end with [OK] Environment ready
 ```
 
-`init.sh`'s verification step will `[WARN]` (not fail) since
-`verify_command` is unset — that WARN is expected right now, not a signal to
-skip `pnpm run build`. Run it manually and confirm it's clean before logging
-out. If it's red, do not close the session as `done` — record the blocker
-and set the feature's status to `blocked` instead.
+`init.sh`'s verification step will `[WARN]` (not fail) because
+`verify_command` is deliberately empty — that WARN is by design, not a
+signal to skip the build check or the suite. Run `pnpm run build` and
+`bash tests/run.sh` (plus `tests/run-institutions.sh`) manually and confirm they are clean before logging
+out. If either is red, do not close the session as `done` — record the
+blocker and set the feature's status to `blocked` instead.

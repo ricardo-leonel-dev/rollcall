@@ -40,6 +40,25 @@ export function requirePermission(resource: string, action: Action) {
   };
 }
 
+// Platform-level writes that no role may delegate through role_permissions:
+// the decision depends only on the verified JWT's role name, so a grant on a
+// resource can never open the door.
+export function requireSuperadmin(message: string) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      res.status(401).json({ error: 'No autenticado' });
+      return;
+    }
+
+    if (req.user.roleName !== 'superadmin') {
+      res.status(403).json({ error: message });
+      return;
+    }
+
+    next();
+  };
+}
+
 export function requireAnyPermission(checks: Check[]) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {

@@ -43,6 +43,9 @@ export function errorMiddleware(err: unknown, req: Request, res: Response, _next
       return;
     }
     const conflict = (err as HttpError & { conflict?: unknown }).conflict;
+    // A blocked login answers how long the client has to wait.
+    const retryAfter = (err as HttpError & { retryAfter?: unknown }).retryAfter;
+    if (typeof retryAfter === 'number') res.set('Retry-After', String(retryAfter));
     res.status((err as HttpError).status ?? 500).json({
       error: err.message,
       ...(conflict !== undefined ? { conflict } : {}),

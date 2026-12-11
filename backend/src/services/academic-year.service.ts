@@ -1,9 +1,9 @@
 import { IsNull } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { AcademicYear } from '../entities/AcademicYear';
-import { Enrollment } from '../entities/Enrollment';
-import { cascadeSoftDeleteEnrollment } from './enrollment.service';
-import { assertQuartersFitAcademicYearRange, cascadeSoftDeleteQuarters, seedQuarters } from './quarter.service';
+import { lockOwner } from './enrollment.service';
+import { assertQuartersFitAcademicYearRange, lockYearQuarters, seedQuarters, softDeleteUntouchedQuarters } from './quarter.service';
+import { assertOwnerHasNoRelatedData } from './owner-related-data';
 
 const repo = () => AppDataSource.getRepository(AcademicYear);
 
@@ -64,12 +64,18 @@ export async function update(institutionId: number, id: number, data: Partial<{ 
   return repo().save(ay);
 }
 
+// The year is locked first and its live quarters next, so a writer of
+// related data (an enrollment, a link, a course assignment) or of a quarter
+// either lands before those locks — and is seen by the check — or waits for
+// the delete to end. A year with related data is not deleted at all; a year
+// without it takes its untouched quarters with it.
 export async function remove(institutionId: number, id: number) {
   await findById(institutionId, id);
   await AppDataSource.transaction(async (em) => {
-    const enrollments = await em.find(Enrollment, { where: { academicYearId: id, deletedAt: IsNull() } });
-    for (const e of enrollments) await cascadeSoftDeleteEnrollment(em, e.id);
-    await cascadeSoftDeleteQuarters(em, id);
+    await lockOwner(em, 'academicYear', id, institutionId, 'UPDATE');
+    await lockYearQuarters(em, id);
+    await assertOwnerHasNoRelatedData(em, 'academicYear', id);
+    await softDeleteUntouchedQuarters(em, id);
     await em.update(AcademicYear, { id }, { deletedAt: new Date(), isActive: false });
   });
 }

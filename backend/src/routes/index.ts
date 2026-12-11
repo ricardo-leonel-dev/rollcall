@@ -14,6 +14,7 @@ import enrollmentRouter      from '../controllers/enrollment.controller';
 import absenceRouter         from '../controllers/absence.controller';
 import justificationRouter   from '../controllers/justification.controller';
 import roleRouter            from '../controllers/role.controller';
+import permissionRouter      from '../controllers/permission.controller';
 import userRouter            from '../controllers/user.controller';
 import dashboardRouter       from '../controllers/dashboard.controller';
 import importRouter          from '../controllers/import.controller';
@@ -25,6 +26,9 @@ import jobsRouter            from '../controllers/jobs.controller';
 import notificationTemplateRouter from '../controllers/notification-template.controller';
 import citationReasonRouter    from '../controllers/citation-reason.controller';
 import citationRouter           from '../controllers/citation.controller';
+import withdrawalReasonRouter   from '../controllers/withdrawal-reason.controller';
+import studentWithdrawalRouter from '../controllers/student-withdrawal.controller';
+import auditEventRouter       from '../controllers/audit-event.controller';
 
 const router = Router();
 
@@ -49,6 +53,7 @@ router.use('/enrollments',          enrollmentRouter);
 router.use('/absences',             absenceRouter);
 router.use('/justifications',       justificationRouter);
 router.use('/roles',                roleRouter);  // includes /roles/permissions/:roleId
+router.use('/permissions',          permissionRouter);  // includes /permissions/me
 router.use('/users',                userRouter);
 router.use('/dashboard',            dashboardRouter);
 router.use('/import',               importRouter);
@@ -60,5 +65,8 @@ router.use('/jobs',                 jobsRouter);
 router.use('/notification-templates', notificationTemplateRouter);
 router.use('/citation-reasons',      citationReasonRouter);
 router.use('/citations',             citationRouter);
+router.use('/withdrawal-reasons',    withdrawalReasonRouter);
+router.use('/student-withdrawals',   studentWithdrawalRouter);
+router.use('/audit-events',         auditEventRouter);
 
 export default router;

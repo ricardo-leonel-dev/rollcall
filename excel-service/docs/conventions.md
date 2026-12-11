@@ -21,16 +21,18 @@
 | Construct | Convention | Example |
 |---|---|---|
 | Generic/infra function | English, `camelCase` (unexported — nothing in this package is exported, there's no importable API) | `parseCourseIDs`, `mergeWorkbooks`, `sanitizeFilename`, `stripExternalLinks` |
-| Domain/template function | Spanish, `camelCase` — mirrors the vocabulary of the `.xlsx` template and the school domain it fills in | `escribirNomina`, `escribirFirmas`, `escribirGradoYJornada`, `gradoDesdeAbreviado`, `diasHabiles` |
+| Domain/template function | English, `camelCase` — same rule as every other identifier, even when it fills a Spanish-language part of the `.xlsx` template | `writeRoster`, `writeSigners`, `writeGradeAndShift`, `gradeFromAbbreviation`, `businessDays` |
 | Internal struct | Unexported `camelCase` | `courseData`, `absenceRecord`, `rosterStudent` |
 | Exported struct (JSON payload) | `PascalCase` — only used where a type crosses the HTTP JSON boundary | `Signer` (decoded from the `signers` query param) |
 | HTTP error strings | English, sent verbatim via `http.Error` | `"Invalid date format. Use YYYY-MM-DD"` |
-| Package-level constant/regex | grouped in a `const (...)`/`var (...)` block near first use, not all hoisted to the top of the file | `filaInicialNomina`/`filaFinalNomina` above `courseData`; `reGradeOrdinal` above `gradoDesdeAbreviado` |
+| Package-level constant/regex | grouped in a `const (...)`/`var (...)` block near first use, not all hoisted to the top of the file | `rosterFirstRow`/`rosterLastRow` above `courseData`; `reGradeOrdinal` above `gradeFromAbbreviation` |
 
-Comments and identifiers are **not** uniformly English or Spanish — match
-whichever the surrounding function already uses (Spanish for
-template/domain logic close to the `.xlsx` structure, English for generic
-infrastructure) rather than "fixing" one to match the other.
+Identifiers (functions, types, struct fields, constants, variables, test
+names) are **always English**, including domain/template logic. Comments may
+be in English or Spanish — match whichever the surrounding code already uses
+rather than translating one to match the other. Text written into the
+`.xlsx` (e.g. `RETIRADO`, month names), SQL column names/aliases and HTTP
+query parameters keep their existing spelling.
 
 ## File Structure
 
@@ -41,12 +43,20 @@ ordered within each group.
 
 ## Tests
 
-- **Test file location/naming:** none exist yet — no `*_test.go` files.
-- **Test framework:** none set up; would be Go's built-in `testing` package
-  (`go test ./...`) if added — `names.go`'s pure helpers
-  (`normalizeName`/`wordSet`/`matchName`) are the obvious first candidate,
-  since they have no DB/HTTP dependency.
-- **Fixture/isolation convention:** N/A until tests exist.
+- **Test file location/naming:** `export_test.go` at the repo root — same flat
+  `package main` as the code under test (no `_test` package suffix). Test
+  names are English and describe the behavior under test:
+  `TestProcessCourse_<Behavior>`.
+- **Test framework:** Go's built-in `testing` package (`go test ./...`), no
+  third-party assertion library — assert with plain `if` plus
+  `t.Fatalf`/`t.Errorf`. Use `go test -count=1 ./...` to bypass the test
+  cache when the suite must actually re-run.
+- **Fixture/isolation convention:** fixtures are built in memory (e.g.
+  `buildSyntheticTrimesterWorkbook`) or reuse the real
+  `plantilla_asistencia.xlsx` from the repo root; generated output always
+  goes to `t.TempDir()`, never to a fixed path. Tests assert on the produced
+  `.xlsx` (cell values and styles via `excelize`, comments via the
+  `xl/comments*.xml` part), not on internal bookkeeping.
 
 ## Error Handling
 

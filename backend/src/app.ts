@@ -15,6 +15,7 @@ import { startVoiceAbsenceWorker } from './workers/voice-absence.worker';
 import { startPhotoAbsenceWorker } from './workers/photo-absence.worker';
 import { authMiddleware } from './middleware/auth.middleware';
 import { serverAdapter, bullBoardCookieAuth, createQueueSession } from './controllers/bull-board';
+import { jwtSecretProblem, JWT_SECRET_MIN_LENGTH } from './jwt-secret';
 
 const app = express();
 
@@ -42,6 +43,14 @@ app.use(errorMiddleware);
 const PORT = process.env.PORT || 3000;
 
 async function bootstrap() {
+  const jwtProblem = jwtSecretProblem(process.env.JWT_SECRET);
+  if (jwtProblem) {
+    console.error(
+      `[config] ${jwtProblem}. Defínela en .env con al menos ${JWT_SECRET_MIN_LENGTH} caracteres aleatorios (p. ej. openssl rand -hex 32).`,
+    );
+    process.exit(1);
+  }
+
   try {
     await AppDataSource.initialize();
     console.log('[db] Conexión establecida');

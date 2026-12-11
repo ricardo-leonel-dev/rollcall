@@ -2,6 +2,8 @@ import { EntityManager, IsNull } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { AcademicYear } from '../entities/AcademicYear';
 import { Quarter } from '../entities/Quarter';
+import { lockOwner } from './enrollment.service';
+import { QUARTER_TOUCHED_SQL } from './owner-related-data';
 
 const repo = () => AppDataSource.getRepository(Quarter);
 
@@ -125,6 +127,10 @@ export async function create(institutionId: number, data: {
       where: { institutionId, isActive: true, deletedAt: IsNull() },
     });
     if (!ay) throw Object.assign(new Error('No hay año lectivo activo'), { status: 404 });
+    // The year is read again under a shared lock: a delete of it running at
+    // the same time either finished first (this quarter is refused) or waits
+    // for the quarter to be written.
+    await lockOwner(em, 'academicYear', ay.id, institutionId, 'SHARE');
 
     const sequenceNumber = data.sequenceNumber !== undefined
       ? assertValidSequenceNumber(data.sequenceNumber)
@@ -202,8 +208,25 @@ export async function seedQuarters(em: EntityManager, academicYearId: number): P
   await em.save(quarters);
 }
 
-export async function cascadeSoftDeleteQuarters(em: EntityManager, academicYearId: number): Promise<void> {
-  await em.update(Quarter, { academicYearId, deletedAt: IsNull() }, { deletedAt: new Date(), isActive: false });
+// Locks every live quarter of the year, one statement in id order: an edit
+// in flight makes the delete wait, and once it commits the check of the
+// related data sees the new values.
+export async function lockYearQuarters(em: EntityManager, academicYearId: number): Promise<void> {
+  await em.query(
+    `SELECT id FROM quarters WHERE academic_year_id = $1 AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
+    [academicYearId],
+  );
+}
+
+// Soft-deletes the live quarters of the year that nobody touched, so no live
+// quarter is left pointing at a deleted year.
+export async function softDeleteUntouchedQuarters(em: EntityManager, academicYearId: number): Promise<void> {
+  await em.query(
+    `UPDATE quarters SET deleted_at = now(), is_active = false
+      WHERE academic_year_id = $1 AND deleted_at IS NULL
+        AND id IN (SELECT id FROM quarters q WHERE q.academic_year_id = $1 AND NOT (${QUARTER_TOUCHED_SQL}))`,
+    [academicYearId],
+  );
 }
 
 export async function assertQuartersFitAcademicYearRange(em: EntityManager, academicYearId: number, startDate: string | null, endDate: string | null): Promise<void> {

@@ -11,7 +11,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom, map } from 'rxjs';
-import { AcademicYear, Course, User, Role, RolePermission, Institution, Quarter, CitationReason } from '../../core/models/index';
+import { AcademicYear, Course, User, Role, RolePermission, Institution, Quarter, CitationReason, WithdrawalReason, RosterImportResult, EffectivePermission } from '../../core/models/index';
 import { AuthService } from '../../core/services/auth.service';
 import { InstitutionContextService } from '../../core/services/institution-context.service';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
@@ -21,16 +21,32 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
 import { SealAvatarComponent } from '../../shared/components/seal-avatar/seal-avatar.component';
 import { CITATION_REASON_SEVERITY_OPTIONS, citationReasonSeverityBadgeClass } from '../../shared/utils/citation-reason.util';
+import { NO_FLAGS, ResourceFlags, loadOwnReadPermission, resolveResourcePermissions } from '../../shared/utils/permission.util';
 import { dateStringToDate, dateToDateString } from '../../shared/utils/date.util';
+import { withdrawalReasonsUrl } from '../../shared/utils/withdrawal.util';
+import { courseValueLabels, moduleValueLabels } from '../../shared/utils/user-audit-event.util';
+import {
+  ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE,
+  COURSE_DELETE_CONFIRM_MESSAGE,
+  deleteThenReload,
+  deleteTargetUrl,
+  superadminDeleteFailureMessage,
+} from '../../shared/utils/delete-conflict.util';
+import { rosterImportFeedback } from '../../shared/utils/roster-import.util';
+import { roleFailureMessage } from '../../shared/utils/role-permissions.util';
+import { adminTabRedirect } from '../../shared/utils/platform-audit-event.util';
 import { InstitutionDialogComponent } from './institution-dialog.component';
+import { PlatformAuditEventsComponent } from './platform-audit-events.component';
 import { AcademicYearDialogComponent, AcademicYearDialogResult } from './academic-year-dialog.component';
 import { QuartersDialogComponent, QuartersDialogResult } from './quarters-dialog.component';
 import { CourseDialogComponent } from './course-dialog.component';
 import { CitationReasonDialogComponent, CitationReasonDialogData } from './citation-reason-dialog.component';
+import { WithdrawalReasonDialogComponent, WithdrawalReasonDialogData } from './withdrawal-reason-dialog.component';
 import { UserDialogComponent } from './user-dialog.component';
 import { UserPermissionsDialogComponent } from './user-permissions-dialog.component';
+import { UserActivityDialogComponent } from './user-activity-dialog.component';
 import { RoleDialogComponent } from './role-dialog.component';
-import { MODULE_KEYS } from '../../core/nav-items';
+import { MODULE_KEYS, MODULE_TREE } from '../../core/nav-items';
 
 export const ADMIN_TAB_CHAPTER_NUMERAL: Record<string, string> = {
   users: 'I',
@@ -38,8 +54,10 @@ export const ADMIN_TAB_CHAPTER_NUMERAL: Record<string, string> = {
   years: 'III',
   permissions: 'IV',
   'citation-reasons': 'V',
-  roster: 'VI',
-  institutions: 'VII',
+  'withdrawal-reasons': 'VI',
+  roster: 'VII',
+  institutions: 'VIII',
+  'platform-events': 'IX',
 };
 
 export const ADMIN_TAB_EYEBROW_SUFFIX: Record<string, string> = {
@@ -48,8 +66,10 @@ export const ADMIN_TAB_EYEBROW_SUFFIX: Record<string, string> = {
   years: 'Calendario académico',
   permissions: 'Permisos',
   'citation-reasons': 'Motivos de citación',
+  'withdrawal-reasons': 'Motivos de retiro',
   roster: 'Importar nómina',
   institutions: 'Instituciones del sistema',
+  'platform-events': 'Eventos de plataforma',
 };
 
 export const ADMIN_TAB_TITLE: Record<string, string> = {
@@ -58,8 +78,10 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
   years: 'Años lectivos',
   permissions: 'Permisos',
   'citation-reasons': 'Motivos de citación',
+  'withdrawal-reasons': 'Motivos de retiro',
   roster: 'Importar nómina',
   institutions: 'Instituciones',
+  'platform-events': 'Eventos de plataforma',
 };
 
 @Component({
@@ -67,7 +89,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatFormFieldModule, MatSelectModule,
             MatInputModule, MatButtonModule, MatIconModule, MatCheckboxModule,
-            ChapterHeaderComponent, SealAvatarComponent],
+            ChapterHeaderComponent, SealAvatarComponent, PlatformAuditEventsComponent],
   styles: [`
     .tab-content { padding: 20px; }
     .admin-row {
@@ -244,32 +266,37 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
     /* Cuaderno folio for Cursos tab (feature 34): same double-filete +
        right-aligned register-count rhythm as .users-folio, but kept
        self-contained so the Cursos list can move independently of the
-       Usuarios list. .courses-folio / .citation-reasons-folio / .users-folio
+       Usuarios list. .courses-folio / .citation-reasons-folio /
+       .withdrawal-reasons-folio / .users-folio
        share the same geometry — comma-grouped below so we don't pay the
        CSS budget three times over for identical rules. Each wrapper class
        is still its own scope (no users-folio reuse), so each list can
        move independently. Severity badges in Motivos (this tab) stay on
        .badge-F/.badge-AT/.badge-J — NOT replaced by a folio class. */
     .courses-folio,
-    .citation-reasons-folio {
+    .citation-reasons-folio,
+    .withdrawal-reasons-folio {
       display: flex;
       flex-direction: column;
       gap: 3px;
       min-width: 0;
     }
     .courses-folio .filete-ink,
-    .citation-reasons-folio .filete-ink {
+    .citation-reasons-folio .filete-ink,
+    .withdrawal-reasons-folio .filete-ink {
       height: 1px;
       background: var(--ink);
       opacity: .55;
     }
     .courses-folio .filete-border,
-    .citation-reasons-folio .filete-border {
+    .citation-reasons-folio .filete-border,
+    .withdrawal-reasons-folio .filete-border {
       height: 1px;
       background: var(--border);
     }
     .courses-folio-text,
-    .citation-reasons-folio-text {
+    .citation-reasons-folio-text,
+    .withdrawal-reasons-folio-text {
       font-family: 'Nunito', sans-serif;
       font-size: 11px;
       font-weight: 600;
@@ -280,7 +307,8 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
       text-align: right;
     }
     .courses-folio-text b,
-    .citation-reasons-folio-text b {
+    .citation-reasons-folio-text b,
+    .withdrawal-reasons-folio-text b {
       color: var(--ink);
       font-weight: 800;
       font-size: 13px;
@@ -436,6 +464,13 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
         </div>
       }
 
+      <!-- EVENTOS DE PLATAFORMA (solo superadmin) -->
+      @if (activeTab() === 'platform-events' && auth.isSuperAdmin()) {
+        <div class="tab-content">
+          <app-platform-audit-events />
+        </div>
+      }
+
       <!-- AÑOS LECTIVOS -->
       @if (activeTab() === 'years') {
         <div class="tab-content">
@@ -493,7 +528,9 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                   <button mat-icon-button style="color:var(--accent)" title="Marcar como año activo" (click)="activateYear(y.id)"><mat-icon>check_circle</mat-icon></button>
                 }
                 <button mat-icon-button style="color:var(--muted-strong)" (click)="openYearDialog(y)"><mat-icon>edit</mat-icon></button>
-                <button mat-icon-button style="color:#b91c1c" (click)="deleteYear(y.id)"><mat-icon>delete_outline</mat-icon></button>
+                @if (auth.isSuperAdmin()) {
+                  <button mat-icon-button style="color:#b91c1c" aria-label="Eliminar año lectivo" (click)="deleteYear(y.id)"><mat-icon>delete_outline</mat-icon></button>
+                }
               </div>
             </div>
           }
@@ -530,11 +567,13 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                   <tr>
                     <td style="color:var(--muted);width:36px">{{i+1}}</td>
                     <td style="font-weight:500">{{c.name}}</td>
-                    <td>{{c.paralelo || '—'}}</td>
+                    <td>{{c.section || '—'}}</td>
                     <td><span class="badge-info">{{c.shift}}</span></td>
                     <td>
                       <button mat-icon-button style="color:var(--muted-strong)" (click)="openCourseDialog(c)"><mat-icon>edit</mat-icon></button>
-                      <button mat-icon-button style="color:#b91c1c" (click)="deleteCourse(c.id)"><mat-icon>delete_outline</mat-icon></button>
+                      @if (auth.isSuperAdmin()) {
+                        <button mat-icon-button style="color:#b91c1c" aria-label="Eliminar curso" (click)="deleteCourse(c.id)"><mat-icon>delete_outline</mat-icon></button>
+                      }
                     </td>
                   </tr>
                 }
@@ -546,12 +585,14 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
               <div class="admin-row">
                 <div>
                   <div style="font-weight:600">{{c.name}}</div>
-                  <div style="font-size:12px;color:var(--muted)">{{c.paralelo ? 'Paralelo ' + c.paralelo : ''}}</div>
+                  <div style="font-size:12px;color:var(--muted)">{{c.section ? 'Paralelo ' + c.section : ''}}</div>
                   <span class="badge-info" style="margin-top:4px;display:inline-block">{{c.shift}}</span>
                 </div>
                 <div class="admin-row-actions">
                   <button mat-icon-button style="color:var(--muted-strong)" (click)="openCourseDialog(c)"><mat-icon>edit</mat-icon></button>
-                  <button mat-icon-button style="color:#b91c1c" (click)="deleteCourse(c.id)"><mat-icon>delete_outline</mat-icon></button>
+                  @if (auth.isSuperAdmin()) {
+                    <button mat-icon-button style="color:#b91c1c" aria-label="Eliminar curso" (click)="deleteCourse(c.id)"><mat-icon>delete_outline</mat-icon></button>
+                  }
                 </div>
               </div>
             }
@@ -612,6 +653,82 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
               </div>
             }
           </div>
+        </div>
+      }
+
+      <!-- MOTIVOS DE RETIRO -->
+      @if (activeTab() === 'withdrawal-reasons') {
+        <div class="tab-content">
+          <!-- Cuaderno folio: same double filete + register count as the
+               sibling lists, with the singular/plural grammar of the
+               catalog ("1 motivo" / "N motivos"). -->
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px;gap:12px;flex-wrap:wrap">
+            @if (withdrawalReasonFlags().canCreate) {
+              <button mat-flat-button color="primary" (click)="openWithdrawalReasonDialog()">
+                <mat-icon>add</mat-icon> Agregar motivo
+              </button>
+            }
+            <div class="withdrawal-reasons-folio" style="margin-left:auto">
+              <div class="filete-ink"></div>
+              <div class="filete-border"></div>
+              <div class="withdrawal-reasons-folio-text">
+                Registros: <b>{{ withdrawalReasons().length }}</b> {{ withdrawalReasons().length === 1 ? 'motivo' : 'motivos' }}
+              </div>
+            </div>
+          </div>
+          @if (withdrawalReasons().length) {
+            <div class="data-table-wrap hidden md:block">
+              <table class="data-table">
+                <thead><tr>
+                  <th>Nombre</th>
+                  <th>Descripción</th>
+                  @if (withdrawalReasonFlags().canUpdate || withdrawalReasonFlags().canDelete) {
+                    <th></th>
+                  }
+                </tr></thead>
+                <tbody>
+                  @for (r of withdrawalReasons(); track r.id) {
+                    <tr>
+                      <td style="font-weight:500">{{r.name}}</td>
+                      <td style="color:var(--muted-strong)">{{r.description || '—'}}</td>
+                      @if (withdrawalReasonFlags().canUpdate || withdrawalReasonFlags().canDelete) {
+                        <td>
+                          @if (withdrawalReasonFlags().canUpdate) {
+                            <button mat-icon-button style="color:var(--muted-strong)" aria-label="Editar motivo" (click)="openWithdrawalReasonDialog(r)"><mat-icon>edit</mat-icon></button>
+                          }
+                          @if (withdrawalReasonFlags().canDelete) {
+                            <button mat-icon-button style="color:#b91c1c" aria-label="Eliminar motivo" (click)="deleteWithdrawalReason(r.id)"><mat-icon>delete_outline</mat-icon></button>
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <div class="md:hidden">
+              @for (r of withdrawalReasons(); track r.id) {
+                <div class="admin-row">
+                  <div>
+                    <div style="font-weight:600">{{r.name}}</div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:4px">{{r.description || '—'}}</div>
+                  </div>
+                  <div class="admin-row-actions">
+                    @if (withdrawalReasonFlags().canUpdate) {
+                      <button mat-icon-button style="color:var(--muted-strong)" aria-label="Editar motivo" (click)="openWithdrawalReasonDialog(r)"><mat-icon>edit</mat-icon></button>
+                    }
+                    @if (withdrawalReasonFlags().canDelete) {
+                      <button mat-icon-button style="color:#b91c1c" aria-label="Eliminar motivo" (click)="deleteWithdrawalReason(r.id)"><mat-icon>delete_outline</mat-icon></button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <p style="padding:24px 0;text-align:center;color:var(--muted-strong);font-size:14px">
+              No hay motivos de retiro registrados.
+            </p>
+          }
         </div>
       }
 
@@ -692,6 +809,9 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                     </td>
                     <td>
                       <div style="display:flex;align-items:center;gap:4px;justify-content:flex-end">
+                        @if (canSeeUserActivity()) {
+                          <button mat-icon-button style="color:var(--muted-strong)" title="Ver actividad" [attr.aria-label]="'Ver actividad de ' + (u.fullName || u.username)" (click)="openActivityDialog(u)"><mat-icon>history</mat-icon></button>
+                        }
                         @if (u.roleName !== 'superadmin') {
                           <button mat-icon-button style="color:var(--muted-strong)" title="Editar usuario" (click)="openUserDialog(u)"><mat-icon>edit</mat-icon></button>
                           <button mat-icon-button style="color:var(--accent)" title="Configurar permisos" (click)="openPermissionsDialog(u)"><mat-icon>manage_accounts</mat-icon></button>
@@ -739,6 +859,9 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                      landscape and tablet portrait. -->
                 <div class="user-card-divider"></div>
                 <div class="admin-row-actions">
+                  @if (canSeeUserActivity()) {
+                    <button mat-icon-button style="color:var(--muted-strong)" title="Ver actividad" [attr.aria-label]="'Ver actividad de ' + (u.fullName || u.username)" (click)="openActivityDialog(u)"><mat-icon>history</mat-icon></button>
+                  }
                   @if (u.roleName !== 'superadmin') {
                     <button mat-icon-button style="color:var(--muted-strong)" (click)="openUserDialog(u)"><mat-icon>edit</mat-icon></button>
                     <button mat-icon-button style="color:var(--accent)" (click)="openPermissionsDialog(u)"><mat-icon>manage_accounts</mat-icon></button>
@@ -761,12 +884,14 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                 @for (r of roles(); track r.id) { <mat-option [value]="r.id">{{r.name}}</mat-option> }
               </mat-select>
             </mat-form-field>
-            @if (selectedRole()) {
-              <button mat-icon-button style="color:var(--muted-strong)" (click)="openRoleDialog(selectedRole()!)"><mat-icon>edit</mat-icon></button>
+            @if (auth.isSuperAdmin()) {
+              @if (selectedRole()) {
+                <button mat-icon-button style="color:var(--muted-strong)" (click)="openRoleDialog(selectedRole()!)"><mat-icon>edit</mat-icon></button>
+              }
+              <button mat-stroked-button color="primary" (click)="openRoleDialog()">
+                <mat-icon>add</mat-icon> Agregar rol
+              </button>
             }
-            <button mat-stroked-button color="primary" (click)="openRoleDialog()">
-              <mat-icon>add</mat-icon> Agregar rol
-            </button>
           </div>
           @if (permissions().length) {
             <div class="data-table-wrap">
@@ -784,18 +909,24 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                   @for (p of permissions(); track p.resource) {
                     <tr>
                       <td style="font-weight:500">{{p.resource}}</td>
-                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canRead" /></td>
-                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canCreate" /></td>
-                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canUpdate" /></td>
-                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canDelete" /></td>
+                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canRead" [disabled]="!auth.isSuperAdmin()" /></td>
+                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canCreate" [disabled]="!auth.isSuperAdmin()" /></td>
+                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canUpdate" [disabled]="!auth.isSuperAdmin()" /></td>
+                      <td style="text-align:center"><mat-checkbox [(ngModel)]="p.canDelete" [disabled]="!auth.isSuperAdmin()" /></td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
-            <button mat-flat-button color="primary" style="margin-top:16px" (click)="savePermissions()">
-              <mat-icon>save</mat-icon> Guardar permisos
-            </button>
+            @if (auth.isSuperAdmin()) {
+              <button mat-flat-button color="primary" style="margin-top:16px" (click)="savePermissions()">
+                <mat-icon>save</mat-icon> Guardar permisos
+              </button>
+            } @else {
+              <p style="color:var(--muted-strong);font-size:13px;margin-top:16px">
+                Solo un superadmin puede crear roles y cambiar sus permisos. Aquí solo puedes consultarlos.
+              </p>
+            }
           }
         </div>
       }
@@ -822,34 +953,41 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
             </div>
           }
 
-          @if (importResult()) {
-            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:20px;margin-top:16px">
-              <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#15803d;margin-bottom:12px">
-                <mat-icon>check_circle</mat-icon> Importación completada
+          @if (importResult(); as result) {
+            <div [style.background]="importFeedback().style.background" [style.border]="importFeedback().style.border" style="border-radius:14px;padding:20px;margin-top:16px">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:12px" [style.color]="importFeedback().style.text">
+                <mat-icon>{{importFeedback().icon}}</mat-icon> {{importFeedback().heading}}
               </div>
+              @if (importFeedback().errors.length > 0) {
+                <ul style="list-style:disc;margin:0 0 12px;padding-left:20px;max-height:220px;overflow:auto;font-size:13px;color:#b45309">
+                  @for (message of importFeedback().errors; track $index) {
+                    <li style="margin-bottom:4px">{{message}}</li>
+                  }
+                </ul>
+              }
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.coursesProcessed}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.coursesProcessed}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Cursos procesados</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.studentsCreated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.studentsCreated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Estudiantes creados</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.studentsUpdated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.studentsUpdated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Actualizados</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.enrollmentsCreated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.enrollmentsCreated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Matrículas creadas</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.enrollmentsUpdated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.enrollmentsUpdated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Matrículas actualizadas</div>
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
-                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{importResult()!.guardiansUpdated}}</div>
+                  <div style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)">{{result.guardiansUpdated}}</div>
                   <div style="font-size:12px;color:var(--muted-strong)">Representantes actualizados</div>
                 </div>
               </div>
@@ -874,11 +1012,17 @@ export class AdminComponent implements OnInit {
   readonly years = this.academicYearContext.years;
   readonly courses = signal<Course[]>([]);
   readonly citationReasons = signal<CitationReason[]>([]);
+  readonly withdrawalReasons = signal<WithdrawalReason[]>([]);
+  readonly withdrawalReasonFlags = signal<ResourceFlags>(NO_FLAGS);
   readonly users = signal<User[]>([]);
   readonly roles = signal<Role[]>([]);
+  // Whether the caller may read the audit: only those who may see the
+  // activity of a user are offered the button that opens it.
+  readonly canSeeUserActivity = signal(false);
   readonly permissions = signal<RolePermission[]>([]);
   readonly importLoading = signal(false);
-  readonly importResult = signal<any>(null);
+  readonly importResult = signal<RosterImportResult | null>(null);
+  readonly importFeedback = computed(() => rosterImportFeedback(this.importResult()));
 
   private readonly _quartersByYear = signal<Map<number, Quarter[]>>(new Map());
   readonly quartersByYear = this._quartersByYear.asReadonly();
@@ -994,9 +1138,11 @@ export class AdminComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    // Default to users tab if no tab param in URL
-    if (!this.route.snapshot.queryParamMap.get('tab')) {
-      await this.router.navigate([], { queryParams: { tab: 'users' }, replaceUrl: true });
+    // Default to users tab if no tab param in URL, and send anyone who is not
+    // a superadmin away from the tabs reserved to them.
+    const redirect = adminTabRedirect(this.route.snapshot.queryParamMap.get('tab'), this.auth.isSuperAdmin());
+    if (redirect) {
+      await this.router.navigate([], { queryParams: { tab: redirect }, replaceUrl: true });
     }
     // For a superadmin, an institution must be selected before any
     // institution-scoped endpoint below will succeed — load/auto-select
@@ -1014,19 +1160,35 @@ export class AdminComponent implements OnInit {
     if (!noInstitutionYet) await this.academicYearContext.load();
     const yearId = this.academicYearContext.selectedId();
     const usersUrl = yearId ? `/api/users?academic_year_id=${yearId}` : '/api/users';
-    const [courses, users, roles, quarters, citationReasons] = await Promise.all([
+    const roleId = this.auth.currentUser()?.roleId ?? null;
+    const [courses, users, roles, quarters, citationReasons, withdrawalReasons, permissionRows] = await Promise.all([
       noInstitutionYet ? Promise.resolve([]) : firstValueFrom(this.http.get<Course[]>('/api/courses')).catch(() => []),
       noInstitutionYet ? Promise.resolve([]) : firstValueFrom(this.http.get<User[]>(usersUrl)).catch(() => []),
       firstValueFrom(this.http.get<Role[]>('/api/roles')),
       noInstitutionYet ? Promise.resolve([] as Quarter[]) : this.quarterService.getAll().catch(() => [] as Quarter[]),
       noInstitutionYet ? Promise.resolve([] as CitationReason[]) : firstValueFrom(this.http.get<CitationReason[]>('/api/citation-reasons')).catch(() => [] as CitationReason[]),
+      noInstitutionYet ? Promise.resolve([] as WithdrawalReason[]) : firstValueFrom(this.http.get<WithdrawalReason[]>(withdrawalReasonsUrl())).catch(() => [] as WithdrawalReason[]),
+      this.auth.isSuperAdmin() || roleId === null
+        ? Promise.resolve(null)
+        : firstValueFrom(this.http.get<RolePermission[]>(`/api/roles/permissions/${roleId}`)).catch(() => null),
     ]);
     this.courses.set(courses);
     this.citationReasons.set(citationReasons);
+    this.withdrawalReasons.set(withdrawalReasons);
+    this.withdrawalReasonFlags.set(
+      resolveResourcePermissions(permissionRows, 'withdrawal-reasons', this.auth.isSuperAdmin()),
+    );
     this.users.set(users); this.roles.set(roles);
     if (!noInstitutionYet && yearId !== null) {
       this.setQuartersForYear(yearId, quarters);
     }
+    // The gate of the audit lives in the utility: the superadmin reads it
+    // without asking, and a request that fails leaves the button hidden.
+    this.canSeeUserActivity.set(await loadOwnReadPermission(
+      url => firstValueFrom(this.http.get<EffectivePermission[]>(url)),
+      'audit-events',
+      this.auth.isSuperAdmin(),
+    ));
   }
 
   openYearDialog(year?: AcademicYear): void {
@@ -1156,11 +1318,21 @@ export class AdminComponent implements OnInit {
   deleteYear(id: number): void {
     this.dialog.open(ConfirmDialogComponent, {
       width: '420px',
-      data: { title: 'Eliminar año lectivo', message: '¿Eliminar este año lectivo? También se eliminarán las matrículas, faltas y justificaciones asociadas a él. Esta acción no se puede deshacer.' },
+      data: { title: 'Eliminar año lectivo', message: ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE },
     }).afterClosed().subscribe(async ok => {
       if (!ok) return;
-      await firstValueFrom(this.http.delete(`/api/academic-years/${id}`));
-      await this.loadAll();
+      // The delete and the reload that follows it are told apart: the record
+      // is already gone when the reload starts, so a failure of the reload
+      // never looks like a delete that did not happen.
+      await deleteThenReload({
+        remove: () => firstValueFrom(this.http.delete(deleteTargetUrl('academicYear', id))),
+        reload: () => this.loadAll(),
+        notify: this.notify,
+        // The delete of an academic year is reserved to the superadmin: a 403
+        // (the role changed while the screen was open) and a 409 (the year
+        // still holds records) both carry the reason of the backend.
+        onDeleteFailure: (err) => this.notify.error(superadminDeleteFailureMessage(err)),
+      });
     });
   }
 
@@ -1176,11 +1348,21 @@ export class AdminComponent implements OnInit {
   deleteCourse(id: number): void {
     this.dialog.open(ConfirmDialogComponent, {
       width: '420px',
-      data: { title: 'Eliminar curso', message: '¿Eliminar este curso? También se eliminarán las matrículas, faltas y justificaciones asociadas a él. Esta acción no se puede deshacer.' },
+      data: { title: 'Eliminar curso', message: COURSE_DELETE_CONFIRM_MESSAGE },
     }).afterClosed().subscribe(async ok => {
       if (!ok) return;
-      await firstValueFrom(this.http.delete(`/api/courses/${id}`));
-      await this.loadAll();
+      // The delete and the reload that follows it are told apart: the record
+      // is already gone when the reload starts, so a failure of the reload
+      // never looks like a delete that did not happen.
+      await deleteThenReload({
+        remove: () => firstValueFrom(this.http.delete(deleteTargetUrl('course', id))),
+        reload: () => this.loadAll(),
+        notify: this.notify,
+        // The delete of a course is reserved to the superadmin: a 403 (the
+        // role changed while the screen was open) and a 409 (the course still
+        // holds records) both carry the reason of the backend.
+        onDeleteFailure: (err) => this.notify.error(superadminDeleteFailureMessage(err)),
+      });
     });
   }
 
@@ -1218,6 +1400,32 @@ export class AdminComponent implements OnInit {
     });
   }
 
+  openWithdrawalReasonDialog(reason?: WithdrawalReason): void {
+    const data: WithdrawalReasonDialogData = { mode: reason ? 'edit' : 'create', reason };
+    this.dialog.open(WithdrawalReasonDialogComponent, {
+      width: '420px',
+      data,
+    }).afterClosed().subscribe(async ok => {
+      if (ok) await this.loadAll();
+    });
+  }
+
+  deleteWithdrawalReason(id: number): void {
+    this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      data: { title: 'Eliminar motivo de retiro', message: '¿Eliminar este motivo de retiro? Ya no aparecerá al retirar estudiantes.' },
+    }).afterClosed().subscribe(async ok => {
+      if (!ok) return;
+      try {
+        await firstValueFrom(this.http.delete(`/api/withdrawal-reasons/${id}`));
+        this.notify.success('Motivo de retiro eliminado');
+        await this.loadAll();
+      } catch (err: any) {
+        this.notify.error(err?.error?.error ?? 'Error al eliminar');
+      }
+    });
+  }
+
   openUserDialog(user?: User): void {
     this.dialog.open(UserDialogComponent, {
       width: '460px',
@@ -1234,6 +1442,25 @@ export class AdminComponent implements OnInit {
       data: { user, courses: this.courses() },
     }).afterClosed().subscribe(async ok => {
       if (ok) await this.loadAll();
+    });
+  }
+
+  // The activity of the user: what the user did, what was changed on the
+  // account and the accesses to it. The courses and the modules travel with
+  // the dialog, so a change of them is said by its name.
+  openActivityDialog(user: User): void {
+    this.dialog.open(UserActivityDialogComponent, {
+      width: '760px',
+      maxWidth: '96vw',
+      maxHeight: '90vh',
+      autoFocus: false,
+      data: {
+        user,
+        valueLabels: {
+          courseIds: courseValueLabels(this.courses()),
+          moduleKeys: moduleValueLabels(MODULE_TREE),
+        },
+      },
     });
   }
 
@@ -1319,8 +1546,12 @@ export class AdminComponent implements OnInit {
 
   async savePermissions(): Promise<void> {
     if (!this.selRole) return;
-    await firstValueFrom(this.http.put(`/api/roles/permissions/${this.selRole}`, this.permissions()));
-    this.notify.success('Permisos guardados');
+    try {
+      await firstValueFrom(this.http.put(`/api/roles/permissions/${this.selRole}`, this.permissions()));
+      this.notify.success('Permisos guardados');
+    } catch (err) {
+      this.notify.error(roleFailureMessage(err, 'Error al guardar los permisos'));
+    }
   }
 
   async onRosterFile(e: Event): Promise<void> {
@@ -1331,9 +1562,14 @@ export class AdminComponent implements OnInit {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const result = await firstValueFrom(this.http.post<any>('/api/import/roster', fd));
+      const result = await firstValueFrom(this.http.post<RosterImportResult>('/api/import/roster', fd));
       this.importResult.set(result);
-      this.notify.success('Nómina importada correctamente', { duration: 3000 });
+      const feedback = rosterImportFeedback(result);
+      if (feedback.toastType === 'warning') {
+        this.notify.warning(feedback.toastMessage, { duration: 5000 });
+      } else {
+        this.notify.success(feedback.toastMessage, { duration: 3000 });
+      }
     } catch (err: any) {
       this.notify.error(err?.error?.error ?? 'Error al importar', { duration: 5000 });
     } finally { this.importLoading.set(false); }
