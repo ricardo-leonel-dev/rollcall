@@ -5,11 +5,104 @@
 @import '@fontsource/nunito/700.css';
 @import 'material-icons/iconfont/round.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Tailwind v4 — CSS-first config (there is no tailwind.config.js anymore).
+   `important` reproduces the v3 `important: true`: every utility was
+   !important, and that is what the Material overrides below rely on. */
+@import 'tailwindcss' important;
 
-@import '@angular/material/prebuilt-themes/indigo-pink.css';
+/* The Material prebuilt theme is NOT imported on purpose.
+   In Tailwind v3 this file had it after the @tailwind directives, and an
+   @import that comes after other rules is invalid: the browser dropped it,
+   so the theme never reached the page (the app's Material look comes from
+   the overrides further down this file). In v4 every @import has to be at
+   the top, so importing it here would activate it for the first time and
+   its `.mat-typography { font: 400 14px/20px Roboto }` would take the whole
+   app from Nunito to Roboto. Turning the real theme on is a design change,
+   not a tooling change — it belongs with the visual redesign. */
+
+/* The files the v3 `content` glob covered, relative to this stylesheet. */
+@source './**/*.{html,ts}';
+
+/* The tokens the v3 `theme.extend` held. */
+@theme {
+  --color-primary-50: #eef2ff;
+  --color-primary-100: #e0e7ff;
+  --color-primary-500: #6366f1;
+  --color-primary-600: #4f46e5;
+  --color-primary-700: #4338ca;
+  --font-sans: Inter, 'Helvetica Neue', sans-serif;
+
+  /* Tailwind v4 ships its default palette in oklch(), and 26 of the default
+     colours this app uses drift from the hex values Tailwind v3.4.19 emitted
+     — up to 39/255 (text-red-700 was rgb(185,28,28) and becomes
+     rgb(193,0,7); text-pink-600 was rgb(219,39,119) and becomes
+     rgb(230,0,118)). The migration would therefore restyle the product: the
+     Dashboard badge `text-red-700` would stop matching the raw `#b91c1c` of
+     the rubber stamp sitting next to it, and the timeline/audit chips would
+     drift the same way.
+
+     These are the v3 values, pinned so the tooling migration is
+     colour-neutral. The deliberate palette move belongs to the visual
+     redesign, not to the tooling. Only the default palette is pinned here —
+     the product tokens above and the design tokens below are untouched. */
+  --color-red-100: #fee2e2;
+  --color-red-200: #fecaca;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-teal-200: #99f6e4;
+  --color-teal-700: #0f766e;
+  --color-sky-200: #bae6fd;
+  --color-sky-700: #0369a1;
+  --color-indigo-200: #c7d2fe;
+  --color-indigo-400: #818cf8;
+  --color-indigo-600: #4f46e5;
+  --color-indigo-700: #4338ca;
+  --color-pink-200: #fbcfe8;
+  --color-pink-600: #db2777;
+  --color-slate-600: #475569;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+
+  /* v4 derives the line-height of a text size from its font size (text-sm is
+     calc(1.25 / 0.875)), while v3 used an absolute value (1.25rem). A child
+     with a smaller font-size inside a `text-sm` box — a 12px line inside a
+     table cell, for example — got a shorter line box in v4 and the rows lost
+     a few pixels. These are the v3 values. */
+  --text-xs--line-height: 1rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base--line-height: 1.5rem;
+  --text-3xl--line-height: 2.25rem;
+}
+
+/* v4 changed the default border color from gray-200 to currentcolor. This is
+   the same compatibility shim the official upgrade tool generates, so the
+   borders keep the color they had in v3. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+
+  /* v4 also changed the placeholder color from gray-400 to the current color
+     at 50%. Material's own rules win over this one for its inputs, exactly
+     as they did in v3. */
+  ::placeholder {
+    color: var(--color-gray-400, #9ca3af);
+    opacity: 1;
+  }
+}
 
 /* ─── Ledger design tokens ─────────────────────────────────────────────────
    "Cuaderno de Asistencia" — warm paper palette layered over the existing
@@ -464,23 +557,31 @@ body {
   }
 
   /* Badges */
-  .badge {
+  /* v4 cannot @apply a class declared in the same layer, so the badge base
+     styles are shared through the selector list instead of being applied by
+     each variant. Same declarations, same result. */
+  .badge,
+  .badge-F,
+  .badge-AT,
+  .badge-J,
+  .badge-info,
+  .badge-gray {
     @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold;
   }
   .badge-F {
-    @apply badge bg-red-100 text-red-700;
+    @apply bg-red-100 text-red-700;
   }
   .badge-AT {
-    @apply badge bg-amber-100 text-amber-700;
+    @apply bg-amber-100 text-amber-700;
   }
   .badge-J {
-    @apply badge bg-emerald-100 text-emerald-700;
+    @apply bg-emerald-100 text-emerald-700;
   }
   .badge-info {
-    @apply badge bg-indigo-100 text-indigo-700;
+    @apply bg-indigo-100 text-indigo-700;
   }
   .badge-gray {
-    @apply badge bg-slate-100 text-slate-600;
+    @apply bg-slate-100 text-slate-600;
   }
 
   /* Rubber-stamp badges — handwritten-ledger feel for card/summary contexts
