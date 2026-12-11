@@ -10,28 +10,30 @@ import { QuarterContextService } from '../../../core/services/quarter-context.se
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatSelectModule, MatFormFieldModule, FormsModule],
   selector: 'app-quarter-selector',
-  styles: [`
-    .quarter-selector-placeholder,
-    .quarter-selector-note {
-      color: var(--muted-strong);
-      font-family: 'Nunito', sans-serif;
-      font-size: 12px;
-      display: inline-flex;
-      align-items: center;
-    }
-    /* Notas adyacentes al dropdown (T9 — partial-date, fallback) llevan un
+  styles: [
+    `
+      .quarter-selector-placeholder,
+      .quarter-selector-note {
+        color: var(--muted-strong);
+        font-family: 'Nunito', sans-serif;
+        font-size: 12px;
+        display: inline-flex;
+        align-items: center;
+      }
+      /* Notas adyacentes al dropdown (T9 — partial-date, fallback) llevan un
        pequeño margen para no pegarse al outline. Las notas de los estados de
        guardia (T8 — loading, sin períodos) ocupan el ancho del field, así
        que no llevan margin-left para no desalinear el envelope. */
-    .quarter-selector-note.beside {
-      margin-left: 8px;
-    }
-    .quarter-selector-host {
-      display: inline-flex;
-      align-items: center;
-      min-height: 40px;
-    }
-  `],
+      .quarter-selector-note.beside {
+        margin-left: 8px;
+      }
+      .quarter-selector-host {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+      }
+    `,
+  ],
   template: `
     <div class="quarter-selector-host">
       @if (!context.loaded()) {
@@ -48,11 +50,19 @@ import { QuarterContextService } from '../../../core/services/quarter-context.se
           </mat-select>
         </mat-form-field>
         @if (!hasAnyDatedQuarter()) {
-          <span class="quarter-selector-note beside">Los períodos no tienen fechas configuradas.</span>
-        } @else if (context.defaultWasFallback() && context.selectedId() === context.defaultQuarterId()) {
+          <span class="quarter-selector-note beside"
+            >Los períodos no tienen fechas configuradas.</span
+          >
+        } @else if (
+          context.defaultWasFallback() && context.selectedId() === context.defaultQuarterId()
+        ) {
           <span class="quarter-selector-note beside">
             Hoy está fuera de los períodos definidos — mostrando
-            {{ context.fallbackDirection() === 'past' ? 'el período más reciente' : 'el próximo período' }}.
+            {{
+              context.fallbackDirection() === 'past'
+                ? 'el período más reciente'
+                : 'el próximo período'
+            }}.
           </span>
         }
       }
@@ -64,11 +74,11 @@ export class QuarterSelectorComponent {
   readonly quarterChange = output<Quarter | null>();
 
   hasAnyDatedQuarter(): boolean {
-    return this.context.quarters().some(q => q.startDate && q.endDate);
+    return this.context.quarters().some((q) => q.startDate && q.endDate);
   }
 
   onSelect(id: number): void {
     this.context.select(id);
-    this.quarterChange.emit(this.context.quarters().find(q => q.id === id) ?? null);
+    this.quarterChange.emit(this.context.quarters().find((q) => q.id === id) ?? null);
   }
 }

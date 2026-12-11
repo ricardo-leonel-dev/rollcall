@@ -1,4 +1,10 @@
-import { Component, ChangeDetectionStrategy, AfterViewInit, inject, viewChild } from '@angular/core';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  AfterViewInit,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { MatDialogModule, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatButtonModule } from '@angular/material/button';
@@ -24,63 +30,125 @@ export interface UserActivityDialogData {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    MatDialogModule, MatTabsModule, MatButtonModule, MatIconModule,
-    SealAvatarComponent, UserAuditEventsPanelComponent,
+    MatDialogModule,
+    MatTabsModule,
+    MatButtonModule,
+    MatIconModule,
+    SealAvatarComponent,
+    UserAuditEventsPanelComponent,
   ],
-  styles: [`
-    :host { display: block; position: relative; }
-    .dlg-header { display: flex; align-items: center; gap: 14px; padding: 4px 36px 16px 0; }
-    .dlg-name {
-      font-family: 'Nunito', sans-serif; font-size: 17px; font-weight: 600; color: var(--ink);
-    }
-    .dlg-meta { font-size: 12px; color: var(--muted-strong); margin-top: 2px; }
-    .dlg-role { color: var(--accent); font-weight: 600; }
-    .tab-content { padding: 20px 4px; }
-    @media (max-width: 600px) {
-      .dlg-meta { line-height: 1.5; }
-    }
-  `],
+  styles: [
+    `
+      :host {
+        display: block;
+        position: relative;
+      }
+      .dlg-header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 4px 36px 16px 0;
+      }
+      .dlg-name {
+        font-family: 'Nunito', sans-serif;
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .dlg-meta {
+        font-size: 12px;
+        color: var(--muted-strong);
+        margin-top: 2px;
+      }
+      .dlg-role {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .tab-content {
+        padding: 20px 4px;
+      }
+      @media (max-width: 600px) {
+        .dlg-meta {
+          line-height: 1.5;
+        }
+      }
+    `,
+  ],
   template: `
-    <button mat-icon-button [mat-dialog-close]="undefined" style="position:absolute;top:8px;right:8px;color:var(--muted-strong);z-index:1"><mat-icon>close</mat-icon></button>
+    <button
+      mat-icon-button
+      [mat-dialog-close]="undefined"
+      style="position:absolute;top:8px;right:8px;color:var(--muted-strong);z-index:1"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
     <mat-dialog-content style="max-height:80vh">
       <div class="dlg-header">
-        <app-seal-avatar [size]="44" [initials]="(data.user.fullName || data.user.username)[0].toUpperCase()" />
+        <app-seal-avatar
+          [size]="44"
+          [initials]="(data.user.fullName || data.user.username)[0].toUpperCase()"
+        />
         <div>
-          <div class="dlg-name">{{data.user.fullName || data.user.username}}</div>
-          <div class="dlg-meta">@{{data.user.username}} · <span class="dlg-role">{{data.user.roleName}}</span></div>
+          <div class="dlg-name">{{ data.user.fullName || data.user.username }}</div>
+          <div class="dlg-meta">
+            @{{ data.user.username }} · <span class="dlg-role">{{ data.user.roleName }}</span>
+          </div>
         </div>
       </div>
 
-      <mat-tab-group [selectedIndex]="selectedTabIndex" (selectedTabChange)="onTabChange($event.index)"
-                     style="background:var(--paper);border-radius:16px;border:1px solid var(--border);overflow:hidden">
-
+      <mat-tab-group
+        [selectedIndex]="selectedTabIndex"
+        (selectedTabChange)="onTabChange($event.index)"
+        style="background:var(--paper);border-radius:16px;border:1px solid var(--border);overflow:hidden"
+      >
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">history</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >history</mat-icon
+            >
             Actividad
           </ng-template>
           <div class="tab-content">
-            <app-user-audit-events-panel #activityPanel [userId]="data.user.id" tab="activity" [valueLabels]="data.valueLabels" />
+            <app-user-audit-events-panel
+              #activityPanel
+              [userId]="data.user.id"
+              tab="activity"
+              [valueLabels]="data.valueLabels"
+            />
           </div>
         </mat-tab>
 
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">manage_history</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >manage_history</mat-icon
+            >
             Cambios
           </ng-template>
           <div class="tab-content">
-            <app-user-audit-events-panel #changesPanel [userId]="data.user.id" tab="changes" [valueLabels]="data.valueLabels" />
+            <app-user-audit-events-panel
+              #changesPanel
+              [userId]="data.user.id"
+              tab="changes"
+              [valueLabels]="data.valueLabels"
+            />
           </div>
         </mat-tab>
 
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">login</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >login</mat-icon
+            >
             Accesos
           </ng-template>
           <div class="tab-content">
-            <app-user-audit-events-panel #accessesPanel [userId]="data.user.id" tab="accesses" [valueLabels]="data.valueLabels" />
+            <app-user-audit-events-panel
+              #accessesPanel
+              [userId]="data.user.id"
+              tab="accesses"
+              [valueLabels]="data.valueLabels"
+            />
           </div>
         </mat-tab>
       </mat-tab-group>

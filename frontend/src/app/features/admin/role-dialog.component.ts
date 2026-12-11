@@ -8,7 +8,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { firstValueFrom } from 'rxjs';
 import { Role } from '../../core/models/index';
 import { NotificationService } from '../../core/services/notification.service';
-import { PROTECTED_ROLE_NAME_HINT, isProtectedRoleName, roleFailureMessage, rolePayload } from '../../shared/utils/role-permissions.util';
+import {
+  PROTECTED_ROLE_NAME_HINT,
+  isProtectedRoleName,
+  roleFailureMessage,
+  rolePayload,
+} from '../../shared/utils/role-permissions.util';
 
 export interface RoleDialogData {
   mode: 'create' | 'edit';
@@ -20,24 +25,31 @@ export interface RoleDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatButtonModule],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">{{data.mode === 'edit' ? 'Editar rol' : 'Nuevo rol'}}</h2>
+    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+      {{ data.mode === 'edit' ? 'Editar rol' : 'Nuevo rol' }}
+    </h2>
     <mat-dialog-content>
       <mat-form-field appearance="outline" style="width:100%;margin-top:4px">
         <mat-label>Nombre</mat-label>
-        <input matInput [(ngModel)]="name" placeholder="Ej: inspector_bloque" [disabled]="isProtectedRole">
+        <input
+          matInput
+          [(ngModel)]="name"
+          placeholder="Ej: inspector_bloque"
+          [disabled]="isProtectedRole"
+        />
         @if (isProtectedRole) {
           <mat-hint>{{ protectedNameHint }}</mat-hint>
         }
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
         <mat-label>Descripción (opcional)</mat-label>
-        <input matInput [(ngModel)]="description">
+        <input matInput [(ngModel)]="description" />
       </mat-form-field>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button (click)="dialogRef.close(false)">Cancelar</button>
       <button mat-flat-button color="primary" (click)="save()" [disabled]="!name || saving()">
-        {{data.mode === 'edit' ? 'Guardar' : 'Crear'}}
+        {{ data.mode === 'edit' ? 'Guardar' : 'Crear' }}
       </button>
     </mat-dialog-actions>
   `,
@@ -66,7 +78,12 @@ export class RoleDialogComponent {
         saved = await firstValueFrom(this.http.put<Role>(`/api/roles/${this.data.role!.id}`, body));
         this.notify.success('Rol actualizado');
       } else {
-        saved = await firstValueFrom(this.http.post<Role>('/api/roles', rolePayload(this.name, this.description || null, false)));
+        saved = await firstValueFrom(
+          this.http.post<Role>(
+            '/api/roles',
+            rolePayload(this.name, this.description || null, false),
+          ),
+        );
         this.notify.success('Rol creado');
       }
       this.dialogRef.close(saved);

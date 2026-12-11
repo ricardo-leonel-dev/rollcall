@@ -24,26 +24,72 @@ export interface StudentWithdrawalsDialogData {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatDialogModule, MatButtonModule, MatIconModule],
-  styles: [`
-    :host { display: block; }
-    .ledger { display: flex; flex-direction: column; }
-    .entry { padding: 14px 0; border-bottom: 1px dashed var(--border); }
-    .entry:last-child { border-bottom: none; padding-bottom: 4px; }
-    .entry-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .entry-date { font-family: 'Nunito', sans-serif; font-weight: 700; font-size: 15px; color: var(--ink); }
-    .entry-line { font-size: 13px; color: var(--ink-soft); margin-top: 5px; }
-    .entry-notes { font-size: 13px; font-style: italic; color: var(--ink-soft); margin-top: 5px; }
-    .entry-meta { font-size: 11px; color: var(--muted); margin-top: 7px; }
-    .record-empty, .record-error { font-size: 13px; color: var(--muted); padding: 24px 0; text-align: center; }
-    .record-error { color: #b91c1c; }
-  `],
+  styles: [
+    `
+      :host {
+        display: block;
+      }
+      .ledger {
+        display: flex;
+        flex-direction: column;
+      }
+      .entry {
+        padding: 14px 0;
+        border-bottom: 1px dashed var(--border);
+      }
+      .entry:last-child {
+        border-bottom: none;
+        padding-bottom: 4px;
+      }
+      .entry-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .entry-date {
+        font-family: 'Nunito', sans-serif;
+        font-weight: 700;
+        font-size: 15px;
+        color: var(--ink);
+      }
+      .entry-line {
+        font-size: 13px;
+        color: var(--ink-soft);
+        margin-top: 5px;
+      }
+      .entry-notes {
+        font-size: 13px;
+        font-style: italic;
+        color: var(--ink-soft);
+        margin-top: 5px;
+      }
+      .entry-meta {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 7px;
+      }
+      .record-empty,
+      .record-error {
+        font-size: 13px;
+        color: var(--muted);
+        padding: 24px 0;
+        text-align: center;
+      }
+      .record-error {
+        color: #b91c1c;
+      }
+    `,
+  ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">Retiros de {{data.studentName}}</h2>
+    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+      Retiros de {{ data.studentName }}
+    </h2>
     <mat-dialog-content>
       @if (loading()) {
         <div class="spinner-center" style="padding:40px 0"><div class="spinner"></div></div>
       } @else if (error()) {
-        <div class="record-error">{{error()}}</div>
+        <div class="record-error">{{ error() }}</div>
       } @else if (!items().length) {
         <div class="record-empty">Sin retiros registrados</div>
       } @else {
@@ -51,23 +97,30 @@ export interface StudentWithdrawalsDialogData {
           @for (item of items(); track item.id) {
             <div class="entry">
               <div class="entry-head">
-                <div class="entry-date">{{formatWithdrawalDate(item.withdrawalDate)}}</div>
+                <div class="entry-date">{{ formatWithdrawalDate(item.withdrawalDate) }}</div>
                 @if (item.revertedAt) {
                   <span class="stamp stamp-j">Reincorporado</span>
                 } @else {
-                  <span class="stamp" style="color:#475569;background:rgba(100,116,139,.08)">Retirado</span>
+                  <span class="stamp" style="color:#475569;background:rgba(100,116,139,.08)"
+                    >Retirado</span
+                  >
                 }
               </div>
-              <div class="entry-line">{{item.courseName}} · {{item.academicYear}}</div>
-              <div class="entry-line">Motivo: {{item.reason.name}}</div>
-              <div class="entry-line">Visibilidad: {{visibilityLabel(item)}}</div>
+              <div class="entry-line">{{ item.courseName }} · {{ item.academicYear }}</div>
+              <div class="entry-line">Motivo: {{ item.reason.name }}</div>
+              <div class="entry-line">Visibilidad: {{ visibilityLabel(item) }}</div>
               @if (item.notes) {
-                <div class="entry-notes">{{item.notes}}</div>
+                <div class="entry-notes">{{ item.notes }}</div>
               }
               <div class="entry-meta">
-                <span>Registrado por {{withdrawnBy(item)}}</span>
+                <span>Registrado por {{ withdrawnBy(item) }}</span>
                 @if (item.revertedAt) {
-                  <span> · Reincorporado el {{formatRevertedDate(item.revertedAt)}}@if (item.revertedBy?.fullName) { por {{item.revertedBy?.fullName}} }</span>
+                  <span>
+                    · Reincorporado el {{ formatRevertedDate(item.revertedAt) }}
+                    @if (item.revertedBy?.fullName) {
+                      por {{ item.revertedBy?.fullName }}
+                    }
+                  </span>
                 }
               </div>
             </div>
@@ -95,7 +148,9 @@ export class StudentWithdrawalsDialogComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     try {
       const rows = await firstValueFrom(
-        this.http.get<WithdrawalItem[]>(`/api/student-withdrawals/students/${this.data.studentId}/history`),
+        this.http.get<WithdrawalItem[]>(
+          `/api/student-withdrawals/students/${this.data.studentId}/history`,
+        ),
       );
       this.items.set(rows);
     } catch {

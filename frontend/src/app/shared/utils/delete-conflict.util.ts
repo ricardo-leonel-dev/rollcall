@@ -38,12 +38,18 @@ export function isDeleteConflict(error: unknown): boolean {
   return httpStatusOf(error) === DELETE_CONFLICT_STATUS;
 }
 
-export function deleteFailureMessage(error: unknown, fallback: string = GENERIC_DELETE_ERROR): string {
+export function deleteFailureMessage(
+  error: unknown,
+  fallback: string = GENERIC_DELETE_ERROR,
+): string {
   if (!isDeleteConflict(error)) return fallback;
   return backendMessageOf(error) ?? fallback;
 }
 
-export function deleteFailure(error: unknown, fallback: string = GENERIC_DELETE_ERROR): DeleteFailure {
+export function deleteFailure(
+  error: unknown,
+  fallback: string = GENERIC_DELETE_ERROR,
+): DeleteFailure {
   return {
     isConflict: isDeleteConflict(error),
     message: deleteFailureMessage(error, fallback),
@@ -62,7 +68,10 @@ export const SUPERADMIN_DELETE_REFUSAL_STATUSES: readonly number[] = [403, 409];
  * Message for a failed delete of an academic year or a course: the backend's
  * `error` on 403 or 409, otherwise `fallback`.
  */
-export function superadminDeleteFailureMessage(error: unknown, fallback: string = GENERIC_DELETE_ERROR): string {
+export function superadminDeleteFailureMessage(
+  error: unknown,
+  fallback: string = GENERIC_DELETE_ERROR,
+): string {
   const status = httpStatusOf(error);
   if (status === null || !SUPERADMIN_DELETE_REFUSAL_STATUSES.includes(status)) return fallback;
   return backendMessageOf(error) ?? fallback;

@@ -19,19 +19,28 @@ export interface CitationReasonDialogData {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule],
+  imports: [
+    FormsModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatButtonModule,
+  ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">{{data.mode === 'edit' ? 'Editar motivo' : 'Nuevo motivo'}}</h2>
+    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+      {{ data.mode === 'edit' ? 'Editar motivo' : 'Nuevo motivo' }}
+    </h2>
     <mat-dialog-content>
       <mat-form-field appearance="outline" style="width:100%;margin-top:4px">
         <mat-label>Nombre</mat-label>
-        <input matInput [(ngModel)]="name" maxlength="150" placeholder="Ej: Atrasos reiterados">
+        <input matInput [(ngModel)]="name" maxlength="150" placeholder="Ej: Atrasos reiterados" />
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
         <mat-label>Severidad</mat-label>
         <mat-select [(ngModel)]="severity">
           @for (opt of severityOptions; track opt.value) {
-            <mat-option [value]="opt.value">{{opt.label}}</mat-option>
+            <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
           }
         </mat-select>
       </mat-form-field>
@@ -42,9 +51,13 @@ export interface CitationReasonDialogData {
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button (click)="dialogRef.close(false)">Cancelar</button>
-      <button mat-flat-button color="primary" (click)="save()"
-              [disabled]="!name.trim() || name.trim().length > 150 || saving()">
-        {{data.mode === 'edit' ? 'Guardar' : 'Crear'}}
+      <button
+        mat-flat-button
+        color="primary"
+        (click)="save()"
+        [disabled]="!name.trim() || name.trim().length > 150 || saving()"
+      >
+        {{ data.mode === 'edit' ? 'Guardar' : 'Crear' }}
       </button>
     </mat-dialog-actions>
   `,
@@ -69,7 +82,9 @@ export class CitationReasonDialogComponent {
     const payload = { name, severity: this.severity, description: this.description.trim() || null };
     try {
       if (this.data.mode === 'edit') {
-        await firstValueFrom(this.http.put(`/api/citation-reasons/${this.data.reason!.id}`, payload));
+        await firstValueFrom(
+          this.http.put(`/api/citation-reasons/${this.data.reason!.id}`, payload),
+        );
         this.notify.success('Motivo actualizado');
       } else {
         await firstValueFrom(this.http.post('/api/citation-reasons', payload));

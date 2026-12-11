@@ -21,46 +21,73 @@ export interface UserDialogData {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule],
-  styles: [`
-    .sig-preview {
-      display: inline-flex; flex-direction: column; gap: 2px;
-      background: var(--paper-deep); border: 1px solid var(--border-soft);
-      border-radius: 10px; padding: 8px 14px; font-size: 12px;
-      color: var(--muted-strong); margin-top: 4px; margin-bottom: 8px; line-height: 1.6;
-    }
-    .sig-preview strong { color: var(--ink-soft); }
-  `],
+  imports: [
+    FormsModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatButtonModule,
+  ],
+  styles: [
+    `
+      .sig-preview {
+        display: inline-flex;
+        flex-direction: column;
+        gap: 2px;
+        background: var(--paper-deep);
+        border: 1px solid var(--border-soft);
+        border-radius: 10px;
+        padding: 8px 14px;
+        font-size: 12px;
+        color: var(--muted-strong);
+        margin-top: 4px;
+        margin-bottom: 8px;
+        line-height: 1.6;
+      }
+      .sig-preview strong {
+        color: var(--ink-soft);
+      }
+    `,
+  ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">{{data.mode === 'edit' ? 'Editar usuario' : 'Nuevo usuario'}}</h2>
+    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+      {{ data.mode === 'edit' ? 'Editar usuario' : 'Nuevo usuario' }}
+    </h2>
     <mat-dialog-content>
       <mat-form-field appearance="outline" style="width:100%;margin-top:4px">
         <mat-label>Usuario</mat-label>
-        <input matInput [(ngModel)]="username" [disabled]="data.mode === 'edit'">
+        <input matInput [(ngModel)]="username" [disabled]="data.mode === 'edit'" />
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
-        <mat-label>{{data.mode === 'edit' ? 'Nueva contraseña (dejar en blanco para no cambiar)' : 'Contraseña'}}</mat-label>
-        <input matInput type="password" [(ngModel)]="password">
+        <mat-label>{{
+          data.mode === 'edit' ? 'Nueva contraseña (dejar en blanco para no cambiar)' : 'Contraseña'
+        }}</mat-label>
+        <input matInput type="password" [(ngModel)]="password" />
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
         <mat-label>Nombre completo</mat-label>
-        <input matInput [(ngModel)]="fullName">
+        <input matInput [(ngModel)]="fullName" />
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
         <mat-label>Email</mat-label>
-        <input matInput type="email" [(ngModel)]="email">
+        <input matInput type="email" [(ngModel)]="email" />
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
         <mat-label>Rol</mat-label>
         <mat-select [(ngModel)]="roleId">
-          @for (r of data.roles; track r.id) { <mat-option [value]="r.id">{{r.name}}</mat-option> }
+          @for (r of data.roles; track r.id) {
+            <mat-option [value]="r.id">{{ r.name }}</mat-option>
+          }
         </mat-select>
       </mat-form-field>
       @if (auth.isSuperAdmin() && data.mode === 'create') {
         <mat-form-field appearance="outline" style="width:100%">
           <mat-label>Institución</mat-label>
           <mat-select [(ngModel)]="institutionId">
-            @for (inst of data.institutions; track inst.id) { <mat-option [value]="inst.id">{{inst.name}}</mat-option> }
+            @for (inst of data.institutions; track inst.id) {
+              <mat-option [value]="inst.id">{{ inst.name }}</mat-option>
+            }
           </mat-select>
         </mat-form-field>
       }
@@ -68,24 +95,30 @@ export interface UserDialogData {
       <div style="display:flex;gap:8px;margin-top:8px">
         <mat-form-field appearance="outline" style="width:30%">
           <mat-label>Título</mat-label>
-          <input matInput [(ngModel)]="title" placeholder="Ing., Lcda., Dr.">
+          <input matInput [(ngModel)]="title" placeholder="Ing., Lcda., Dr." />
         </mat-form-field>
         <mat-form-field appearance="outline" style="width:70%">
           <mat-label>Cargo para firmas en reportes</mat-label>
-          <input matInput [(ngModel)]="signatureLabel" placeholder="INSPECTOR PISO 1, INSPECTOR GENERAL…">
+          <input
+            matInput
+            [(ngModel)]="signatureLabel"
+            placeholder="INSPECTOR PISO 1, INSPECTOR GENERAL…"
+          />
         </mat-form-field>
       </div>
       @if (title || signatureLabel || fullName) {
         <div class="sig-preview">
-          <strong>{{title ? title + ' ' + (fullName || username) : (fullName || username)}}</strong>
-          @if (signatureLabel) { <span>{{signatureLabel}}</span> }
+          <strong>{{ title ? title + ' ' + (fullName || username) : fullName || username }}</strong>
+          @if (signatureLabel) {
+            <span>{{ signatureLabel }}</span>
+          }
         </div>
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button (click)="dialogRef.close(false)">Cancelar</button>
       <button mat-flat-button color="primary" (click)="save()" [disabled]="!canSave() || saving()">
-        {{data.mode === 'edit' ? 'Guardar' : 'Crear'}}
+        {{ data.mode === 'edit' ? 'Guardar' : 'Crear' }}
       </button>
     </mat-dialog-actions>
   `,
@@ -118,18 +151,28 @@ export class UserDialogComponent {
     try {
       if (this.data.mode === 'edit') {
         const body: Record<string, unknown> = {
-          fullName: this.fullName, email: this.email, roleId: this.roleId,
-          title: this.title || null, signatureLabel: this.signatureLabel || null,
+          fullName: this.fullName,
+          email: this.email,
+          roleId: this.roleId,
+          title: this.title || null,
+          signatureLabel: this.signatureLabel || null,
         };
         if (this.password) body['password'] = this.password;
         await firstValueFrom(this.http.put(`/api/users/${this.data.user!.id}`, body));
         this.notify.success('Usuario actualizado');
       } else {
-        await firstValueFrom(this.http.post('/api/users', {
-          username: this.username, password: this.password, fullName: this.fullName,
-          email: this.email, roleId: this.roleId, institutionId: this.institutionId,
-          title: this.title || null, signatureLabel: this.signatureLabel || null,
-        }));
+        await firstValueFrom(
+          this.http.post('/api/users', {
+            username: this.username,
+            password: this.password,
+            fullName: this.fullName,
+            email: this.email,
+            roleId: this.roleId,
+            institutionId: this.institutionId,
+            title: this.title || null,
+            signatureLabel: this.signatureLabel || null,
+          }),
+        );
         this.notify.success('Usuario creado');
       }
       this.dialogRef.close(true);

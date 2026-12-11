@@ -97,7 +97,10 @@ export function userEventsUrl(
 
 // What a refusal says. The answer of the backend for a forbidden view is
 // plain; the copy of the screen says it in the words of the school.
-export function userEventsErrorMessage(tab: UserAuditTab, status: number): { message: string; canRetry: boolean } {
+export function userEventsErrorMessage(
+  tab: UserAuditTab,
+  status: number,
+): { message: string; canRetry: boolean } {
   if (status === 403) {
     return {
       message: 'No tienes acceso a la auditoría de toda la institución.',
@@ -160,5 +163,6 @@ export function moduleValueLabels(tree: readonly ModuleNode[]): Record<string, s
 export const USER_EVENTS_INTRO: Record<UserAuditTab, string> = {
   activity: 'Lo que este usuario hizo en la institución, del más reciente al más antiguo.',
   changes: 'Lo que se cambió en esta cuenta: datos, rol, cursos, módulos y plantillas de mensaje.',
-  accesses: 'Los inicios de sesión de esta cuenta, exitosos y fallidos, con su motivo, IP y navegador.',
+  accesses:
+    'Los inicios de sesión de esta cuenta, exitosos y fallidos, con su motivo, IP y navegador.',
 };

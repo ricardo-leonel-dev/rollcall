@@ -1,4 +1,11 @@
-import { Component, ChangeDetectionStrategy, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -34,12 +41,19 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FormsModule, MatFormFieldModule, MatSelectModule, MatInputModule, MatDatepickerModule,
-    MatButtonModule, MatIconModule, AuditEventsListComponent,
+    FormsModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatInputModule,
+    MatDatepickerModule,
+    MatButtonModule,
+    MatIconModule,
+    AuditEventsListComponent,
   ],
   template: `
     <div class="platform-intro">
-      Inicios de sesión sin institución: accesos del superadmin, intentos con usuarios inexistentes y bloqueos por exceso de intentos.
+      Inicios de sesión sin institución: accesos del superadmin, intentos con usuarios inexistentes
+      y bloqueos por exceso de intentos.
     </div>
 
     <div class="platform-filters">
@@ -47,16 +61,26 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
         <mat-label>Tipo de evento</mat-label>
         <mat-select [value]="eventType()" (selectionChange)="onEventTypeChange($event.value)">
           @for (option of eventTypeOptions; track option.label) {
-            <mat-option [value]="option.value">{{option.label}}</mat-option>
+            <mat-option [value]="option.value">{{ option.label }}</mat-option>
           }
         </mat-select>
       </mat-form-field>
 
       <mat-form-field appearance="outline" class="filter filter-date">
         <mat-label>Desde</mat-label>
-        <input matInput [matDatepicker]="pickerFrom" [ngModel]="dateFrom()" (ngModelChange)="onDateFromChange($event)">
+        <input
+          matInput
+          [matDatepicker]="pickerFrom"
+          [ngModel]="dateFrom()"
+          (ngModelChange)="onDateFromChange($event)"
+        />
         @if (dateFrom()) {
-          <button mat-icon-button matSuffix (click)="onDateFromChange(null)" aria-label="Quitar la fecha desde">
+          <button
+            mat-icon-button
+            matSuffix
+            (click)="onDateFromChange(null)"
+            aria-label="Quitar la fecha desde"
+          >
             <mat-icon>close</mat-icon>
           </button>
         }
@@ -66,9 +90,19 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
 
       <mat-form-field appearance="outline" class="filter filter-date">
         <mat-label>Hasta</mat-label>
-        <input matInput [matDatepicker]="pickerTo" [ngModel]="dateTo()" (ngModelChange)="onDateToChange($event)">
+        <input
+          matInput
+          [matDatepicker]="pickerTo"
+          [ngModel]="dateTo()"
+          (ngModelChange)="onDateToChange($event)"
+        />
         @if (dateTo()) {
-          <button mat-icon-button matSuffix (click)="onDateToChange(null)" aria-label="Quitar la fecha hasta">
+          <button
+            mat-icon-button
+            matSuffix
+            (click)="onDateToChange(null)"
+            aria-label="Quitar la fecha hasta"
+          >
             <mat-icon>close</mat-icon>
           </button>
         }
@@ -78,11 +112,24 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
 
       <mat-form-field appearance="outline" class="filter filter-user">
         <mat-label>Usuario</mat-label>
-        <input matInput maxlength="255" autocomplete="off" placeholder="Contiene…"
-               [ngModel]="usernameDraft()" (ngModelChange)="usernameDraft.set($event)"
-               (keydown.enter)="applyUsername(usernameDraft())" (blur)="applyUsername(usernameDraft())">
+        <input
+          matInput
+          maxlength="255"
+          autocomplete="off"
+          placeholder="Contiene…"
+          [ngModel]="usernameDraft()"
+          (ngModelChange)="usernameDraft.set($event)"
+          (keydown.enter)="applyUsername(usernameDraft())"
+          (blur)="applyUsername(usernameDraft())"
+        />
         @if (usernameDraft()) {
-          <button mat-icon-button matSuffix (mousedown)="$event.preventDefault()" (click)="clearUsername()" aria-label="Quitar el usuario">
+          <button
+            mat-icon-button
+            matSuffix
+            (mousedown)="$event.preventDefault()"
+            (click)="clearUsername()"
+            aria-label="Quitar el usuario"
+          >
             <mat-icon>close</mat-icon>
           </button>
         }
@@ -91,11 +138,25 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
 
       <mat-form-field appearance="outline" class="filter filter-ip">
         <mat-label>IP</mat-label>
-        <input matInput maxlength="255" autocomplete="off" inputmode="text" placeholder="Contiene…"
-               [ngModel]="ipDraft()" (ngModelChange)="ipDraft.set($event)"
-               (keydown.enter)="applyIp(ipDraft())" (blur)="applyIp(ipDraft())">
+        <input
+          matInput
+          maxlength="255"
+          autocomplete="off"
+          inputmode="text"
+          placeholder="Contiene…"
+          [ngModel]="ipDraft()"
+          (ngModelChange)="ipDraft.set($event)"
+          (keydown.enter)="applyIp(ipDraft())"
+          (blur)="applyIp(ipDraft())"
+        />
         @if (ipDraft()) {
-          <button mat-icon-button matSuffix (mousedown)="$event.preventDefault()" (click)="clearIp()" aria-label="Quitar la IP">
+          <button
+            mat-icon-button
+            matSuffix
+            (mousedown)="$event.preventDefault()"
+            (click)="clearIp()"
+            aria-label="Quitar la IP"
+          >
             <mat-icon>close</mat-icon>
           </button>
         }
@@ -106,7 +167,7 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
     @if (rangeError(); as message) {
       <div class="platform-range-error">
         <mat-icon>error_outline</mat-icon>
-        <span>{{message}}</span>
+        <span>{{ message }}</span>
       </div>
     }
 
@@ -119,38 +180,60 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
       [emptyText]="emptyText"
       [canRetry]="canRetry()"
       (loadMore)="loadMore()"
-      (retry)="retry()" />
+      (retry)="retry()"
+    />
   `,
-  styles: [`
-    .platform-intro {
-      font-size: 13px;
-      color: var(--muted-strong);
-      max-width: 640px;
-      margin-bottom: 16px;
-    }
-    .platform-filters {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-    .filter-type { width: 240px; }
-    .filter-date { width: 170px; }
-    .filter-user { width: 200px; }
-    .filter-ip { width: 170px; }
-    .platform-range-error {
-      display: flex; align-items: center; gap: 6px;
-      font-size: 12.5px; color: #b91c1c; margin-bottom: 8px;
-    }
-    .platform-range-error mat-icon { font-size: 18px; width: 18px; height: 18px; }
-    @media (max-width: 1024px) {
-      .filter-type, .filter-date, .filter-user, .filter-ip {
-        flex: 1 1 170px;
-        width: auto;
+  styles: [
+    `
+      .platform-intro {
+        font-size: 13px;
+        color: var(--muted-strong);
+        max-width: 640px;
+        margin-bottom: 16px;
       }
-    }
-  `],
+      .platform-filters {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .filter-type {
+        width: 240px;
+      }
+      .filter-date {
+        width: 170px;
+      }
+      .filter-user {
+        width: 200px;
+      }
+      .filter-ip {
+        width: 170px;
+      }
+      .platform-range-error {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+        color: #b91c1c;
+        margin-bottom: 8px;
+      }
+      .platform-range-error mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+      @media (max-width: 1024px) {
+        .filter-type,
+        .filter-date,
+        .filter-user,
+        .filter-ip {
+          flex: 1 1 170px;
+          width: auto;
+        }
+      }
+    `,
+  ],
 })
 export class PlatformAuditEventsComponent implements OnInit {
   private readonly http = inject(HttpClient);
@@ -211,9 +294,11 @@ export class PlatformAuditEventsComponent implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const page = await firstValueFrom(this.http.get<AuditEventPage>(
-        platformAuditEventsUrl(this.filters(), null, PLATFORM_EVENTS_PAGE_SIZE)
-      ));
+      const page = await firstValueFrom(
+        this.http.get<AuditEventPage>(
+          platformAuditEventsUrl(this.filters(), null, PLATFORM_EVENTS_PAGE_SIZE),
+        ),
+      );
       if (!this.requests.isCurrent(ticket)) return;
       this.events.set(page.items);
       this.nextBeforeId.set(page.nextBeforeId);
@@ -240,11 +325,13 @@ export class PlatformAuditEventsComponent implements OnInit {
     this.loadingMore.set(true);
     this.error.set(null);
     try {
-      const page = await firstValueFrom(this.http.get<AuditEventPage>(
-        platformAuditEventsUrl(this.filters(), beforeId, PLATFORM_EVENTS_PAGE_SIZE)
-      ));
+      const page = await firstValueFrom(
+        this.http.get<AuditEventPage>(
+          platformAuditEventsUrl(this.filters(), beforeId, PLATFORM_EVENTS_PAGE_SIZE),
+        ),
+      );
       if (!this.requests.isCurrent(ticket)) return;
-      this.events.update(events => [...events, ...page.items]);
+      this.events.update((events) => [...events, ...page.items]);
       this.nextBeforeId.set(page.nextBeforeId);
     } catch (err) {
       // The events that were read stay: the failure is said next to the

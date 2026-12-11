@@ -14,7 +14,7 @@ export function resolveResourcePermissions(
   isSuperAdmin: boolean,
 ): ResourceFlags {
   if (isSuperAdmin) return { canCreate: true, canUpdate: true, canDelete: true };
-  const row = rows?.find(r => r.resource === resource);
+  const row = rows?.find((r) => r.resource === resource);
   if (!row) return { ...NO_FLAGS };
   return {
     canCreate: !!row.canCreate,
@@ -32,7 +32,7 @@ export function canReadResource(
   isSuperAdmin: boolean,
 ): boolean {
   if (isSuperAdmin) return true;
-  const row = rows?.find(r => r.resource === resource);
+  const row = rows?.find((r) => r.resource === resource);
   return !!row?.canRead;
 }
 

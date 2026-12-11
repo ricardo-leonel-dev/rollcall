@@ -60,7 +60,9 @@ test('the reason why the role cannot be renamed is shown', () => {
 // ----- the payload of a role save -----
 
 test('a protected role is never renamed', () => {
-  assert.deepEqual(rolePayload('superadmin', 'la descripción', true), { description: 'la descripción' });
+  assert.deepEqual(rolePayload('superadmin', 'la descripción', true), {
+    description: 'la descripción',
+  });
 });
 
 test('any other role is saved with its name', () => {
@@ -101,5 +103,8 @@ test('a failure without a reason falls back to the generic message', () => {
 });
 
 test('another message can be used as the fallback', () => {
-  assert.equal(roleFailureMessage({ status: 500 }, 'Error al guardar los permisos'), 'Error al guardar los permisos');
+  assert.equal(
+    roleFailureMessage({ status: 500 }, 'Error al guardar los permisos'),
+    'Error al guardar los permisos',
+  );
 });

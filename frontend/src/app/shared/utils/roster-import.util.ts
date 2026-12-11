@@ -42,8 +42,9 @@ export function rosterImportFeedback(result: RosterImportResult | null): RosterI
     errors,
     style: ROSTER_IMPORT_TONE_STYLES[tone],
     toastType: tone,
-    toastMessage: tone === 'warning'
-      ? `Nómina importada con ${errors.length} ${errors.length === 1 ? 'error' : 'errores'}`
-      : 'Nómina importada correctamente',
+    toastMessage:
+      tone === 'warning'
+        ? `Nómina importada con ${errors.length} ${errors.length === 1 ? 'error' : 'errores'}`
+        : 'Nómina importada correctamente',
   };
 }

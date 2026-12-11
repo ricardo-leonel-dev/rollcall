@@ -31,11 +31,11 @@ export class QuarterContextService {
   readonly fallbackDirection = this._fallbackDirection.asReadonly();
 
   readonly selected = computed(
-    () => this._quarters().find(q => q.id === this._selectedId()) ?? null
+    () => this._quarters().find((q) => q.id === this._selectedId()) ?? null,
   );
 
   readonly isViewingActiveYear = computed(
-    () => this.academicYearContext.selected()?.isActive === true
+    () => this.academicYearContext.selected()?.isActive === true,
   );
 
   constructor() {
@@ -69,7 +69,10 @@ export class QuarterContextService {
       return a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
     });
     this._quarters.set(sorted);
-    const { id, isFallback, direction } = computeDefaultQuarter(sorted, dateToDateString(new Date()));
+    const { id, isFallback, direction } = computeDefaultQuarter(
+      sorted,
+      dateToDateString(new Date()),
+    );
     this._defaultQuarterId.set(id);
     this._defaultWasFallback.set(isFallback);
     this._fallbackDirection.set(direction);
@@ -90,28 +93,43 @@ export class QuarterContextService {
 // el default automático (R11).
 export function computeDefaultQuarter(
   quarters: Quarter[],
-  today: string
+  today: string,
 ): { id: number | null; isFallback: boolean; direction: 'past' | 'future' | null } {
-  const dated = quarters.filter(q => q.startDate && q.endDate) as (Quarter & { startDate: string; endDate: string })[];
+  const dated = quarters.filter((q) => q.startDate && q.endDate) as (Quarter & {
+    startDate: string;
+    endDate: string;
+  })[];
 
-  const containing = dated.filter(q => q.startDate <= today && today <= q.endDate);
+  const containing = dated.filter((q) => q.startDate <= today && today <= q.endDate);
   if (containing.length > 0) {
     const winner = containing.reduce((a, b) => (a.sequenceNumber <= b.sequenceNumber ? a : b));
     return { id: winner.id, isFallback: false, direction: null };
   }
 
-  const past = dated.filter(q => q.endDate < today);
+  const past = dated.filter((q) => q.endDate < today);
   if (past.length > 0) {
     const winner = past.reduce((a, b) =>
-      a.endDate !== b.endDate ? (a.endDate > b.endDate ? a : b) : (a.sequenceNumber <= b.sequenceNumber ? a : b)
+      a.endDate !== b.endDate
+        ? a.endDate > b.endDate
+          ? a
+          : b
+        : a.sequenceNumber <= b.sequenceNumber
+          ? a
+          : b,
     );
     return { id: winner.id, isFallback: true, direction: 'past' };
   }
 
-  const future = dated.filter(q => q.startDate > today);
+  const future = dated.filter((q) => q.startDate > today);
   if (future.length > 0) {
     const winner = future.reduce((a, b) =>
-      a.startDate !== b.startDate ? (a.startDate < b.startDate ? a : b) : (a.sequenceNumber <= b.sequenceNumber ? a : b)
+      a.startDate !== b.startDate
+        ? a.startDate < b.startDate
+          ? a
+          : b
+        : a.sequenceNumber <= b.sequenceNumber
+          ? a
+          : b,
     );
     return { id: winner.id, isFallback: true, direction: 'future' };
   }

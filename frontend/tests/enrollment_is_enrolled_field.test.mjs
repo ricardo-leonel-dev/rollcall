@@ -51,13 +51,33 @@ function leftoverIdentifierOccurrences(source) {
 const enrollmentInterface = modelsSource.match(/export interface Enrollment \{[^}]*\}/);
 
 test('the Enrollment model no longer declares isEnrolled and keeps its other fields', () => {
-  assert.ok(enrollmentInterface, 'the Enrollment interface must be present in core/models/index.ts');
-  assert.equal(/\bisEnrolled\b/.test(enrollmentInterface[0]), false,
-    'Enrollment must not declare the removed `isEnrolled` field anymore');
-  for (const field of ['enrollmentId', 'academicYearId', 'courseId', 'studentId', 'rosterNumber',
-    'fullName', 'age', 'studentPhone', 'guardianId', 'whatsappLink', 'isActive']) {
-    assert.match(enrollmentInterface[0], new RegExp(`\\b${field}:`),
-      `Enrollment must still declare \`${field}\``);
+  assert.ok(
+    enrollmentInterface,
+    'the Enrollment interface must be present in core/models/index.ts',
+  );
+  assert.equal(
+    /\bisEnrolled\b/.test(enrollmentInterface[0]),
+    false,
+    'Enrollment must not declare the removed `isEnrolled` field anymore',
+  );
+  for (const field of [
+    'enrollmentId',
+    'academicYearId',
+    'courseId',
+    'studentId',
+    'rosterNumber',
+    'fullName',
+    'age',
+    'studentPhone',
+    'guardianId',
+    'whatsappLink',
+    'isActive',
+  ]) {
+    assert.match(
+      enrollmentInterface[0],
+      new RegExp(`\\b${field}:`),
+      `Enrollment must still declare \`${field}\``,
+    );
   }
 });
 
@@ -70,6 +90,9 @@ test('no isEnrolled identifier is left in src/', () => {
       offenders.push(`${file.slice(FE_ROOT.length + 1)}:${line}`);
     }
   }
-  assert.deepEqual(offenders, [],
-    'every `isEnrolled` in src/ must live inside a comment, not as an identifier');
+  assert.deepEqual(
+    offenders,
+    [],
+    'every `isEnrolled` in src/ must live inside a comment, not as an identifier',
+  );
 });

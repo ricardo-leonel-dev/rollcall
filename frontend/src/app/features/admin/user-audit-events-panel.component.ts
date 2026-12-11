@@ -10,7 +10,10 @@ import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import { AuditEventItem, AuditEventPage } from '../../core/models/index';
 import { dateToDateString } from '../../shared/utils/date.util';
-import { createRequestGate, platformDateRangeError } from '../../shared/utils/platform-audit-event.util';
+import {
+  createRequestGate,
+  platformDateRangeError,
+} from '../../shared/utils/platform-audit-event.util';
 import {
   USER_EVENTS_EMPTY_TEXT,
   USER_EVENTS_INTRO,
@@ -40,11 +43,17 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FormsModule, MatFormFieldModule, MatSelectModule, MatInputModule, MatDatepickerModule,
-    MatButtonModule, MatIconModule, AuditEventsListComponent,
+    FormsModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatInputModule,
+    MatDatepickerModule,
+    MatButtonModule,
+    MatIconModule,
+    AuditEventsListComponent,
   ],
   template: `
-    <div class="panel-intro">{{intro()}}</div>
+    <div class="panel-intro">{{ intro() }}</div>
 
     <div class="panel-filters">
       <mat-form-field appearance="outline" class="filter filter-type">
@@ -55,13 +64,13 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
             @for (group of groups; track group.label) {
               <mat-optgroup [label]="group.label">
                 @for (option of group.options; track option.value) {
-                  <mat-option [value]="option.value">{{option.label}}</mat-option>
+                  <mat-option [value]="option.value">{{ option.label }}</mat-option>
                 }
               </mat-optgroup>
             }
           } @else {
             @for (option of typeOptions(); track option.label) {
-              <mat-option [value]="option.value">{{option.label}}</mat-option>
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
             }
           }
         </mat-select>
@@ -69,9 +78,19 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
 
       <mat-form-field appearance="outline" class="filter filter-date">
         <mat-label>Desde</mat-label>
-        <input matInput [matDatepicker]="pickerFrom" [ngModel]="dateFrom()" (ngModelChange)="onDateFromChange($event)">
+        <input
+          matInput
+          [matDatepicker]="pickerFrom"
+          [ngModel]="dateFrom()"
+          (ngModelChange)="onDateFromChange($event)"
+        />
         @if (dateFrom()) {
-          <button mat-icon-button matSuffix (click)="onDateFromChange(null)" aria-label="Quitar la fecha desde">
+          <button
+            mat-icon-button
+            matSuffix
+            (click)="onDateFromChange(null)"
+            aria-label="Quitar la fecha desde"
+          >
             <mat-icon>close</mat-icon>
           </button>
         }
@@ -81,9 +100,19 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
 
       <mat-form-field appearance="outline" class="filter filter-date">
         <mat-label>Hasta</mat-label>
-        <input matInput [matDatepicker]="pickerTo" [ngModel]="dateTo()" (ngModelChange)="onDateToChange($event)">
+        <input
+          matInput
+          [matDatepicker]="pickerTo"
+          [ngModel]="dateTo()"
+          (ngModelChange)="onDateToChange($event)"
+        />
         @if (dateTo()) {
-          <button mat-icon-button matSuffix (click)="onDateToChange(null)" aria-label="Quitar la fecha hasta">
+          <button
+            mat-icon-button
+            matSuffix
+            (click)="onDateToChange(null)"
+            aria-label="Quitar la fecha hasta"
+          >
             <mat-icon>close</mat-icon>
           </button>
         }
@@ -95,7 +124,7 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
     @if (rangeError(); as message) {
       <div class="panel-range-error">
         <mat-icon>error_outline</mat-icon>
-        <span>{{message}}</span>
+        <span>{{ message }}</span>
       </div>
     }
 
@@ -109,41 +138,58 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
       [canRetry]="canRetry()"
       [valueLabels]="valueLabels()"
       (loadMore)="loadMore()"
-      (retry)="retry()" />
+      (retry)="retry()"
+    />
   `,
-  styles: [`
-    .panel-intro {
-      font-size: 13px;
-      color: var(--muted-strong);
-      max-width: 560px;
-      margin-bottom: 16px;
-    }
-    .panel-filters {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-    .filter-type { width: 240px; }
-    .filter-date { width: 170px; }
-    .panel-range-error {
-      display: flex; align-items: center; gap: 6px;
-      font-size: 12.5px; color: #b91c1c; margin-bottom: 8px;
-    }
-    .panel-range-error mat-icon { font-size: 18px; width: 18px; height: 18px; }
-    @media (max-width: 1024px) {
-      .filter-type, .filter-date {
-        flex: 1 1 170px;
-        width: auto;
+  styles: [
+    `
+      .panel-intro {
+        font-size: 13px;
+        color: var(--muted-strong);
+        max-width: 560px;
+        margin-bottom: 16px;
       }
-    }
-    @media (max-width: 600px) {
-      .filter-type, .filter-date {
-        flex: 1 1 100%;
+      .panel-filters {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-bottom: 8px;
       }
-    }
-  `],
+      .filter-type {
+        width: 240px;
+      }
+      .filter-date {
+        width: 170px;
+      }
+      .panel-range-error {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+        color: #b91c1c;
+        margin-bottom: 8px;
+      }
+      .panel-range-error mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+      @media (max-width: 1024px) {
+        .filter-type,
+        .filter-date {
+          flex: 1 1 170px;
+          width: auto;
+        }
+      }
+      @media (max-width: 600px) {
+        .filter-type,
+        .filter-date {
+          flex: 1 1 100%;
+        }
+      }
+    `,
+  ],
 })
 export class UserAuditEventsPanelComponent {
   private readonly http = inject(HttpClient);
@@ -177,7 +223,9 @@ export class UserAuditEventsPanelComponent {
 
   // The activity offers its types of event by area; the other two lists
   // offer theirs in a single row.
-  readonly typeGroups = computed(() => (this.tab() === 'activity' ? USER_ACTIVITY_TYPE_GROUPS : null));
+  readonly typeGroups = computed(() =>
+    this.tab() === 'activity' ? USER_ACTIVITY_TYPE_GROUPS : null,
+  );
   readonly typeOptions = computed(() => {
     const tab = this.tab();
     if (tab === 'changes') return USER_CHANGES_TYPE_OPTIONS;
@@ -207,9 +255,11 @@ export class UserAuditEventsPanelComponent {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const page = await firstValueFrom(this.http.get<AuditEventPage>(
-        userEventsUrl(this.tab(), this.userId(), this.filters(), null, USER_EVENTS_PAGE_SIZE)
-      ));
+      const page = await firstValueFrom(
+        this.http.get<AuditEventPage>(
+          userEventsUrl(this.tab(), this.userId(), this.filters(), null, USER_EVENTS_PAGE_SIZE),
+        ),
+      );
       if (!this.requests.isCurrent(ticket)) return;
       this.events.set(page.items);
       this.nextBeforeId.set(page.nextBeforeId);
@@ -236,11 +286,13 @@ export class UserAuditEventsPanelComponent {
     this.loadingMore.set(true);
     this.error.set(null);
     try {
-      const page = await firstValueFrom(this.http.get<AuditEventPage>(
-        userEventsUrl(this.tab(), this.userId(), this.filters(), beforeId, USER_EVENTS_PAGE_SIZE)
-      ));
+      const page = await firstValueFrom(
+        this.http.get<AuditEventPage>(
+          userEventsUrl(this.tab(), this.userId(), this.filters(), beforeId, USER_EVENTS_PAGE_SIZE),
+        ),
+      );
       if (!this.requests.isCurrent(ticket)) return;
-      this.events.update(events => [...events, ...page.items]);
+      this.events.update((events) => [...events, ...page.items]);
       this.nextBeforeId.set(page.nextBeforeId);
     } catch (err) {
       // The events that were read stay: the failure is said next to the

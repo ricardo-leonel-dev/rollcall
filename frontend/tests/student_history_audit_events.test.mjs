@@ -43,7 +43,13 @@ const { auditEntityMeta } = markUtil;
 
 // ----- who may read the trail -----
 
-const row = (resource, canRead) => ({ resource, canRead, canCreate: false, canUpdate: false, canDelete: false });
+const row = (resource, canRead) => ({
+  resource,
+  canRead,
+  canCreate: false,
+  canUpdate: false,
+  canDelete: false,
+});
 
 test('the trail is read by the roles that may read it', () => {
   assert.equal(canReadResource([row('audit-events', true)], 'audit-events', false), true);
@@ -73,7 +79,7 @@ const { loadOwnReadPermission } = permissionUtil;
 // role permissions and answers its own ones.
 function fakeBackend(ownRows) {
   const calls = [];
-  const get = async url => {
+  const get = async (url) => {
     calls.push(url);
     if (url === '/api/permissions/me') return ownRows;
     throw new Error(`403 ${url}`);
@@ -104,7 +110,9 @@ test('the superadmin sees the trail without asking for permissions', async () =>
 });
 
 test('a request for the own permissions that fails leaves the trail hidden', async () => {
-  const get = async () => { throw new Error('500'); };
+  const get = async () => {
+    throw new Error('500');
+  };
   assert.equal(await loadOwnReadPermission(get, 'audit-events', false), false);
 });
 
@@ -112,18 +120,24 @@ test('a request for the own permissions that fails leaves the trail hidden', asy
 
 const { loadOwnResourceFlags, NO_FLAGS } = permissionUtil;
 
-const flagsRow = (resource, canCreate, canUpdate, canDelete) =>
-  ({ resource, canRead: true, canCreate, canUpdate, canDelete });
+const flagsRow = (resource, canCreate, canUpdate, canDelete) => ({
+  resource,
+  canRead: true,
+  canCreate,
+  canUpdate,
+  canDelete,
+});
 
 test('the actions come from the own permissions of the caller', async () => {
   const { get, calls } = fakeBackend([
     flagsRow('absences', true, true, true),
     flagsRow('student-withdrawals', false, true, false),
   ]);
-  assert.deepEqual(
-    await loadOwnResourceFlags(get, 'student-withdrawals', false),
-    { canCreate: false, canUpdate: true, canDelete: false },
-  );
+  assert.deepEqual(await loadOwnResourceFlags(get, 'student-withdrawals', false), {
+    canCreate: false,
+    canUpdate: true,
+    canDelete: false,
+  });
   assert.deepEqual(calls, ['/api/permissions/me']);
 });
 
@@ -134,26 +148,40 @@ test('a role without the resource among its own permissions may do nothing with 
 
 test('the superadmin may do everything without asking for permissions', async () => {
   const { get, calls } = fakeBackend([]);
-  assert.deepEqual(
-    await loadOwnResourceFlags(get, 'student-withdrawals', true),
-    { canCreate: true, canUpdate: true, canDelete: true },
-  );
+  assert.deepEqual(await loadOwnResourceFlags(get, 'student-withdrawals', true), {
+    canCreate: true,
+    canUpdate: true,
+    canDelete: true,
+  });
   assert.deepEqual(calls, []);
 });
 
 test('a request for the own permissions that fails gives no action', async () => {
-  const get = async () => { throw new Error('500'); };
+  const get = async () => {
+    throw new Error('500');
+  };
   assert.deepEqual(await loadOwnResourceFlags(get, 'student-withdrawals', false), NO_FLAGS);
 });
 
 // ----- the names of the events -----
 
 const BACKEND_EVENT_TYPES = [
-  'AbsenceRecorded', 'AbsenceUpdated', 'AbsenceDeleted',
-  'CitationCreated', 'CitationUpdated', 'CitationClosed', 'CitationDeleted',
-  'EnrollmentCreated', 'EnrollmentUpdated', 'EnrollmentDeleted',
-  'JustificationCreated', 'JustificationUpdated', 'JustificationDeleted',
-  'StudentWithdrawn', 'StudentReinstated', 'WithdrawalVisibilityChanged',
+  'AbsenceRecorded',
+  'AbsenceUpdated',
+  'AbsenceDeleted',
+  'CitationCreated',
+  'CitationUpdated',
+  'CitationClosed',
+  'CitationDeleted',
+  'EnrollmentCreated',
+  'EnrollmentUpdated',
+  'EnrollmentDeleted',
+  'JustificationCreated',
+  'JustificationUpdated',
+  'JustificationDeleted',
+  'StudentWithdrawn',
+  'StudentReinstated',
+  'WithdrawalVisibilityChanged',
 ];
 
 test('the trail knows every event the backend writes', () => {
@@ -187,7 +215,10 @@ test('a creation says what the new record carries', () => {
   });
 
   assert.equal(summary.kind, 'created');
-  assert.deepEqual(summary.changes.map(c => c.field), ['date']);
+  assert.deepEqual(
+    summary.changes.map((c) => c.field),
+    ['date'],
+  );
   assert.equal(summary.changes[0].after, '01/12/2026');
 });
 
@@ -198,7 +229,10 @@ test('a deletion says what the record carried', () => {
   });
 
   assert.equal(summary.kind, 'deleted');
-  assert.deepEqual(summary.changes.map(c => c.field), ['reason']);
+  assert.deepEqual(
+    summary.changes.map((c) => c.field),
+    ['reason'],
+  );
   assert.equal(summary.changes[0].before, 'Cita del tutor');
 });
 
@@ -208,7 +242,10 @@ test('the identity of the record is not part of the change, but a change of enro
     after: { enrollmentId: 4, reason: 'Cita del tutor' },
   });
 
-  assert.deepEqual(moved.changes.map(c => c.field), ['enrollmentId']);
+  assert.deepEqual(
+    moved.changes.map((c) => c.field),
+    ['enrollmentId'],
+  );
   assert.equal(moved.changes[0].before, '3');
   assert.equal(moved.changes[0].after, '4');
 });
@@ -220,7 +257,10 @@ test('an update says what changed and nothing else', () => {
   });
 
   assert.equal(summary.kind, 'updated');
-  assert.deepEqual(summary.changes.map(c => c.field), ['type']);
+  assert.deepEqual(
+    summary.changes.map((c) => c.field),
+    ['type'],
+  );
   assert.equal(summary.changes[0].before, 'falta');
   assert.equal(summary.changes[0].after, 'atraso');
 });
@@ -266,7 +306,10 @@ test('a plain date keeps the date it was read with', () => {
 test('a name, a username and a free text are left as they came', () => {
   assert.equal(auditValue('Cita del tutor'), 'Cita del tutor');
   assert.equal(auditValue('mferna'), 'mferna');
-  assert.equal(auditValue('Se justificó la falta el 2026-12-01'), 'Se justificó la falta el 2026-12-01');
+  assert.equal(
+    auditValue('Se justificó la falta el 2026-12-01'),
+    'Se justificó la falta el 2026-12-01',
+  );
 });
 
 test('the moment a change carries is read like any other value of the change', () => {
@@ -275,7 +318,7 @@ test('the moment a change carries is read like any other value of the change', (
     after: { id: 11, enrollmentId: 101, revertedAt: '2026-12-06T12:00:00.000Z' },
   });
 
-  const reverted = summary.changes.find(c => c.field === 'revertedAt');
+  const reverted = summary.changes.find((c) => c.field === 'revertedAt');
   assert.ok(reverted, 'the change carries the moment of the reversion');
   assert.match(reverted.after, /diciembre de 2026/);
   assert.doesNotMatch(reverted.after, /T12:00/);
@@ -302,13 +345,19 @@ test('the fields of a change are named in the words of the school', () => {
     after: { studentId: 3, withdrawalDate: '2026-12-01' },
   });
 
-  assert.deepEqual(summary.changes.map(c => c.label), ['Estudiante', 'Fecha del retiro']);
+  assert.deepEqual(
+    summary.changes.map((c) => c.label),
+    ['Estudiante', 'Fecha del retiro'],
+  );
 });
 
 // ----- who did it and when -----
 
 test('the actor is named by the name it had at the moment of the event', () => {
-  assert.equal(auditActorName({ actorName: 'María Fernández', actorUsername: 'mferna' }), 'María Fernández');
+  assert.equal(
+    auditActorName({ actorName: 'María Fernández', actorUsername: 'mferna' }),
+    'María Fernández',
+  );
 });
 
 test('an actor without a name is named by its username', () => {

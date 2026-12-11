@@ -25,7 +25,9 @@ export class ThemeService {
   // theme from styles.css.
   applyInstitutionColors(primary: string | null, secondary: string | null): void {
     const style = document.documentElement.style;
-    if (primary) style.setProperty('--accent', primary); else style.removeProperty('--accent');
-    if (secondary) style.setProperty('--accent-2', secondary); else style.removeProperty('--accent-2');
+    if (primary) style.setProperty('--accent', primary);
+    else style.removeProperty('--accent');
+    if (secondary) style.setProperty('--accent-2', secondary);
+    else style.removeProperty('--accent-2');
   }
 }

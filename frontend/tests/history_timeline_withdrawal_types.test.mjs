@@ -20,14 +20,22 @@ const { TYPE_META, timelineMeta: style } = await import(
   pathToFileURL(resolve(FE_ROOT, 'src/app/shared/utils/timeline-meta.util.ts')).href
 );
 
-const KNOWN = ['enrollment', 'absence', 'tardy', 'justification', 'citation', 'withdrawal', 'reinstatement'];
+const KNOWN = [
+  'enrollment',
+  'absence',
+  'tardy',
+  'justification',
+  'citation',
+  'withdrawal',
+  'reinstatement',
+];
 
 test('the timeline knows exactly the event types of the model', () => {
   assert.deepEqual(Object.keys(TYPE_META).sort(), [...KNOWN].sort());
 });
 
 test('every event of the timeline is drawn with its own icon', () => {
-  const icons = KNOWN.map(type => style(type).icon);
+  const icons = KNOWN.map((type) => style(type).icon);
 
   assert.equal(new Set(icons).size, KNOWN.length, 'no two events share their icon');
 });

@@ -238,7 +238,14 @@ export interface StudentHistorySummary {
 }
 
 export interface TimelineEvent {
-  type: 'enrollment' | 'absence' | 'tardy' | 'justification' | 'citation' | 'withdrawal' | 'reinstatement';
+  type:
+    | 'enrollment'
+    | 'absence'
+    | 'tardy'
+    | 'justification'
+    | 'citation'
+    | 'withdrawal'
+    | 'reinstatement';
   recordedAt: string;
   occurredAt: string | null;
   title: string;
@@ -388,28 +395,28 @@ export interface OcrResult {
 
 export interface VoiceAbsenceResult {
   transcription: string;
-  enrollmentId:  number;
-  studentName:   string;
-  type:          'F' | 'AT';
-  dateFrom:      string;
-  dateTo:        string;
-  confidence:    number;
+  enrollmentId: number;
+  studentName: string;
+  type: 'F' | 'AT';
+  dateFrom: string;
+  dateTo: string;
+  confidence: number;
 }
 
 export interface PhotoAbsenceItem {
   enrollmentId: number;
-  studentName:  string;
-  ocrName:      string;
-  type:         'F' | 'AT';
-  date:         string;
-  confidence:   number;
+  studentName: string;
+  ocrName: string;
+  type: 'F' | 'AT';
+  date: string;
+  confidence: number;
 }
 
 export interface PhotoAbsencePreview {
-  date:     string;
-  matched:  PhotoAbsenceItem[];
+  date: string;
+  matched: PhotoAbsenceItem[];
   notFound: string[];
-  total:    number;
+  total: number;
 }
 
 export interface RosterImportResult {
@@ -423,18 +430,18 @@ export interface RosterImportResult {
 }
 
 export interface NotificationTemplatePlaceholder {
-  key:   string;
+  key: string;
   label: string;
 }
 
 export interface NotificationTemplateItem {
-  actionKey:       string;
-  label:           string;
-  description:     string | null;
-  placeholders:    NotificationTemplatePlaceholder[];
+  actionKey: string;
+  label: string;
+  description: string | null;
+  placeholders: NotificationTemplatePlaceholder[];
   defaultTemplate: string;
-  template:        string;
-  isCustom:        boolean;
+  template: string;
+  isCustom: boolean;
 }
 
 export interface CitationAttachment {

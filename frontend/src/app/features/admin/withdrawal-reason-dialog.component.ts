@@ -19,11 +19,13 @@ export interface WithdrawalReasonDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatButtonModule],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">{{data.mode === 'edit' ? 'Editar motivo de retiro' : 'Nuevo motivo de retiro'}}</h2>
+    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+      {{ data.mode === 'edit' ? 'Editar motivo de retiro' : 'Nuevo motivo de retiro' }}
+    </h2>
     <mat-dialog-content>
       <mat-form-field appearance="outline" style="width:100%;margin-top:4px">
         <mat-label>Nombre</mat-label>
-        <input matInput [(ngModel)]="name" maxlength="150" placeholder="Ej: Cambio de domicilio">
+        <input matInput [(ngModel)]="name" maxlength="150" placeholder="Ej: Cambio de domicilio" />
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
         <mat-label>Descripción</mat-label>
@@ -32,9 +34,13 @@ export interface WithdrawalReasonDialogData {
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button (click)="dialogRef.close(false)">Cancelar</button>
-      <button mat-flat-button color="primary" (click)="save()"
-              [disabled]="!name.trim() || name.trim().length > 150 || saving()">
-        {{data.mode === 'edit' ? 'Guardar' : 'Crear'}}
+      <button
+        mat-flat-button
+        color="primary"
+        (click)="save()"
+        [disabled]="!name.trim() || name.trim().length > 150 || saving()"
+      >
+        {{ data.mode === 'edit' ? 'Guardar' : 'Crear' }}
       </button>
     </mat-dialog-actions>
   `,
@@ -56,7 +62,9 @@ export class WithdrawalReasonDialogComponent {
     const payload = { name, description: this.description.trim() || null };
     try {
       if (this.data.mode === 'edit') {
-        await firstValueFrom(this.http.put(`/api/withdrawal-reasons/${this.data.reason!.id}`, payload));
+        await firstValueFrom(
+          this.http.put(`/api/withdrawal-reasons/${this.data.reason!.id}`, payload),
+        );
         this.notify.success('Motivo de retiro actualizado');
       } else {
         await firstValueFrom(this.http.post('/api/withdrawal-reasons', payload));

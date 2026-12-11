@@ -1,6 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { MatSnackBar, MatSnackBarRef } from '@angular/material/snack-bar';
-import { ToastComponent, ToastData, ToastType } from '../../shared/components/toast/toast.component';
+import {
+  ToastComponent,
+  ToastData,
+  ToastType,
+} from '../../shared/components/toast/toast.component';
 
 export interface NotifyOptions {
   duration?: number;
@@ -36,7 +40,11 @@ export class NotificationService {
     return this.show('info', message, opts);
   }
 
-  private show(type: ToastType, message: string, opts?: NotifyOptions): MatSnackBarRef<ToastComponent> {
+  private show(
+    type: ToastType,
+    message: string,
+    opts?: NotifyOptions,
+  ): MatSnackBarRef<ToastComponent> {
     const data: ToastData = {
       type,
       message,

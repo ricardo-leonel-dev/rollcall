@@ -22,60 +22,66 @@ import { MatIconModule } from '@angular/material/icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIconModule],
   selector: 'app-seal-avatar',
-  styles: [`
-    :host { display: inline-flex; }
+  styles: [
+    `
+      :host {
+        display: inline-flex;
+      }
 
-    .seal {
-      width: var(--seal-size, 36px);
-      height: var(--seal-size, 36px);
-      border-radius: 50%;
-      /* Inner ring: 2px on the paper color so it blends with the surface the
+      .seal {
+        width: var(--seal-size, 36px);
+        height: var(--seal-size, 36px);
+        border-radius: 50%;
+        /* Inner ring: 2px on the paper color so it blends with the surface the
          avatar sits on, giving a "punched out" feel. */
-      border: 2px solid var(--paper);
-      /* Outer ring: 1.5px on border-soft with a 2px gap — this is what makes
+        border: 2px solid var(--paper);
+        /* Outer ring: 1.5px on border-soft with a 2px gap — this is what makes
          the seal read as a double ring instead of a single thick border. */
-      outline: 1.5px solid var(--border-soft);
-      outline-offset: 2px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: white;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: 'Nunito', sans-serif;
-      font-size: calc(var(--seal-size, 36px) * 0.4);
-      font-weight: 700;
-      flex-shrink: 0;
-      overflow: hidden;
-      box-sizing: border-box;
-    }
+        outline: 1.5px solid var(--border-soft);
+        outline-offset: 2px;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: 'Nunito', sans-serif;
+        font-size: calc(var(--seal-size, 36px) * 0.4);
+        font-weight: 700;
+        flex-shrink: 0;
+        overflow: hidden;
+        box-sizing: border-box;
+      }
 
-    .seal img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
+      .seal img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
 
-    .seal mat-icon {
-      font-size: calc(var(--seal-size, 36px) * 0.5);
-      width: calc(var(--seal-size, 36px) * 0.5);
-      height: calc(var(--seal-size, 36px) * 0.5);
-    }
+      .seal mat-icon {
+        font-size: calc(var(--seal-size, 36px) * 0.5);
+        width: calc(var(--seal-size, 36px) * 0.5);
+        height: calc(var(--seal-size, 36px) * 0.5);
+      }
 
-    /* When the avatar is rendered on a dark surface (e.g. the sidebar), the
+      /* When the avatar is rendered on a dark surface (e.g. the sidebar), the
        inner ring still needs to be the surface color, not the page paper.
        The component sets surface=dark via the [surface] input. */
-    .seal.surface-dark {
-      border-color: var(--paper-deep);
-    }
-  `],
+      .seal.surface-dark {
+        border-color: var(--paper-deep);
+      }
+    `,
+  ],
   template: `
-    <div class="seal"
-         [class.surface-dark]="surface === 'dark'"
-         [style.--seal-size]="size + 'px'"
-         [style.background]="bgColor || null">
+    <div
+      class="seal"
+      [class.surface-dark]="surface === 'dark'"
+      [style.--seal-size]="size + 'px'"
+      [style.background]="bgColor || null"
+    >
       @if (src) {
-        <img [src]="src" [alt]="alt">
+        <img [src]="src" [alt]="alt" />
       } @else if (icon) {
         <mat-icon>{{ icon }}</mat-icon>
       } @else if (initials) {

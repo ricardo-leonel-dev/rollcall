@@ -81,8 +81,10 @@ function buttonElement(source, index) {
 
 // ----- R2: the reason of the backend is the one the user reads -----
 
-const YEAR_REFUSAL = 'El año lectivo tiene datos relacionados (matrículas, trimestres): no se puede borrar';
-const COURSE_REFUSAL = 'El curso tiene datos relacionados (asignaciones curso-año, asignaciones de usuarios): no se puede borrar';
+const YEAR_REFUSAL =
+  'El año lectivo tiene datos relacionados (matrículas, trimestres): no se puede borrar';
+const COURSE_REFUSAL =
+  'El curso tiene datos relacionados (asignaciones curso-año, asignaciones de usuarios): no se puede borrar';
 const YEAR_FORBIDDEN = 'Solo un superadmin puede borrar años lectivos';
 const COURSE_FORBIDDEN = 'Solo un superadmin puede borrar cursos';
 
@@ -113,9 +115,15 @@ test('a failure that is not a refusal falls back to the generic message', () => 
 
 test('a refusal without a message falls back to the generic message', () => {
   for (const status of [403, 409]) {
-    assert.equal(superadminDeleteFailureMessage({ status, error: { error: '' } }), GENERIC_DELETE_ERROR);
+    assert.equal(
+      superadminDeleteFailureMessage({ status, error: { error: '' } }),
+      GENERIC_DELETE_ERROR,
+    );
     assert.equal(superadminDeleteFailureMessage({ status, error: {} }), GENERIC_DELETE_ERROR);
-    assert.equal(superadminDeleteFailureMessage({ status, error: { error: '   ' } }), GENERIC_DELETE_ERROR);
+    assert.equal(
+      superadminDeleteFailureMessage({ status, error: { error: '   ' } }),
+      GENERIC_DELETE_ERROR,
+    );
     assert.equal(superadminDeleteFailureMessage({ status }), GENERIC_DELETE_ERROR);
   }
 });
@@ -128,11 +136,17 @@ test('a delete that never reached the backend falls back to the generic message'
 });
 
 test('the reason of the backend is shown as it comes, not shortened', () => {
-  assert.equal(superadminDeleteFailureMessage(refused(409, YEAR_REFUSAL)), refused(409, YEAR_REFUSAL).error.error);
+  assert.equal(
+    superadminDeleteFailureMessage(refused(409, YEAR_REFUSAL)),
+    refused(409, YEAR_REFUSAL).error.error,
+  );
 });
 
 test('another message can be used as the fallback', () => {
-  assert.equal(superadminDeleteFailureMessage(refused(500, YEAR_REFUSAL), 'No se pudo borrar'), 'No se pudo borrar');
+  assert.equal(
+    superadminDeleteFailureMessage(refused(500, YEAR_REFUSAL), 'No se pudo borrar'),
+    'No se pudo borrar',
+  );
 });
 
 // ----- R2: the two screens of the admin use that reading -----
@@ -141,17 +155,30 @@ const deleteYear = readMethod(adminSource, 'deleteYear(id: number): void');
 const deleteCourse = readMethod(adminSource, 'deleteCourse(id: number): void');
 
 test('a failed delete of an academic year shows the reason of the backend', () => {
-  assert.match(deleteYear, /onDeleteFailure: \(err\) => this\.notify\.error\(superadminDeleteFailureMessage\(err\)\)/);
+  assert.match(
+    deleteYear,
+    /onDeleteFailure: \(err\) => this\.notify\.error\(superadminDeleteFailureMessage\(err\)\)/,
+  );
 });
 
 test('a failed delete of a course shows the reason of the backend', () => {
-  assert.match(deleteCourse, /onDeleteFailure: \(err\) => this\.notify\.error\(superadminDeleteFailureMessage\(err\)\)/);
+  assert.match(
+    deleteCourse,
+    /onDeleteFailure: \(err\) => this\.notify\.error\(superadminDeleteFailureMessage\(err\)\)/,
+  );
 });
 
 test('the two deletes still go through the flow that tells the delete and the reload apart', () => {
-  for (const [what, method] of [['el año lectivo', deleteYear], ['el curso', deleteCourse]]) {
+  for (const [what, method] of [
+    ['el año lectivo', deleteYear],
+    ['el curso', deleteCourse],
+  ]) {
     assert.match(method, /await deleteThenReload\(\{/, `${what} uses the shared flow`);
-    assert.match(method, /remove: \(\) => firstValueFrom\(this\.http\.delete\(/, `${what} deletes through the backend`);
+    assert.match(
+      method,
+      /remove: \(\) => firstValueFrom\(this\.http\.delete\(/,
+      `${what} deletes through the backend`,
+    );
     assert.match(method, /reload: \(\) => this\.loadAll\(\)/, `${what} reloads the list`);
   }
 });
@@ -222,18 +249,28 @@ const courseDeletes = indexesOf(adminSource, COURSE_DELETE);
 
 test('there is one delete button for the academic year and two for the course', () => {
   assert.equal(yearDeletes.length, 1, 'the year row has one delete button');
-  assert.equal(courseDeletes.length, 2, 'the course table and the course card have one delete button each');
+  assert.equal(
+    courseDeletes.length,
+    2,
+    'the course table and the course card have one delete button each',
+  );
 });
 
 test('the delete of the academic year is only rendered for the superadmin', () => {
   for (const at of yearDeletes) {
-    assert.ok(isGuardedForSuperadmin(adminSource, at), 'the delete of the year sits inside the superadmin block');
+    assert.ok(
+      isGuardedForSuperadmin(adminSource, at),
+      'the delete of the year sits inside the superadmin block',
+    );
   }
 });
 
 test('the delete of the course is only rendered for the superadmin', () => {
   for (const at of courseDeletes) {
-    assert.ok(isGuardedForSuperadmin(adminSource, at), 'the delete of the course sits inside the superadmin block');
+    assert.ok(
+      isGuardedForSuperadmin(adminSource, at),
+      'the delete of the course sits inside the superadmin block',
+    );
   }
 });
 

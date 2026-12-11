@@ -20,8 +20,8 @@
      (dialogs/widgets used by 2+ features, e.g. `confirm-dialog`, `toast`),
      `layout/` (the authenticated shell — sidebar/topbar), `utils/` (pure
      functions, e.g. `date.util.ts`, `string.util.ts`).
-   Don't introduce a new top-level folder under `src/app` without updating
-   this file first.
+     Don't introduce a new top-level folder under `src/app` without updating
+     this file first.
 2. **Dependencies.** Angular 22 (standalone components only, no `NgModule`),
    Angular Material for UI primitives, Tailwind for utility CSS, RxJS only at
    the HTTP boundary (bridged to `async`/`await` via `firstValueFrom` — see
@@ -116,7 +116,7 @@ templates/styles.
 ## What NOT to do
 
 - Don't add an `NgModule` — every component in this codebase is `standalone:
-  true`. Don't add a `.component.html` / `.component.css` sibling file either
+true`. Don't add a `.component.html` / `.component.css` sibling file either
   — every existing component uses inline `template`/`styles` in the `.ts`
   file; stay consistent with that, don't mix the two styles.
 - Don't reach for constructor injection (`constructor(private x: X)`) — this

@@ -21,38 +21,94 @@ export interface AbsenceDialogData {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatSelectModule, MatInputModule, MatDatepickerModule],
-  styles: [`
-    :host { display: block; position: relative; }
-    .detail-header { padding: 4px 0 16px; }
-    .detail-name { font-family: 'Nunito', sans-serif; font-size: 17px; font-weight: 600; color: var(--ink); }
-    .detail-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .field-row {
-      padding: 12px 0; border-bottom: 1px solid var(--border-soft);
-      display: flex; justify-content: space-between; gap: 12px;
-    }
-    .field-label { font-size: 13px; color: var(--muted); flex-shrink: 0; }
-    .field-value { font-size: 13px; font-weight: 500; color: var(--ink-soft); text-align: right; }
-  `],
+  imports: [
+    FormsModule,
+    MatDialogModule,
+    MatButtonModule,
+    MatIconModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatInputModule,
+    MatDatepickerModule,
+  ],
+  styles: [
+    `
+      :host {
+        display: block;
+        position: relative;
+      }
+      .detail-header {
+        padding: 4px 0 16px;
+      }
+      .detail-name {
+        font-family: 'Nunito', sans-serif;
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .detail-meta {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .field-row {
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border-soft);
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .field-label {
+        font-size: 13px;
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+      .field-value {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--ink-soft);
+        text-align: right;
+      }
+    `,
+  ],
   template: `
-    <button mat-icon-button [mat-dialog-close]="undefined" style="position:absolute;top:8px;right:8px;color:var(--muted-strong)"><mat-icon>close</mat-icon></button>
+    <button
+      mat-icon-button
+      [mat-dialog-close]="undefined"
+      style="position:absolute;top:8px;right:8px;color:var(--muted-strong)"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
     <mat-dialog-content>
       <div class="detail-header">
-        <div class="detail-name">{{data.absence.studentName}}</div>
-        <div class="detail-meta">{{data.absence.course}} · {{data.absence.academicYear}}</div>
+        <div class="detail-name">{{ data.absence.studentName }}</div>
+        <div class="detail-meta">{{ data.absence.course }} · {{ data.absence.academicYear }}</div>
         <div style="margin-top:8px">
-          @if (data.absence.isJustified) { <span class="badge-J">Justificada</span> } @else { <span class="badge-gray">Pendiente</span> }
+          @if (data.absence.isJustified) {
+            <span class="badge-J">Justificada</span>
+          } @else {
+            <span class="badge-gray">Pendiente</span>
+          }
         </div>
       </div>
 
       @if (data.mode === 'view') {
-        <div class="field-row"><span class="field-label">Fecha</span><span class="field-value">{{data.absence.date}}</span></div>
-        <div class="field-row"><span class="field-label">Tipo</span><span class="field-value">{{data.absence.type === 'F' ? 'Falta' : 'Atrasado'}}</span></div>
-        <div class="field-row"><span class="field-label">Notas</span><span class="field-value">{{data.absence.notes || '—'}}</span></div>
+        <div class="field-row">
+          <span class="field-label">Fecha</span
+          ><span class="field-value">{{ data.absence.date }}</span>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Tipo</span
+          ><span class="field-value">{{ data.absence.type === 'F' ? 'Falta' : 'Atrasado' }}</span>
+        </div>
+        <div class="field-row">
+          <span class="field-label">Notas</span
+          ><span class="field-value">{{ data.absence.notes || '—' }}</span>
+        </div>
       } @else {
         <mat-form-field appearance="outline" style="width:100%;margin-top:8px">
           <mat-label>Fecha</mat-label>
-          <input matInput [matDatepicker]="picker" [(ngModel)]="date">
+          <input matInput [matDatepicker]="picker" [(ngModel)]="date" />
           <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
           <mat-datepicker #picker></mat-datepicker>
         </mat-form-field>
@@ -65,7 +121,7 @@ export interface AbsenceDialogData {
         </mat-form-field>
         <mat-form-field appearance="outline" style="width:100%">
           <mat-label>Notas</mat-label>
-          <input matInput [(ngModel)]="notes">
+          <input matInput [(ngModel)]="notes" />
         </mat-form-field>
       }
     </mat-dialog-content>
@@ -97,11 +153,13 @@ export class AbsenceDialogComponent {
     if (!this.date) return;
     this.saving.set(true);
     try {
-      await firstValueFrom(this.http.put(`/api/absences/${this.data.absence.id}`, {
-        date: dateToDateString(this.date),
-        type: this.type,
-        notes: this.notes,
-      }));
+      await firstValueFrom(
+        this.http.put(`/api/absences/${this.data.absence.id}`, {
+          date: dateToDateString(this.date),
+          type: this.type,
+          notes: this.notes,
+        }),
+      );
       this.notify.success('Inasistencia actualizada');
       this.dialogRef.close(true);
     } catch (err: any) {
