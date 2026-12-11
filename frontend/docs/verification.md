@@ -5,8 +5,10 @@
 
 ## Current state (read this first)
 
-This project has **no automated test suite** yet (no `*.spec.ts`, no test
-builder in `angular.json`, no Karma/Jasmine/Jest/Playwright dependency).
+This project has **no unit test suite** (no `*.spec.ts` under `src/`, no test
+builder in `angular.json`). Browser tests run with **Playwright Test**
+(`@playwright/test`, specs in `e2e/`) — see "Level 4" below; source-level
+checks live in `tests/*.test.mjs` (`node --test`).
 `.harness.json`'s `verify_command` is intentionally left **empty** until a
 real test framework is added — `init.sh` will skip verification with a
 `[WARN]`, not a failure. Until then, "verified" means Level 1 (build) +
@@ -77,7 +79,44 @@ depends on.
    any mutation (create/edit/delete) shows a `NotificationService` toast and
    is reflected without a manual page reload.
 
-## Level 4 — Visual smoke (recommended for UI features)
+## Level 4 — Playwright (mandatory for any feature that touches a template)
+
+```bash
+pnpm e2e:build          # ng build + mocked specs at 1440x900 and @responsive specs at 1024x768
+pnpm e2e                # same, reusing the existing dist/ (run pnpm build after your last change)
+pnpm e2e:live           # real backend via docker compose (skips itself if :3000 is down)
+npx playwright test e2e/mocked/<feature>.spec.ts   # just one file
+```
+
+Layout:
+
+- `e2e/mocked/<feature>.spec.ts` — one spec per UI feature. Import `test`/`expect`
+  from `../support/fixtures`. Every `/api/*` call is mocked: shared defaults in
+  `e2e/support/data.ts` (auth, years, quarters, courses, permissions), feature data
+  with `api.on(method, path|regex, body)` inside the spec. `loginAs({...})` seeds the
+  session for any role/module set (use it to test `moduleGuard` both ways).
+- `e2e/live/<feature>.spec.ts` — optional, against the real stack. Import from
+  `../support/live`. Disposable records only, deleted at the end.
+- `e2e/mocked/shell.spec.ts` and `e2e/live/login.spec.ts` are the reference specs.
+
+The fixtures **fail the test** on any `/api` call without a mock and on any
+`console.error`/uncaught page error — mock the endpoint or tolerate it explicitly
+(`api.allowUnhandled(/re/)`, `consoleErrors.allow(/re/)`) with a comment saying why.
+
+Evidence: every test writes a screenshot to `test-results/<test>/test-finished-1.png`
+(and `trace.zip` on failure). The **implementer must open the PNGs with Read**
+before reporting ready, and quote the `pnpm e2e` summary line in `--verification`.
+The **reviewer re-runs `pnpm e2e`** and opens the screenshots; a reviewer who hasn't
+looked at them hasn't finished. Tag a test `@responsive` when the layout must hold
+at tablet width.
+
+Write assertions about what the user sees (`getByRole`, `getByText`, URL,
+toast text) — not CSS classes or DOM structure.
+
+### Legacy — `scripts/visual-smoke.mjs`
+
+Superseded by the above for new features. Kept only so past features' evidence can
+still be re-shot; don't add new `FEATURE === ...` branches to it.
 
 For any change that touches rendered HTML (layout, spacing, colors,
 typography, hover/focus states), run the automated visual smoke before
