@@ -34,3 +34,7 @@ agente-ocr/output/
 
 # Compiled Go binary (built locally, never committed)
 excel-service/excel-service
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
