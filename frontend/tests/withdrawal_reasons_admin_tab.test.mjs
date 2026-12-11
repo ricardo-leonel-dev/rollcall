@@ -30,13 +30,12 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const FE_ROOT = resolve(__dirname, '..');
 
 const adminSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/admin.component.ts'), 'utf8',
-);
-const modelsSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/core/models/index.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/admin.component.ts'),
+  'utf8',
 );
 const citationDialogSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/citation-reason-dialog.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/citation-reason-dialog.component.ts'),
+  'utf8',
 );
 
 const navItems = await import(pathToFileURL(resolve(FE_ROOT, 'src/app/core/nav-items.ts')).href);
@@ -61,7 +60,10 @@ function readStringMap(constName) {
     if (ch === '{') depth++;
     else if (ch === '}') {
       depth--;
-      if (depth === 0) { close = i; break; }
+      if (depth === 0) {
+        close = i;
+        break;
+      }
     }
   }
   assert.notEqual(close, -1, `${constName} is not a closed object literal`);
@@ -108,7 +110,7 @@ function readMethod(signature) {
   return adminSource.slice(start, end);
 }
 
-const adminSection = SECTIONS.find(s => s.key === 'admin');
+const adminSection = SECTIONS.find((s) => s.key === 'admin');
 assert.ok(adminSection, 'the admin section exists in the sidebar config');
 
 // ----- The sibling tab and the rest of the admin screen keep their shape -----
@@ -116,7 +118,13 @@ assert.ok(adminSection, 'the admin section exists in the sidebar config');
 test('the admin tabs keep their eyebrows, titles and sidebar entries', () => {
   assert.deepEqual(
     pick(readStringMap('ADMIN_TAB_EYEBROW_SUFFIX'), [
-      'users', 'courses', 'years', 'permissions', 'citation-reasons', 'roster', 'institutions',
+      'users',
+      'courses',
+      'years',
+      'permissions',
+      'citation-reasons',
+      'roster',
+      'institutions',
     ]),
     {
       users: 'Gestión de personal',
@@ -131,7 +139,13 @@ test('the admin tabs keep their eyebrows, titles and sidebar entries', () => {
 
   assert.deepEqual(
     pick(readStringMap('ADMIN_TAB_TITLE'), [
-      'users', 'courses', 'years', 'permissions', 'citation-reasons', 'roster', 'institutions',
+      'users',
+      'courses',
+      'years',
+      'permissions',
+      'citation-reasons',
+      'roster',
+      'institutions',
     ]),
     {
       users: 'Usuarios',
@@ -145,8 +159,8 @@ test('the admin tabs keep their eyebrows, titles and sidebar entries', () => {
   );
 
   const existingEntries = adminSection.subnav
-    .filter(entry => entry.queryParams?.tab !== 'withdrawal-reasons')
-    .map(entry => ({
+    .filter((entry) => entry.queryParams?.tab !== 'withdrawal-reasons')
+    .map((entry) => ({
       label: entry.label,
       icon: entry.icon,
       moduleKey: entry.moduleKey,
@@ -178,7 +192,10 @@ test('the citation-reasons tab still lists, edits and deletes its own reasons', 
 
   assert.match(adminSource, /openCitationReasonDialog\(reason\?: CitationReason\)/);
   assert.match(adminSource, /this\.http\.delete\(`\/api\/citation-reasons\/\$\{id\}`\)/);
-  assert.match(citationDialogSource, /this\.http\.put\(`\/api\/citation-reasons\/\$\{this\.data\.reason!\.id\}`/);
+  assert.match(
+    citationDialogSource,
+    /this\.http\.put\(`\/api\/citation-reasons\/\$\{this\.data\.reason!\.id\}`/,
+  );
   assert.match(citationDialogSource, /this\.http\.post\('\/api\/citation-reasons'/);
 });
 
@@ -211,19 +228,25 @@ const flagCases = [
   },
   {
     name: 'a superadmin may create, update and delete even when rows are present',
-    rows: [permissionRow('withdrawal-reasons', { canCreate: false, canUpdate: false, canDelete: false })],
+    rows: [
+      permissionRow('withdrawal-reasons', { canCreate: false, canUpdate: false, canDelete: false }),
+    ],
     isSuperAdmin: true,
     expected: { canCreate: true, canUpdate: true, canDelete: true },
   },
   {
     name: 'the row of the requested resource decides each flag',
-    rows: [permissionRow('withdrawal-reasons', { canCreate: true, canUpdate: false, canDelete: true })],
+    rows: [
+      permissionRow('withdrawal-reasons', { canCreate: true, canUpdate: false, canDelete: true }),
+    ],
     isSuperAdmin: false,
     expected: { canCreate: true, canUpdate: false, canDelete: true },
   },
   {
     name: 'a role without a row of the requested resource gets no flag',
-    rows: [permissionRow('citation-reasons', { canCreate: true, canUpdate: true, canDelete: true })],
+    rows: [
+      permissionRow('citation-reasons', { canCreate: true, canUpdate: true, canDelete: true }),
+    ],
     isSuperAdmin: false,
     expected: { canCreate: false, canUpdate: false, canDelete: false },
   },
@@ -265,18 +288,18 @@ test('the admin chapters are numbered in sidebar order', () => {
 });
 
 test('the tab is titled "Motivos de retiro"', () => {
-  assert.equal(readStringMap('ADMIN_TAB_EYEBROW_SUFFIX')['withdrawal-reasons'], 'Motivos de retiro');
+  assert.equal(
+    readStringMap('ADMIN_TAB_EYEBROW_SUFFIX')['withdrawal-reasons'],
+    'Motivos de retiro',
+  );
   assert.equal(readStringMap('ADMIN_TAB_TITLE')['withdrawal-reasons'], 'Motivos de retiro');
 });
 
 test('the sidebar shows the tab right after the citation reasons', () => {
-  const labels = adminSection.subnav.map(entry => entry.label);
-  assert.equal(
-    labels[labels.indexOf('Motivos de citación') + 1],
-    'Motivos de retiro',
-  );
+  const labels = adminSection.subnav.map((entry) => entry.label);
+  assert.equal(labels[labels.indexOf('Motivos de citación') + 1], 'Motivos de retiro');
 
-  const entry = adminSection.subnav.find(e => e.queryParams?.tab === 'withdrawal-reasons');
+  const entry = adminSection.subnav.find((e) => e.queryParams?.tab === 'withdrawal-reasons');
   assert.ok(entry, 'the withdrawal reasons entry exists in the admin subnav');
   assert.equal(entry.route, '/admin');
   assert.equal(entry.icon, 'person_remove');
@@ -286,19 +309,19 @@ test('the sidebar shows the tab right after the citation reasons', () => {
 });
 
 test('the sub-key of the tab can be granted', () => {
-  const adminTree = MODULE_TREE.find(node => node.key === 'admin');
+  const adminTree = MODULE_TREE.find((node) => node.key === 'admin');
   assert.ok(adminTree?.children, 'the admin module has children');
 
-  const childKeys = adminTree.children.map(child => child.key);
+  const childKeys = adminTree.children.map((child) => child.key);
   assert.equal(
     childKeys[childKeys.indexOf('admin:citation-reasons') + 1],
     'admin:withdrawal-reasons',
   );
 
-  const child = adminTree.children.find(c => c.key === 'admin:withdrawal-reasons');
+  const child = adminTree.children.find((c) => c.key === 'admin:withdrawal-reasons');
   assert.equal(child.label, 'Motivos de retiro');
 
-  const keyIndex = MODULE_KEYS.findIndex(k => k.key === 'admin:withdrawal-reasons');
+  const keyIndex = MODULE_KEYS.findIndex((k) => k.key === 'admin:withdrawal-reasons');
   assert.notEqual(keyIndex, -1, 'the sub-key is listed in the flat module keys');
   assert.equal(MODULE_KEYS[keyIndex].label, '↳ Motivos de retiro');
   assert.equal(MODULE_KEYS[keyIndex - 1].key, 'admin:citation-reasons');
@@ -310,7 +333,7 @@ test('the reasons of the institution are loaded', () => {
   assert.match(adminSource, /readonly withdrawalReasons = signal<WithdrawalReason\[\]>\(\[\]\)/);
   assert.match(
     adminSource,
-    /firstValueFrom\(this\.http\.get<WithdrawalReason\[\]>\(withdrawalReasonsUrl\(\)\)\)\.catch\(\(\) => \[\] as WithdrawalReason\[\]\)/,
+    /firstValueFrom\(this\.http\.get<WithdrawalReason\[\]>\(withdrawalReasonsUrl\(\)\)\)\.catch\(\s*\(\) => \[\] as WithdrawalReason\[\],\s*\)/,
   );
   assert.match(adminSource, /this\.withdrawalReasons\.set\(withdrawalReasons\)/);
 });
@@ -319,7 +342,7 @@ test('the flags of the current role are loaded', () => {
   assert.match(adminSource, /readonly withdrawalReasonFlags = signal<ResourceFlags>\(NO_FLAGS\)/);
   assert.match(
     adminSource,
-    /this\.http\.get<RolePermission\[\]>\(`\/api\/roles\/permissions\/\$\{roleId\}`\)\)\.catch\(\(\) => null\)/,
+    /this\.http\.get<RolePermission\[\]>\(\s*`\/api\/roles\/permissions\/\$\{roleId\}`\s*\),?\s*\)\.catch\(\(\) => null\)/,
   );
   assert.match(
     adminSource,
@@ -331,14 +354,17 @@ test('a superadmin loads no role permissions and no institution-scoped list', ()
   const loadAll = readLoadAll();
 
   assert.match(loadAll, /this\.auth\.isSuperAdmin\(\)[^;]*\?\s*Promise\.resolve\(null\)/);
-  assert.match(loadAll, /noInstitutionYet \? Promise\.resolve\(\[\] as WithdrawalReason\[\]\)/);
+  assert.match(loadAll, /noInstitutionYet\s*\?\s*Promise\.resolve\(\[\] as WithdrawalReason\[\]\)/);
 });
 
 test('a failed request never breaks the rest of the admin data', () => {
   const loadAll = readLoadAll();
 
   assert.match(loadAll, /get<WithdrawalReason\[\]>\(withdrawalReasonsUrl\(\)\)\)\.catch\(/);
-  assert.match(loadAll, /get<RolePermission\[\]>\(`\/api\/roles\/permissions\/\$\{roleId\}`\)\)\.catch\(/);
+  assert.match(
+    loadAll,
+    /get<RolePermission\[\]>\(\s*`\/api\/roles\/permissions\/\$\{roleId\}`\s*\),?\s*\)\.catch\(/,
+  );
 });
 
 // ----- The tab body -----
@@ -355,8 +381,8 @@ test('the list shows the name and the description of every reason', () => {
 
   assert.match(block, /<th>Nombre<\/th>/);
   assert.match(block, /<th>Descripción<\/th>/);
-  assert.match(block, /\{\{r\.name\}\}/);
-  assert.match(block, /\{\{r\.description \|\| '—'\}\}/);
+  assert.match(block, /\{\{\s*r\.name\s*\}\}/);
+  assert.match(block, /\{\{\s*r\.description\s*\|\|\s*'—'\s*\}\}/);
   assert.doesNotMatch(block, /Estado/);
   assert.doesNotMatch(block, /Activo|Inactivo/);
 });
@@ -368,7 +394,7 @@ test('the folio counts the reasons', () => {
   assert.match(block, /class="withdrawal-reasons-folio-text"/);
   assert.match(
     block,
-    /Registros: <b>\{\{ withdrawalReasons\(\)\.length \}\}<\/b> \{\{ withdrawalReasons\(\)\.length === 1 \? 'motivo' : 'motivos' \}\}/,
+    /Registros: <b>\{\{\s*withdrawalReasons\(\)\.length\s*\}\}<\/b>\s*\{\{\s*withdrawalReasons\(\)\.length === 1 \? 'motivo' : 'motivos'\s*\}\}/,
   );
 });
 
@@ -401,7 +427,8 @@ test('the folio of the tab reuses the shared folio styles', () => {
 // ----- The create / edit dialog -----
 
 const dialogSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/withdrawal-reason-dialog.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/withdrawal-reason-dialog.component.ts'),
+  'utf8',
 );
 
 test('the dialog asks for a name and a description', () => {
@@ -424,7 +451,10 @@ test('the dialog cannot be saved without a valid name', () => {
 
 test('the dialog saves the trimmed name and the description', () => {
   assert.match(dialogSource, /const name = this\.name\.trim\(\);/);
-  assert.match(dialogSource, /const payload = \{ name, description: this\.description\.trim\(\) \|\| null \};/);
+  assert.match(
+    dialogSource,
+    /const payload = \{ name, description: this\.description\.trim\(\) \|\| null \};/,
+  );
   assert.match(dialogSource, /this\.http\.post\('\/api\/withdrawal-reasons', payload\)/);
   assert.match(
     dialogSource,
@@ -435,12 +465,18 @@ test('the dialog saves the trimmed name and the description', () => {
 test('the dialog reports what happened and stays open on a failure', () => {
   assert.match(dialogSource, /this\.notify\.success\('Motivo de retiro creado'\)/);
   assert.match(dialogSource, /this\.notify\.success\('Motivo de retiro actualizado'\)/);
-  assert.match(dialogSource, /this\.notify\.error\(err\?\.error\?\.error \?\? 'Error al guardar'\)/);
+  assert.match(
+    dialogSource,
+    /this\.notify\.error\(err\?\.error\?\.error \?\? 'Error al guardar'\)/,
+  );
   assert.match(dialogSource, /this\.dialogRef\.close\(true\)/);
 });
 
 test('cancelling the dialog closes it without saving', () => {
-  assert.match(dialogSource, /<button mat-button \(click\)="dialogRef\.close\(false\)">Cancelar<\/button>/);
+  assert.match(
+    dialogSource,
+    /<button mat-button \(click\)="dialogRef\.close\(false\)">Cancelar<\/button>/,
+  );
 });
 
 test('the tab opens the dialog and reloads the list after a save', () => {
@@ -450,7 +486,10 @@ test('the tab opens the dialog and reloads the list after a save', () => {
     handler,
     /const data: WithdrawalReasonDialogData = \{ mode: reason \? 'edit' : 'create', reason \};/,
   );
-  assert.match(handler, /this\.dialog\.open\(WithdrawalReasonDialogComponent, \{\s*width: '420px',\s*data,/);
+  assert.match(
+    handler,
+    /this\.dialog\s*\.open\(WithdrawalReasonDialogComponent, \{\s*width: '420px',\s*data,/,
+  );
   assert.match(handler, /if \(ok\) await this\.loadAll\(\);/);
 });
 
@@ -459,7 +498,7 @@ test('the tab opens the dialog and reloads the list after a save', () => {
 test('deleting a reason asks for confirmation first', () => {
   const handler = readMethod('deleteWithdrawalReason(id: number)');
 
-  assert.match(handler, /this\.dialog\.open\(ConfirmDialogComponent, \{/);
+  assert.match(handler, /this\.dialog\s*\.open\(ConfirmDialogComponent, \{/);
   assert.match(handler, /title: 'Eliminar motivo de retiro'/);
   assert.match(
     handler,
@@ -481,6 +520,3 @@ test('a failed delete says so and keeps the list', () => {
 
   assert.match(handler, /this\.notify\.error\(err\?\.error\?\.error \?\? 'Error al eliminar'\)/);
 });
-
-
-

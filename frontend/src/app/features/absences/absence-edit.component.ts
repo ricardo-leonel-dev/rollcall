@@ -20,35 +20,77 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
-    MatButtonModule, MatIconModule,
-    MatFormFieldModule, MatSelectModule, MatInputModule, MatDatepickerModule,
+    MatButtonModule,
+    MatIconModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatInputModule,
+    MatDatepickerModule,
     RouterLink,
   ],
-  styles: [`
-    .edit-card { max-width: 560px; margin: 0 auto; }
-    .readonly-row {
-      display: grid; grid-template-columns: 110px 1fr; gap: 12px;
-      padding: 10px 0; border-bottom: 1px solid var(--border-soft);
-      align-items: center;
-    }
-    .readonly-row:last-of-type { border-bottom: none; }
-    .readonly-label { font-size: 13px; color: var(--muted); }
-    .readonly-value { font-size: 14px; font-weight: 500; color: var(--ink-soft); }
-    .form-row { margin-top: 18px; }
-    .form-row mat-form-field { width: 100%; }
-    .actions {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      margin-top: 22px; padding-top: 16px;
-      border-top: 1px solid var(--border-soft);
-    }
-    .actions .spacer { flex: 1; }
-    .back-link {
-      display: inline-flex; align-items: center; gap: 6px;
-      color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: none;
-    }
-    .back-link:hover { text-decoration: underline; }
-    .not-found-body { color: var(--muted); max-width: 360px; text-align: center; }
-  `],
+  styles: [
+    `
+      .edit-card {
+        max-width: 560px;
+        margin: 0 auto;
+      }
+      .readonly-row {
+        display: grid;
+        grid-template-columns: 110px 1fr;
+        gap: 12px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border-soft);
+        align-items: center;
+      }
+      .readonly-row:last-of-type {
+        border-bottom: none;
+      }
+      .readonly-label {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .readonly-value {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--ink-soft);
+      }
+      .form-row {
+        margin-top: 18px;
+      }
+      .form-row mat-form-field {
+        width: 100%;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-soft);
+      }
+      .actions .spacer {
+        flex: 1;
+      }
+      .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--accent);
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .back-link:hover {
+        text-decoration: underline;
+      }
+      .not-found-body {
+        color: var(--muted);
+        max-width: 360px;
+        text-align: center;
+      }
+    `,
+  ],
   template: `
     <div class="page-header">
       <h1 class="page-title">Editar inasistencia</h1>
@@ -63,7 +105,10 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
       </div>
     } @else if (state() === 'not-found') {
       <div class="empty-state card edit-card">
-        <mat-icon style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px">search_off</mat-icon>
+        <mat-icon
+          style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px"
+          >search_off</mat-icon
+        >
         <div style="font-weight:600;color:var(--ink-soft)">No se pudo cargar esta inasistencia</div>
         <div class="not-found-body" style="margin-top:6px">
           Puede que ya haya sido eliminada o que el enlace no sea válido.
@@ -91,7 +136,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
         <div class="form-row">
           <mat-form-field appearance="outline">
             <mat-label>Fecha</mat-label>
-            <input matInput [matDatepicker]="picker" [(ngModel)]="date">
+            <input matInput [matDatepicker]="picker" [(ngModel)]="date" />
             <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
             <mat-datepicker #picker></mat-datepicker>
           </mat-form-field>
@@ -110,7 +155,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
         <div class="form-row">
           <mat-form-field appearance="outline">
             <mat-label>Notas</mat-label>
-            <input matInput [(ngModel)]="notes">
+            <input matInput [(ngModel)]="notes" />
           </mat-form-field>
         </div>
 
@@ -119,9 +164,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
             <mat-icon>delete_outline</mat-icon> Eliminar inasistencia
           </button>
           <span class="spacer"></span>
-          <button mat-stroked-button [disabled]="saving()" (click)="cancel()">
-            Cancelar
-          </button>
+          <button mat-stroked-button [disabled]="saving()" (click)="cancel()">Cancelar</button>
           <button mat-flat-button color="primary" [disabled]="saving() || !date" (click)="save()">
             <mat-icon>check</mat-icon> Guardar
           </button>
@@ -165,11 +208,16 @@ export class AbsenceEditComponent implements OnInit {
       return;
     }
     try {
-      const matches = await firstValueFrom(this.http.get<Absence[]>(
-        `/api/absences?enrollment_id=${enrollmentId}&date_from=${dateParam}&date_to=${dateParam}`
-      ));
-      const found = matches.find(a => a.id === id) ?? null;
-      if (!found) { this.state.set('not-found'); return; }
+      const matches = await firstValueFrom(
+        this.http.get<Absence[]>(
+          `/api/absences?enrollment_id=${enrollmentId}&date_from=${dateParam}&date_to=${dateParam}`,
+        ),
+      );
+      const found = matches.find((a) => a.id === id) ?? null;
+      if (!found) {
+        this.state.set('not-found');
+        return;
+      }
       this.absence = found;
       this.date = dateStringToDate(found.date);
       this.type = found.type;
@@ -184,11 +232,13 @@ export class AbsenceEditComponent implements OnInit {
     if (!this.absence || !this.date) return;
     this.saving.set(true);
     try {
-      await firstValueFrom(this.http.put(`/api/absences/${this.absence.id}`, {
-        date: dateToDateString(this.date),
-        type: this.type,
-        notes: this.notes,
-      }));
+      await firstValueFrom(
+        this.http.put(`/api/absences/${this.absence.id}`, {
+          date: dateToDateString(this.date),
+          type: this.type,
+          notes: this.notes,
+        }),
+      );
       this.notify.success('Inasistencia actualizada');
       await this.router.navigateByUrl(this.returnTo);
     } catch (err: any) {
@@ -204,22 +254,25 @@ export class AbsenceEditComponent implements OnInit {
     const message = isJustified
       ? 'Esta falta ya está justificada. Si la eliminas, también se quitará de esa justificación (y la justificación se eliminará si no le queda ninguna otra falta). Esta acción no se puede deshacer.'
       : '¿Eliminar esta inasistencia? Esta acción no se puede deshacer.';
-    this.dialog.open(ConfirmDialogComponent, {
-      width: '420px',
-      data: { title: 'Eliminar inasistencia', message },
-    }).afterClosed().subscribe(async ok => {
-      if (!ok || !this.absence) return;
-      this.saving.set(true);
-      try {
-        await firstValueFrom(this.http.delete(`/api/absences/${this.absence.id}`));
-        this.notify.success('Inasistencia eliminada');
-        await this.router.navigateByUrl(this.returnTo);
-      } catch (err: any) {
-        this.notify.error(err?.error?.error ?? 'No se pudo eliminar');
-      } finally {
-        this.saving.set(false);
-      }
-    });
+    this.dialog
+      .open(ConfirmDialogComponent, {
+        width: '420px',
+        data: { title: 'Eliminar inasistencia', message },
+      })
+      .afterClosed()
+      .subscribe(async (ok) => {
+        if (!ok || !this.absence) return;
+        this.saving.set(true);
+        try {
+          await firstValueFrom(this.http.delete(`/api/absences/${this.absence.id}`));
+          this.notify.success('Inasistencia eliminada');
+          await this.router.navigateByUrl(this.returnTo);
+        } catch (err: any) {
+          this.notify.error(err?.error?.error ?? 'No se pudo eliminar');
+        } finally {
+          this.saving.set(false);
+        }
+      });
   }
 
   cancel(): void {

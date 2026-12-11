@@ -19,17 +19,19 @@ export interface InstitutionDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatButtonModule],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">{{data.mode === 'edit' ? 'Editar institución' : 'Nueva institución'}}</h2>
+    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+      {{ data.mode === 'edit' ? 'Editar institución' : 'Nueva institución' }}
+    </h2>
     <mat-dialog-content>
       <mat-form-field appearance="outline" style="width:100%;margin-top:4px">
         <mat-label>Nombre</mat-label>
-        <input matInput [(ngModel)]="name">
+        <input matInput [(ngModel)]="name" />
       </mat-form-field>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button (click)="dialogRef.close(false)">Cancelar</button>
       <button mat-flat-button color="primary" (click)="save()" [disabled]="!name || saving()">
-        {{data.mode === 'edit' ? 'Guardar' : 'Crear'}}
+        {{ data.mode === 'edit' ? 'Guardar' : 'Crear' }}
       </button>
     </mat-dialog-actions>
   `,
@@ -48,7 +50,9 @@ export class InstitutionDialogComponent {
     this.saving.set(true);
     try {
       if (this.data.mode === 'edit') {
-        await firstValueFrom(this.http.put(`/api/institutions/${this.data.institution!.id}`, { name: this.name }));
+        await firstValueFrom(
+          this.http.put(`/api/institutions/${this.data.institution!.id}`, { name: this.name }),
+        );
         this.notify.success('Institución actualizada');
       } else {
         await firstValueFrom(this.http.post('/api/institutions', { name: this.name }));

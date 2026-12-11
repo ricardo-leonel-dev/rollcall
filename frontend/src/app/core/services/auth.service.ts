@@ -17,7 +17,13 @@ export class AuthService {
 
   private readonly _token = signal<string | null>(readStored('token'));
   private readonly _user = signal<AuthResponse['user'] | null>(
-    (() => { try { return JSON.parse(readStored('user') || 'null'); } catch { return null; } })()
+    (() => {
+      try {
+        return JSON.parse(readStored('user') || 'null');
+      } catch {
+        return null;
+      }
+    })(),
   );
 
   readonly token = this._token.asReadonly();
@@ -29,7 +35,7 @@ export class AuthService {
   // Single source of truth for "which institution's branding applies right now":
   // a superadmin picks one via the switcher, everyone else is bound to their own.
   readonly activeInstitution = computed(() =>
-    this.isSuperAdmin() ? this.institutionContext.selected() : (this._user()?.institution ?? null)
+    this.isSuperAdmin() ? this.institutionContext.selected() : (this._user()?.institution ?? null),
   );
 
   // null = unrestricted (every module). Gates navigation only — not a
@@ -47,7 +53,7 @@ export class AuthService {
   // The JWT itself always expires after JWT_EXPIRES_IN regardless.
   async loginSetup(username: string, password: string, rememberMe = true): Promise<void> {
     const resp = await firstValueFrom(
-      this.http.post<AuthResponse>('/api/auth/login', { username, password })
+      this.http.post<AuthResponse>('/api/auth/login', { username, password }),
     );
     const storage = rememberMe ? localStorage : sessionStorage;
     storage.setItem('token', resp.token);
@@ -84,7 +90,13 @@ export class AuthService {
   hasPermission(role: string): boolean {
     const r = this.roleName();
     if (!r) return false;
-    const hierarchy: Record<string, number> = { admin: 5, rector: 4, inspector: 3, teacher: 2, readonly: 1 };
+    const hierarchy: Record<string, number> = {
+      admin: 5,
+      rector: 4,
+      inspector: 3,
+      teacher: 2,
+      readonly: 1,
+    };
     return (hierarchy[r] ?? 0) >= (hierarchy[role] ?? 0);
   }
 }

@@ -21,7 +21,12 @@ import { ACADEMIC_YEARS, ADMIN, COURSES, PERMISSIONS_ALL, QUARTERS, type MockUse
  */
 
 type Handler = unknown | ((route: Route, url: URL) => unknown | Promise<unknown>);
-type Rule = { method: string; match: string | RegExp; handler: Handler; status: number };
+interface Rule {
+  method: string;
+  match: string | RegExp;
+  handler: Handler;
+  status: number;
+}
 
 export class MockApi {
   /** The user /api/auth/me and /api/auth/login answer with; loginAs() sets it. */
@@ -51,24 +56,40 @@ export class MockApi {
       const req = route.request();
       const url = new URL(req.url());
       const method = req.method();
-      let body: unknown = null;
-      try { body = req.postDataJSON(); } catch { body = req.postData(); }
+      let body: unknown;
+      try {
+        body = req.postDataJSON();
+      } catch {
+        body = req.postData();
+      }
       this.calls.push({ method, path: url.pathname + url.search, body });
 
-      const rule = this.rules.find((r) =>
-        (r.method === '*' || r.method === method) &&
-        (typeof r.match === 'string' ? r.match === url.pathname : r.match.test(url.pathname + url.search)),
+      const rule = this.rules.find(
+        (r) =>
+          (r.method === '*' || r.method === method) &&
+          (typeof r.match === 'string'
+            ? r.match === url.pathname
+            : r.match.test(url.pathname + url.search)),
       );
       if (!rule) {
         const key = `${method} ${url.pathname}`;
         if (!this.tolerated.some((p) => p.test(key))) this.unhandled.push(key);
-        return route.fulfill({ status: 501, contentType: 'application/json', body: JSON.stringify({ message: `e2e: sin mock para ${key}` }) });
+        return route.fulfill({
+          status: 501,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: `e2e: sin mock para ${key}` }),
+        });
       }
-      const payload = typeof rule.handler === 'function'
-        ? await (rule.handler as (r: Route, u: URL) => unknown)(route, url)
-        : rule.handler;
+      const payload =
+        typeof rule.handler === 'function'
+          ? await (rule.handler as (r: Route, u: URL) => unknown)(route, url)
+          : rule.handler;
       if (payload === undefined) return; // the handler answered the route itself
-      return route.fulfill({ status: rule.status, contentType: 'application/json', body: JSON.stringify(payload) });
+      return route.fulfill({
+        status: rule.status,
+        contentType: 'application/json',
+        body: JSON.stringify(payload),
+      });
     });
   }
 }
@@ -76,8 +97,13 @@ export class MockApi {
 export class ConsoleErrors {
   readonly messages: string[] = [];
   private tolerated: RegExp[] = [];
-  allow(pattern: RegExp): this { this.tolerated.push(pattern); return this; }
-  record(msg: string): void { if (!this.tolerated.some((p) => p.test(msg))) this.messages.push(msg); }
+  allow(pattern: RegExp): this {
+    this.tolerated.push(pattern);
+    return this;
+  }
+  record(msg: string): void {
+    if (!this.tolerated.some((p) => p.test(msg))) this.messages.push(msg);
+  }
 }
 
 function registerDefaults(api: MockApi): void {
@@ -90,12 +116,12 @@ function registerDefaults(api: MockApi): void {
     .on('GET', /^\/api\/roles\/permissions/, PERMISSIONS_ALL);
 }
 
-type Fixtures = {
+interface Fixtures {
   api: MockApi;
   consoleErrors: ConsoleErrors;
   /** Seeds the session in storage (no login screen) as ADMIN merged with `overrides`. */
   loginAs: (overrides?: Partial<MockUser>) => Promise<void>;
-};
+}
 
 export const test = base.extend<Fixtures>({
   consoleErrors: async ({ page }, use) => {
@@ -103,7 +129,9 @@ export const test = base.extend<Fixtures>({
     // The 501 of an unmocked call is reported by the `api` fixture, not here.
     errors.allow(/501 \(Not Implemented\)/);
     page.on('pageerror', (err) => errors.record(`pageerror: ${err.message}`));
-    page.on('console', (msg) => { if (msg.type() === 'error') errors.record(`console.error: ${msg.text()}`); });
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.record(`console.error: ${msg.text()}`);
+    });
     await use(errors);
     expect(errors.messages, 'errores de consola / página durante el test').toEqual([]);
   },

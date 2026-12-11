@@ -11,16 +11,16 @@ Si una pantalla del canvas contradice este documento, gana este documento y se a
   ítem activo del menú y en íconos de estado (por ejemplo, "Justificada").
 - Texto siempre en tipo oración ("Registrar falta", no "REGISTRAR FALTA"). Sin mayúsculas sostenidas en etiquetas.
 
-| Rol | Tamaño | Peso | Notas |
-|---|---|---|---|
-| Título de pantalla (h1) | 30px | 600 | `letter-spacing: -0.02em` |
-| Título de pantalla en móvil / saludo | 26px | 600 | |
-| Título de sección (h2) | 18–19px | 600 | |
-| Texto base | 15px | 400 | `line-height: 1.5` |
-| Texto de botón y menú | 15px | 500–600 | |
-| Etiqueta de campo | 14px | 600 | color `muted` |
-| Texto secundario / metadatos | 13–14px | 400 | color `muted` |
-| Campo de formulario | 16px | 400 | 16px evita el zoom automático en iOS |
+| Rol                                  | Tamaño  | Peso    | Notas                                |
+| ------------------------------------ | ------- | ------- | ------------------------------------ |
+| Título de pantalla (h1)              | 30px    | 600     | `letter-spacing: -0.02em`            |
+| Título de pantalla en móvil / saludo | 26px    | 600     |                                      |
+| Título de sección (h2)               | 18–19px | 600     |                                      |
+| Texto base                           | 15px    | 400     | `line-height: 1.5`                   |
+| Texto de botón y menú                | 15px    | 500–600 |                                      |
+| Etiqueta de campo                    | 14px    | 600     | color `muted`                        |
+| Texto secundario / metadatos         | 13–14px | 400     | color `muted`                        |
+| Campo de formulario                  | 16px    | 400     | 16px evita el zoom automático en iOS |
 
 ## 2. Colores
 
@@ -29,38 +29,39 @@ cada valor está elegido a mano.
 
 ### Base
 
-| Token | Claro | Oscuro | Uso |
-|---|---|---|---|
-| `bg` | `#F3F5F8` | `#151C26` | Fondo de la página |
-| `card` | `#FFFFFF` | `#1E2733` | Tarjetas, barra superior, menú lateral |
-| `ink` | `#1A2433` | `#E8EDF3` | Texto principal |
-| `muted` | `#5B6676` | `#9AA6B5` | Texto secundario, etiquetas, íconos inactivos |
-| `fill` | `#EBEFF4` | `#283342` | Fondo de campos, chips, botones suaves |
-| `line` | `#E3E8EE` | `#2C3746` | Bordes y divisores |
-| `acc` | `#2E5BD8` | `#7096F7` | Acento: botón primario, foco, enlaces, gráfico principal |
-| `acc_soft` | `#E4EBFC` | `#243457` | Fondo de ítem activo, avatar, ícono de módulo |
-| `acc_ink` | `#1F45B5` | `#B9CCFB` | Texto sobre `acc_soft`, enlaces |
-| `on_acc` | `#FFFFFF` | `#0F1A2E` | Texto sobre `acc` |
-| `shadow` | `0 1px 2px rgba(26,36,51,.05)` | `none` | Sombra de tarjeta |
+| Token      | Claro                          | Oscuro    | Uso                                                      |
+| ---------- | ------------------------------ | --------- | -------------------------------------------------------- |
+| `bg`       | `#F3F5F8`                      | `#151C26` | Fondo de la página                                       |
+| `card`     | `#FFFFFF`                      | `#1E2733` | Tarjetas, barra superior, menú lateral                   |
+| `ink`      | `#1A2433`                      | `#E8EDF3` | Texto principal                                          |
+| `muted`    | `#5B6676`                      | `#9AA6B5` | Texto secundario, etiquetas, íconos inactivos            |
+| `fill`     | `#EBEFF4`                      | `#283342` | Fondo de campos, chips, botones suaves                   |
+| `line`     | `#E3E8EE`                      | `#2C3746` | Bordes y divisores                                       |
+| `acc`      | `#2E5BD8`                      | `#7096F7` | Acento: botón primario, foco, enlaces, gráfico principal |
+| `acc_soft` | `#E4EBFC`                      | `#243457` | Fondo de ítem activo, avatar, ícono de módulo            |
+| `acc_ink`  | `#1F45B5`                      | `#B9CCFB` | Texto sobre `acc_soft`, enlaces                          |
+| `on_acc`   | `#FFFFFF`                      | `#0F1A2E` | Texto sobre `acc`                                        |
+| `shadow`   | `0 1px 2px rgba(26,36,51,.05)` | `none`    | Sombra de tarjeta                                        |
 
 ### Semánticos
 
-| Token | Claro | Oscuro | Uso |
-|---|---|---|---|
-| `F` | `#D1453B` | `#D4463F` | Marca de Falta (punto, barra de gráfico) |
-| `F_soft` | `#FBE7E5` | `#3A2426` | Fondo de chip de Falta |
-| `F_ink` | `#A3261C` | `#F4B4AC` | Texto de Falta |
-| `AT` | `#BF8000` | `#C6922A` | Marca de Atraso |
-| `AT_soft` | `#FCF1DA` | `#3A3020` | Fondo de chip de Atraso |
-| `AT_ink` | `#7A4E00` | `#E8C27A` | Texto de Atraso |
-| `good` | `#1F7A55` | `#5CC08E` | Justificada, éxito |
-| `good_soft` | `#E3F2EA` | `#1F3A2E` | Fondo de "Justificada" |
-| `warn` | `#8A5A00` | `#E8C27A` | Atención (por ejemplo, "desde hace 6 días") |
-| `bad` / `err_line` | `#B4321F` / `#C4321F` | `#F08A7C` / `#E8705C` | Error, borde de campo inválido |
-| `err_bg` | `#FCE9E7` | `#3A1F1E` | Fondo de alerta de error |
-| `err_ink` | `#9B2216` | `#F6B8AE` | Texto de alerta de error |
+| Token              | Claro                 | Oscuro                | Uso                                         |
+| ------------------ | --------------------- | --------------------- | ------------------------------------------- |
+| `F`                | `#D1453B`             | `#D4463F`             | Marca de Falta (punto, barra de gráfico)    |
+| `F_soft`           | `#FBE7E5`             | `#3A2426`             | Fondo de chip de Falta                      |
+| `F_ink`            | `#A3261C`             | `#F4B4AC`             | Texto de Falta                              |
+| `AT`               | `#BF8000`             | `#C6922A`             | Marca de Atraso                             |
+| `AT_soft`          | `#FCF1DA`             | `#3A3020`             | Fondo de chip de Atraso                     |
+| `AT_ink`           | `#7A4E00`             | `#E8C27A`             | Texto de Atraso                             |
+| `good`             | `#1F7A55`             | `#5CC08E`             | Justificada, éxito                          |
+| `good_soft`        | `#E3F2EA`             | `#1F3A2E`             | Fondo de "Justificada"                      |
+| `warn`             | `#8A5A00`             | `#E8C27A`             | Atención (por ejemplo, "desde hace 6 días") |
+| `bad` / `err_line` | `#B4321F` / `#C4321F` | `#F08A7C` / `#E8705C` | Error, borde de campo inválido              |
+| `err_bg`           | `#FCE9E7`             | `#3A1F1E`             | Fondo de alerta de error                    |
+| `err_ink`          | `#9B2216`             | `#F6B8AE`             | Texto de alerta de error                    |
 
 Reglas:
+
 - Falta y Atraso siempre llevan color **y** texto (o ícono); nunca solo color.
 - Rojo y ámbar quedan reservados para Falta, Atraso y errores; no se usan como decoración.
 - Los textos usan `ink`, `muted` o los `*_ink`, nunca el color de la marca del gráfico.

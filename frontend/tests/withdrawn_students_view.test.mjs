@@ -43,13 +43,13 @@ function readMenuBlock(source, marker) {
 }
 
 const historyPageSource = readSource('src/app/features/students/student-history.component.ts');
-const historyDialogSource = readSource('src/app/features/students/student-history-dialog.component.ts');
+const historyDialogSource = readSource(
+  'src/app/features/students/student-history-dialog.component.ts',
+);
 const { timelineMeta } = await import(
   pathToFileURL(resolve(FE_ROOT, 'src/app/shared/utils/timeline-meta.util.ts')).href
 );
-const navItems = await import(
-  pathToFileURL(resolve(FE_ROOT, 'src/app/core/nav-items.ts')).href
-);
+const navItems = await import(pathToFileURL(resolve(FE_ROOT, 'src/app/core/nav-items.ts')).href);
 
 // ----- What the rest of the app keeps doing -----
 
@@ -63,7 +63,10 @@ test('the history page still opens the dialog with the student and the applied d
 });
 
 test('the history dialog still sends the user to the absences and the justifications', () => {
-  const goToAbsence = readMethod(historyDialogSource, 'goToAbsence(item: StudentHistorySummaryItem): void');
+  const goToAbsence = readMethod(
+    historyDialogSource,
+    'goToAbsence(item: StudentHistorySummaryItem): void',
+  );
   assert.match(goToAbsence, /this\.router\.navigate\(\['\/absences'\], \{/);
   assert.match(goToAbsence, /course: this\.data\.enrollment\.courseId/);
   assert.match(goToAbsence, /student: this\.data\.enrollment\.fullName/);
@@ -77,20 +80,41 @@ test('the history dialog still sends the user to the absences and the justificat
 });
 
 test('the students subnav keeps its first two entries, in the same order', () => {
-  const students = navItems.SECTIONS.find(s => s.key === 'students');
+  const students = navItems.SECTIONS.find((s) => s.key === 'students');
   assert.ok(students, 'the students section exists');
 
   assert.deepEqual(students.subnav.slice(0, 2), [
-    { route: '/students/manage',  icon: 'groups',  label: 'Administración de estudiantes', moduleKey: 'students' },
-    { route: '/students/history', icon: 'history', label: 'Historial',                     moduleKey: 'students' },
+    {
+      route: '/students/manage',
+      icon: 'groups',
+      label: 'Administración de estudiantes',
+      moduleKey: 'students',
+    },
+    { route: '/students/history', icon: 'history', label: 'Historial', moduleKey: 'students' },
   ]);
 });
 
 test('the timeline keeps the style of the four events it already had', () => {
-  assert.deepEqual(timelineMeta('enrollment'), { icon: 'school', classes: 'bg-indigo-50 text-indigo-600 border-indigo-200', rotate: '1deg' });
-  assert.deepEqual(timelineMeta('absence'), { icon: 'event_busy', classes: 'bg-red-50 text-red-600 border-red-200', rotate: '-2deg' });
-  assert.deepEqual(timelineMeta('tardy'), { icon: 'schedule', classes: 'bg-amber-50 text-amber-600 border-amber-200', rotate: '2deg' });
-  assert.deepEqual(timelineMeta('justification'), { icon: 'fact_check', classes: 'bg-emerald-50 text-emerald-600 border-emerald-200', rotate: '-1deg' });
+  assert.deepEqual(timelineMeta('enrollment'), {
+    icon: 'school',
+    classes: 'bg-indigo-50 text-indigo-600 border-indigo-200',
+    rotate: '1deg',
+  });
+  assert.deepEqual(timelineMeta('absence'), {
+    icon: 'event_busy',
+    classes: 'bg-red-50 text-red-600 border-red-200',
+    rotate: '-2deg',
+  });
+  assert.deepEqual(timelineMeta('tardy'), {
+    icon: 'schedule',
+    classes: 'bg-amber-50 text-amber-600 border-amber-200',
+    rotate: '2deg',
+  });
+  assert.deepEqual(timelineMeta('justification'), {
+    icon: 'fact_check',
+    classes: 'bg-emerald-50 text-emerald-600 border-emerald-200',
+    rotate: '-1deg',
+  });
 });
 
 // ----- The helpers of the list of withdrawals -----
@@ -130,37 +154,86 @@ test('the status filter offers the three states of a withdrawal', () => {
 const queryCases = [
   {
     name: 'the first load asks for the active withdrawals of the selected year',
-    filters: { status: 'active', academicYearId: 7, courseId: null, reasonId: null, dateFrom: null, dateTo: null },
+    filters: {
+      status: 'active',
+      academicYearId: 7,
+      courseId: null,
+      reasonId: null,
+      dateFrom: null,
+      dateTo: null,
+    },
     expected: 'status=active&academic_year_id=7',
   },
   {
     name: 'the reincorporated ones are asked for by their own status',
-    filters: { status: 'reverted', academicYearId: 7, courseId: null, reasonId: null, dateFrom: null, dateTo: null },
+    filters: {
+      status: 'reverted',
+      academicYearId: 7,
+      courseId: null,
+      reasonId: null,
+      dateFrom: null,
+      dateTo: null,
+    },
     expected: 'status=reverted&academic_year_id=7',
   },
   {
     name: 'every state can be asked for',
-    filters: { status: 'all', academicYearId: 7, courseId: null, reasonId: null, dateFrom: null, dateTo: null },
+    filters: {
+      status: 'all',
+      academicYearId: 7,
+      courseId: null,
+      reasonId: null,
+      dateFrom: null,
+      dateTo: null,
+    },
     expected: 'status=all&academic_year_id=7',
   },
   {
     name: 'the course and the reason narrow the list down',
-    filters: { status: 'active', academicYearId: 7, courseId: 3, reasonId: 5, dateFrom: null, dateTo: null },
+    filters: {
+      status: 'active',
+      academicYearId: 7,
+      courseId: 3,
+      reasonId: 5,
+      dateFrom: null,
+      dateTo: null,
+    },
     expected: 'status=active&academic_year_id=7&course_id=3&reason_id=5',
   },
   {
     name: 'the dates narrow the list down',
-    filters: { status: 'active', academicYearId: 7, courseId: null, reasonId: null, dateFrom: '2026-03-01', dateTo: '2026-06-30' },
+    filters: {
+      status: 'active',
+      academicYearId: 7,
+      courseId: null,
+      reasonId: null,
+      dateFrom: '2026-03-01',
+      dateTo: '2026-06-30',
+    },
     expected: 'status=active&academic_year_id=7&date_from=2026-03-01&date_to=2026-06-30',
   },
   {
     name: 'without a selected year every year is asked for',
-    filters: { status: 'active', academicYearId: null, courseId: null, reasonId: null, dateFrom: null, dateTo: null },
+    filters: {
+      status: 'active',
+      academicYearId: null,
+      courseId: null,
+      reasonId: null,
+      dateFrom: null,
+      dateTo: null,
+    },
     expected: 'status=active',
   },
   {
     name: 'an empty date is left out of the query',
-    filters: { status: 'active', academicYearId: null, courseId: null, reasonId: null, dateFrom: '', dateTo: '2026-06-30' },
+    filters: {
+      status: 'active',
+      academicYearId: null,
+      courseId: null,
+      reasonId: null,
+      dateFrom: '',
+      dateTo: '2026-06-30',
+    },
     expected: 'status=active&date_to=2026-06-30',
   },
 ];
@@ -211,13 +284,26 @@ test('the person who withdrew the student is named, or shown as missing', () => 
   assert.equal(withdrawnByName({ withdrawnBy: null }), '—');
 });
 
-const permissionRows = (canUpdate, canDelete) => ([
-  { id: 1, roleId: 1, resource: 'students', canRead: true, canCreate: true, canUpdate: true, canDelete: false },
+const permissionRows = (canUpdate, canDelete) => [
   {
-    id: 2, roleId: 1, resource: 'student-withdrawals',
-    canRead: true, canCreate: false, canUpdate: canUpdate, canDelete: canDelete,
+    id: 1,
+    roleId: 1,
+    resource: 'students',
+    canRead: true,
+    canCreate: true,
+    canUpdate: true,
+    canDelete: false,
   },
-]);
+  {
+    id: 2,
+    roleId: 1,
+    resource: 'student-withdrawals',
+    canRead: true,
+    canCreate: false,
+    canUpdate: canUpdate,
+    canDelete: canDelete,
+  },
+];
 
 const actionCases = [
   {
@@ -349,7 +435,10 @@ const mutationErrorCases = [
   {
     name: 'a withdrawal of another year shows what the backend said and reloads',
     err: { status: 409, error: { error: 'Solo se puede reincorporar en el año lectivo actual' } },
-    expected: { message: 'Solo se puede reincorporar en el año lectivo actual', closeAndReload: true },
+    expected: {
+      message: 'Solo se puede reincorporar en el año lectivo actual',
+      closeAndReload: true,
+    },
   },
   {
     name: 'a forbidden request shows what the backend said and keeps the dialog open',
@@ -364,14 +453,20 @@ const mutationErrorCases = [
   {
     name: 'any other failure falls back to a generic message',
     err: { status: 500, error: { error: 'boom' } },
-    expected: { message: 'No se pudo reincorporar al estudiante. Intenta nuevamente.', closeAndReload: false },
+    expected: {
+      message: 'No se pudo reincorporar al estudiante. Intenta nuevamente.',
+      closeAndReload: false,
+    },
   },
 ];
 
 for (const { name, err, expected } of mutationErrorCases) {
   test(`the outcome of a failed withdrawal change: ${name}`, () => {
     assert.deepEqual(
-      withdrawalMutationErrorOutcome(err, 'No se pudo reincorporar al estudiante. Intenta nuevamente.'),
+      withdrawalMutationErrorOutcome(
+        err,
+        'No se pudo reincorporar al estudiante. Intenta nuevamente.',
+      ),
       expected,
     );
   });
@@ -385,17 +480,21 @@ test('the record of the withdrawals of a student fails with a message in Spanish
 
 test('the withdrawn students have their own page under the students section', () => {
   const routesSource = readSource('src/app/app.routes.ts');
-  const route = routesSource.split('\n').find(line => line.includes("path: 'withdrawn'"));
-  assert.ok(route, 'the students section has a withdrawn route');
+  const routeStart = routesSource.indexOf("path: 'withdrawn'");
+  assert.notEqual(routeStart, -1, 'the students section has a withdrawn route');
+  const route = routesSource.slice(routeStart, routeStart + 400);
 
-  assert.match(route, /loadComponent: \(\) => import\('\.\/features\/students\/withdrawn-students\.component'\)/);
+  assert.match(
+    route,
+    /loadComponent: \(\) =>\s*import\('\.\/features\/students\/withdrawn-students\.component'\)/,
+  );
   assert.match(route, /m\.WithdrawnStudentsComponent/);
   assert.match(route, /canActivate: \[moduleGuard\]/);
   assert.match(route, /data: \{ module: 'students' \}/);
 });
 
 test('the withdrawn students are the third entry of the students subnav', () => {
-  const students = navItems.SECTIONS.find(s => s.key === 'students');
+  const students = navItems.SECTIONS.find((s) => s.key === 'students');
   const entry = students.subnav[2];
 
   assert.equal(entry.route, '/students/withdrawn');
@@ -462,7 +561,10 @@ test('the list is asked for with the filters of the screen', () => {
   const load = readMethod(pageSource, 'async load(): Promise<void>');
 
   assert.match(load, /buildWithdrawalListQuery\(this\.filters\(\)\)/);
-  assert.match(load, /this\.http\.get<WithdrawalItem\[\]>\(`\/api\/student-withdrawals\?\$\{query\}`\)/);
+  assert.match(
+    load,
+    /this\.http\.get<WithdrawalItem\[\]>\(`\/api\/student-withdrawals\?\$\{query\}`\)/,
+  );
 });
 
 test('the reason filter disappears when the reasons cannot be loaded', () => {
@@ -477,7 +579,7 @@ test('the reason filter of the withdrawn students also offers the deleted reason
 
   assert.match(loadReasons, /withdrawalReasonsUrl\(true\)/);
   assert.match(pageSource, /@for \(reason of reasons\(\); track reason\.id\) \{/);
-  assert.match(pageSource, /\{\{reasonLabel\(reason\)\}\}/);
+  assert.match(pageSource, /\{\{\s*reasonLabel\(reason\)\s*\}\}/);
 });
 
 test('the withdraw dialog and the admin tab keep asking for the reasons without the deleted ones', () => {
@@ -493,19 +595,26 @@ test('the withdraw dialog and the admin tab keep asking for the reasons without 
 
 test('the table shows what is known about each withdrawal', () => {
   for (const column of [
-    'Estudiante', 'Curso', 'Fecha de retiro', 'Motivo', 'Visibilidad', 'Registrado por', 'Estado', 'Opciones',
+    'Estudiante',
+    'Curso',
+    'Fecha de retiro',
+    'Motivo',
+    'Visibilidad',
+    'Registrado por',
+    'Estado',
+    'Opciones',
   ]) {
     assert.ok(pageSource.includes(`>${column}</th>`), `the table has a ${column} column`);
   }
 
-  assert.match(pageSource, /\{\{item\.studentName\}\}/);
-  assert.match(pageSource, /@if \(item\.idNumber\) \{[^@]*\{\{item\.idNumber\}\}/);
-  assert.match(pageSource, /\{\{item\.courseName\}\}/);
-  assert.match(pageSource, /\{\{item\.academicYear\}\}/);
-  assert.match(pageSource, /\{\{formatWithdrawalDate\(item\.withdrawalDate\)\}\}/);
-  assert.match(pageSource, /\{\{item\.reason\.name\}\}/);
-  assert.match(pageSource, /\{\{visibilityLabel\(item\)\}\}/);
-  assert.match(pageSource, /\{\{withdrawnBy\(item\)\}\}/);
+  assert.match(pageSource, /\{\{\s*item\.studentName\s*\}\}/);
+  assert.match(pageSource, /@if \(item\.idNumber\) \{[^@]*\{\{\s*item\.idNumber\s*\}\}/);
+  assert.match(pageSource, /\{\{\s*item\.courseName\s*\}\}/);
+  assert.match(pageSource, /\{\{\s*item\.academicYear\s*\}\}/);
+  assert.match(pageSource, /\{\{\s*formatWithdrawalDate\(item\.withdrawalDate\)\s*\}\}/);
+  assert.match(pageSource, /\{\{\s*item\.reason\.name\s*\}\}/);
+  assert.match(pageSource, /\{\{\s*visibilityLabel\(item\)\s*\}\}/);
+  assert.match(pageSource, /\{\{\s*withdrawnBy\(item\)\s*\}\}/);
 });
 
 test('the mobile card shows the same fields as the table', () => {
@@ -514,17 +623,17 @@ test('the mobile card shows the same fields as the table', () => {
   assert.ok(start !== -1 && end > start, 'the page has a mobile layout');
   const card = pageSource.slice(start, end);
 
-  assert.match(card, /\{\{item\.studentName\}\}/);
-  assert.match(card, /@if \(item\.idNumber\) \{[^@]*\{\{item\.idNumber\}\}/);
-  assert.match(card, /\{\{item\.courseName\}\}/);
-  assert.match(card, /\{\{item\.academicYear\}\}/);
-  assert.match(card, /\{\{formatWithdrawalDate\(item\.withdrawalDate\)\}\}/);
-  assert.match(card, /\{\{item\.reason\.name\}\}/);
-  assert.match(card, /\{\{visibilityLabel\(item\)\}\}/);
-  assert.match(card, /\{\{withdrawnBy\(item\)\}\}/);
+  assert.match(card, /\{\{\s*item\.studentName\s*\}\}/);
+  assert.match(card, /@if \(item\.idNumber\) \{[^@]*\{\{\s*item\.idNumber\s*\}\}/);
+  assert.match(card, /\{\{\s*item\.courseName\s*\}\}/);
+  assert.match(card, /\{\{\s*item\.academicYear\s*\}\}/);
+  assert.match(card, /\{\{\s*formatWithdrawalDate\(item\.withdrawalDate\)\s*\}\}/);
+  assert.match(card, /\{\{\s*item\.reason\.name\s*\}\}/);
+  assert.match(card, /\{\{\s*visibilityLabel\(item\)\s*\}\}/);
+  assert.match(card, /\{\{\s*withdrawnBy\(item\)\s*\}\}/);
   assert.match(
     card,
-    /@if \(item\.revertedAt\) \{[^}]*el \{\{formatRevertedDate\(item\.revertedAt\)\}\}@if \(item\.revertedBy\?\.fullName\) \{ · \{\{item\.revertedBy\?\.fullName\}\} \}/,
+    /@if \(item\.revertedAt\) \{[^}]*el \{\{\s*formatRevertedDate\(item\.revertedAt\)\s*\}\}\s*@if \(item\.revertedBy\?\.fullName\) \{\s*·\s*\{\{\s*item\.revertedBy\?\.fullName\s*\}\}/,
   );
 });
 
@@ -545,13 +654,13 @@ test('the list shows one state at a time', () => {
 
 test('a failed list shows what went wrong and offers to try again', () => {
   assert.match(pageSource, /@else if \(loadError\(\); as error\)/);
-  assert.match(pageSource, /\{\{error\}\}/);
+  assert.match(pageSource, /\{\{\s*error\s*\}\}/);
   assert.match(pageSource, /Reintentar/);
   assert.match(pageSource, /\(click\)="load\(\)"/);
 });
 
 test('the counter says how many withdrawals are on screen', () => {
-  assert.match(pageSource, /retiro\{\{ filteredItems\(\)\.length !== 1 \? 's' : ''\}\}/);
+  assert.match(pageSource, /retiro\{\{\s*filteredItems\(\)\.length !== 1 \? 's' : ''\s*\}\}/);
 });
 
 // ----- The history of a withdrawn student -----
@@ -559,7 +668,7 @@ test('the counter says how many withdrawals are on screen', () => {
 test('the history dialog takes only the fields it reads', () => {
   assert.match(
     historyDialogSource,
-    /export type StudentHistoryEnrollmentRef =\s*Pick<Enrollment, 'enrollmentId' \| 'courseId' \| 'fullName' \| 'course' \| 'academicYear' \| 'idNumber'>;/,
+    /export type StudentHistoryEnrollmentRef =\s*Pick<\s*Enrollment,\s*'enrollmentId' \| 'courseId' \| 'fullName' \| 'course' \| 'academicYear' \| 'idNumber'\s*>;/,
   );
   assert.match(historyDialogSource, /enrollment: StudentHistoryEnrollmentRef;/);
   assert.match(historyDialogSource, /readOnly\?: boolean;/);
@@ -585,8 +694,14 @@ test('the summary items of a read-only history do not look clickable', () => {
 });
 
 test('the history dialog asks the backend for the same two endpoints', () => {
-  assert.match(historyDialogSource, /\/api\/student-history\/\$\{this\.data\.enrollment\.enrollmentId\}\/summary/);
-  assert.match(historyDialogSource, /\/api\/student-history\/\$\{this\.data\.enrollment\.enrollmentId\}\/timeline/);
+  assert.match(
+    historyDialogSource,
+    /\/api\/student-history\/\$\{this\.data\.enrollment\.enrollmentId\}\/summary/,
+  );
+  assert.match(
+    historyDialogSource,
+    /\/api\/student-history\/\$\{this\.data\.enrollment\.enrollmentId\}\/timeline/,
+  );
 });
 
 test('the history of a withdrawn student opens read-only', () => {
@@ -607,12 +722,14 @@ test('the history of a withdrawn student opens read-only', () => {
 
 // ----- The record of the withdrawals of a student -----
 
-const recordDialogSource = readSource('src/app/features/students/student-withdrawals-dialog.component.ts');
+const recordDialogSource = readSource(
+  'src/app/features/students/student-withdrawals-dialog.component.ts',
+);
 
 test('the record of the withdrawals asks the backend for every year of the student', () => {
   assert.match(
     recordDialogSource,
-    /this\.http\.get<WithdrawalItem\[\]>\(`\/api\/student-withdrawals\/students\/\$\{this\.data\.studentId\}\/history`\)/,
+    /this\.http\.get<WithdrawalItem\[\]>\(\s*`\/api\/student-withdrawals\/students\/\$\{this\.data\.studentId\}\/history`\s*,?\s*\)/,
   );
 });
 
@@ -624,11 +741,14 @@ test('the record of the withdrawals says when it is loading, empty or broken', (
 
 test('every entry of the record shows the withdrawal it describes', () => {
   assert.match(recordDialogSource, /formatWithdrawalDate\(item\.withdrawalDate\)/);
-  assert.match(recordDialogSource, /\{\{item\.courseName\}\} · \{\{item\.academicYear\}\}/);
-  assert.match(recordDialogSource, /Motivo: \{\{item\.reason\.name\}\}/);
-  assert.match(recordDialogSource, /Visibilidad: \{\{visibilityLabel\(item\)\}\}/);
+  assert.match(
+    recordDialogSource,
+    /\{\{\s*item\.courseName\s*\}\} · \{\{\s*item\.academicYear\s*\}\}/,
+  );
+  assert.match(recordDialogSource, /Motivo: \{\{\s*item\.reason\.name\s*\}\}/);
+  assert.match(recordDialogSource, /Visibilidad: \{\{\s*visibilityLabel\(item\)\s*\}\}/);
   assert.match(recordDialogSource, /@if \(item\.notes\)/);
-  assert.match(recordDialogSource, /Registrado por \{\{withdrawnBy\(item\)\}\}/);
+  assert.match(recordDialogSource, /Registrado por \{\{\s*withdrawnBy\(item\)\s*\}\}/);
 });
 
 test('every entry of the record carries the stamp of its state', () => {
@@ -636,7 +756,10 @@ test('every entry of the record carries the stamp of its state', () => {
   assert.match(recordDialogSource, /class="stamp" style="color:#475569/);
   assert.match(recordDialogSource, /Retirado/);
   assert.match(recordDialogSource, /Reincorporado/);
-  assert.match(recordDialogSource, /Reincorporado el \{\{formatRevertedDate\(item\.revertedAt\)\}\}/);
+  assert.match(
+    recordDialogSource,
+    /Reincorporado el \{\{\s*formatRevertedDate\(item\.revertedAt\)\s*\}\}/,
+  );
 });
 
 test('the record of the withdrawals does not reload the list when it closes', () => {
@@ -654,7 +777,7 @@ test('the record of the withdrawals does not reload the list when it closes', ()
 test('the reinstatement asks for confirmation before it happens', () => {
   const reinstate = readMethod(pageSource, 'reinstate(item: WithdrawalItem): Promise<void>');
 
-  assert.match(reinstate, /this\.dialog\.open\(ConfirmDialogComponent, \{/);
+  assert.match(reinstate, /this\.dialog\s*\.open\(ConfirmDialogComponent, \{/);
   assert.match(reinstate, /title: 'Reincorporar estudiante'/);
   assert.match(
     reinstate,
@@ -678,7 +801,10 @@ test('a cancelled confirmation leaves the student withdrawn', () => {
 test('the student is reincorporated with a request to the backend', () => {
   const reinstate = readMethod(pageSource, 'reinstate(item: WithdrawalItem): Promise<void>');
 
-  assert.match(reinstate, /this\.http\.post<WithdrawalItem>\(`\/api\/student-withdrawals\/\$\{item\.id\}\/revert`, null\)/);
+  assert.match(
+    reinstate,
+    /this\.http\.post<WithdrawalItem>\(`\/api\/student-withdrawals\/\$\{item\.id\}\/revert`, null\)/,
+  );
   assert.match(reinstate, /this\.notify\.success\('Estudiante reincorporado'\)/);
   assert.match(reinstate, /await this\.load\(\);/);
 });
@@ -688,10 +814,13 @@ test('a failed reinstatement shows what went wrong and reloads only when it has 
 
   assert.match(
     reinstate,
-    /const outcome = withdrawalMutationErrorOutcome\(err, 'No se pudo reincorporar al estudiante\. Intenta nuevamente\.'\);/,
+    /const outcome = withdrawalMutationErrorOutcome\(\s*err,\s*'No se pudo reincorporar al estudiante\. Intenta nuevamente\.',\s*\);/,
   );
   assert.match(reinstate, /this\.notify\.error\(outcome\.message\)/);
-  assert.match(reinstate, /if \(outcome\.closeAndReload\) \{\s*this\.statsRefresh\.update\(n => n \+ 1\);\s*await this\.load\(\);\s*\}/);
+  assert.match(
+    reinstate,
+    /if \(outcome\.closeAndReload\) \{\s*this\.statsRefresh\.update\(\(n\) => n \+ 1\);\s*await this\.load\(\);\s*\}/,
+  );
 });
 
 test('a row cannot be reincorporated twice', () => {
@@ -704,28 +833,39 @@ test('a row cannot be reincorporated twice', () => {
 
 // ----- Changing how much of the records keeps counting -----
 
-const visibilityDialogSource = readSource('src/app/features/students/withdrawal-visibility-dialog.component.ts');
+const visibilityDialogSource = readSource(
+  'src/app/features/students/withdrawal-visibility-dialog.component.ts',
+);
 
 test('the visibility dialog offers the three options with the current one selected', () => {
   assert.match(visibilityDialogSource, /statsVisibilityOptions = STATS_VISIBILITY_OPTIONS/);
-  assert.match(visibilityDialogSource, /selected = signal<StatsVisibility>\(this\.data\.item\.statsVisibility\)/);
+  assert.match(
+    visibilityDialogSource,
+    /selected = signal<StatsVisibility>\(this\.data\.item\.statsVisibility\)/,
+  );
   assert.match(visibilityDialogSource, /<mat-radio-group/);
-  assert.match(visibilityDialogSource, /@for \(option of statsVisibilityOptions; track option\.value\)/);
-  assert.match(visibilityDialogSource, /\{\{option\.label\}\}/);
-  assert.match(visibilityDialogSource, /\{\{option\.help\}\}/);
+  assert.match(
+    visibilityDialogSource,
+    /@for \(option of statsVisibilityOptions; track option\.value\)/,
+  );
+  assert.match(visibilityDialogSource, /\{\{\s*option\.label\s*\}\}/);
+  assert.match(visibilityDialogSource, /\{\{\s*option\.help\s*\}\}/);
 });
 
 test('the visibility dialog says who the change is about', () => {
   assert.match(visibilityDialogSource, /Cambiar visibilidad/);
-  assert.match(visibilityDialogSource, /\{\{data\.item\.studentName\}\}/);
-  assert.match(visibilityDialogSource, /\{\{data\.item\.courseName\}\} · \{\{data\.item\.academicYear\}\}/);
+  assert.match(visibilityDialogSource, /\{\{\s*data\.item\.studentName\s*\}\}/);
+  assert.match(
+    visibilityDialogSource,
+    /\{\{\s*data\.item\.courseName\s*\}\} · \{\{\s*data\.item\.academicYear\s*\}\}/,
+  );
   assert.match(visibilityDialogSource, /Visibilidad en reportes/);
 });
 
 test('the visibility cannot be saved without changing it', () => {
   assert.match(
     visibilityDialogSource,
-    /readonly canSave = computed\(\(\) => !this\.saving\(\) && this\.selected\(\) !== this\.data\.item\.statsVisibility\)/,
+    /readonly canSave = computed\(\s*\(\) => !this\.saving\(\) && this\.selected\(\) !== this\.data\.item\.statsVisibility\s*,?\s*\)/,
   );
   assert.match(visibilityDialogSource, /\[disabled\]="!canSave\(\)"/);
 });
@@ -733,7 +873,7 @@ test('the visibility cannot be saved without changing it', () => {
 test('the visibility is saved with a request to the backend', () => {
   assert.match(
     visibilityDialogSource,
-    /this\.http\.patch<WithdrawalItem>\(\s*`\/api\/student-withdrawals\/\$\{this\.data\.item\.id\}`,\s*\{ statsVisibility: this\.selected\(\) \}/,
+    /this\.http\.patch<WithdrawalItem>\(\s*`\/api\/student-withdrawals\/\$\{this\.data\.item\.id\}`,\s*\{\s*statsVisibility: this\.selected\(\),?\s*\}/,
   );
   assert.match(visibilityDialogSource, /this\.notify\.success\('Visibilidad actualizada'\)/);
   assert.match(visibilityDialogSource, /this\.dialogRef\.close\('updated'\)/);
@@ -742,10 +882,13 @@ test('the visibility is saved with a request to the backend', () => {
 test('a rejected visibility keeps the dialog open with the choice', () => {
   assert.match(
     visibilityDialogSource,
-    /const outcome = withdrawalMutationErrorOutcome\(err, 'No se pudo actualizar la visibilidad\. Intenta nuevamente\.'\);/,
+    /const outcome = withdrawalMutationErrorOutcome\(\s*err,\s*'No se pudo actualizar la visibilidad\. Intenta nuevamente\.',\s*\);/,
   );
   assert.match(visibilityDialogSource, /this\.notify\.error\(outcome\.message\)/);
-  assert.match(visibilityDialogSource, /if \(outcome\.closeAndReload\) this\.dialogRef\.close\('stale'\);/);
+  assert.match(
+    visibilityDialogSource,
+    /if \(outcome\.closeAndReload\) this\.dialogRef\.close\('stale'\);/,
+  );
 });
 
 test('the visibility dialog cannot be closed while it is saving', () => {
@@ -756,10 +899,13 @@ test('the visibility dialog cannot be closed while it is saving', () => {
 test('the list is read again after the visibility changes', () => {
   const changeVisibility = readMethod(pageSource, 'changeVisibility(item: WithdrawalItem): void');
 
-  assert.match(changeVisibility, /this\.dialog\.open\(WithdrawalVisibilityDialogComponent, \{/);
+  assert.match(changeVisibility, /this\.dialog\s*\.open\(WithdrawalVisibilityDialogComponent, \{/);
   assert.match(changeVisibility, /width: '480px'/);
   assert.match(changeVisibility, /data: \{ item \}/);
-  assert.match(changeVisibility, /if \(result === 'updated' \|\| result === 'stale'\) await this\.load\(\);/);
+  assert.match(
+    changeVisibility,
+    /if \(result === 'updated' \|\| result === 'stale'\) await this\.load\(\);/,
+  );
 });
 
 // ----- The citations inside the history -----
@@ -767,7 +913,11 @@ test('the list is read again after the visibility changes', () => {
 const modelsSource = readSource('src/app/core/models/index.ts');
 
 test('the timeline knows how to draw a citation', () => {
-  assert.deepEqual(timelineMeta('citation'), { icon: 'campaign', classes: 'bg-sky-50 text-sky-700 border-sky-200', rotate: '1.5deg' });
+  assert.deepEqual(timelineMeta('citation'), {
+    icon: 'campaign',
+    classes: 'bg-sky-50 text-sky-700 border-sky-200',
+    rotate: '1.5deg',
+  });
 });
 
 test('the summary of the history carries the citations of the student', () => {
@@ -775,6 +925,9 @@ test('the summary of the history carries the citations of the student', () => {
     modelsSource,
     /export interface StudentCitationSummaryItem \{\s*id: number;\s*date: string;\s*time: string;\s*status: 'pending' \| 'closed';\s*reasons: string\[\];\s*createdAt: string;\s*\}/,
   );
-  assert.match(modelsSource, /citations: \{ total: number; items: StudentCitationSummaryItem\[\] \};/);
+  assert.match(
+    modelsSource,
+    /citations: \{ total: number; items: StudentCitationSummaryItem\[\] \};/,
+  );
   assert.doesNotMatch(modelsSource, /not_implemented/);
 });

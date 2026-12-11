@@ -15,12 +15,16 @@ const BACKEND = process.env.E2E_BACKEND || 'http://localhost:3000';
 export function superadminPassword(): string {
   if (process.env.E2E_SUPERADMIN_PASSWORD) return process.env.E2E_SUPERADMIN_PASSWORD;
   const seedPath = resolve(__dirname, '..', '..', '..', 'backend', 'src', 'seed.ts');
-  if (!existsSync(seedPath)) throw new Error(`No existe ${seedPath} — define E2E_SUPERADMIN_PASSWORD.`);
+  if (!existsSync(seedPath))
+    throw new Error(`No existe ${seedPath} — define E2E_SUPERADMIN_PASSWORD.`);
   const seed = readFileSync(seedPath, 'utf8');
   const usernameAt = seed.indexOf("username: 'superadmin'");
   const hashes = [...seed.matchAll(/bcrypt\.hash\(\s*['"]([^'"]+)['"]/g)];
   const own = hashes.filter((m) => usernameAt === -1 || (m.index ?? 0) < usernameAt).pop();
-  if (!own) throw new Error('No se encontró la contraseña del superadmin en el seed — define E2E_SUPERADMIN_PASSWORD.');
+  if (!own)
+    throw new Error(
+      'No se encontró la contraseña del superadmin en el seed — define E2E_SUPERADMIN_PASSWORD.',
+    );
   return own[1];
 }
 
@@ -34,7 +38,11 @@ export async function backendIsUp(): Promise<boolean> {
 }
 
 /** Logs in through the real form. */
-export async function loginThroughForm(page: Page, username: string, password: string): Promise<void> {
+export async function loginThroughForm(
+  page: Page,
+  username: string,
+  password: string,
+): Promise<void> {
   await page.goto('/login');
   await page.locator('input[name="username"]').fill(username);
   await page.locator('input[name="password"]').fill(password);

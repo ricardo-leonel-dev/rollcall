@@ -1,4 +1,11 @@
-import { Component, ChangeDetectionStrategy, signal, inject, OnInit, OnDestroy } from '@angular/core';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  signal,
+  inject,
+  OnInit,
+  OnDestroy,
+} from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, Params } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -15,7 +22,14 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { DecimalPipe, DatePipe, SlicePipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
-import { Course, Enrollment, Absence, VoiceAbsenceResult, PhotoAbsencePreview, PhotoAbsenceItem, Quarter } from '../../core/models/index';
+import {
+  Course,
+  Enrollment,
+  Absence,
+  VoiceAbsenceResult,
+  PhotoAbsencePreview,
+  Quarter,
+} from '../../core/models/index';
 import { dateToDateString, dateStringToDate } from '../../shared/utils/date.util';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -24,7 +38,10 @@ import { QuarterSelectorComponent } from '../../shared/components/quarter-select
 import { NotificationTemplateService } from '../../core/services/notification-template.service';
 import { WhatsappIconComponent } from '../../shared/components/whatsapp-icon/whatsapp-icon.component';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
-import { AbsenceRangeDialogComponent, AbsenceRangeDialogResult } from './absence-range-dialog.component';
+import {
+  AbsenceRangeDialogComponent,
+  AbsenceRangeDialogResult,
+} from './absence-range-dialog.component';
 import { AbsenceDialogComponent } from './absence-dialog.component';
 import { AbsenceSaveResultDialogComponent } from './absence-save-result-dialog.component';
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
@@ -47,11 +64,11 @@ interface VoiceLog {
 interface AbsenceSaveResponse {
   created: number;
   skipped: number;
-  skippedDetails: Array<{ date: string; existingType: 'F' | 'AT'; conflict: boolean }>;
+  skippedDetails: { date: string; existingType: 'F' | 'AT'; conflict: boolean }[];
 }
 
 interface PartitionedSkip {
-  conflicts: Array<{ date: string; existingType: 'F' | 'AT' }>;
+  conflicts: { date: string; existingType: 'F' | 'AT' }[];
   idempotents: number;
 }
 
@@ -71,92 +88,189 @@ interface StudentFilter {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatTabsModule, MatFormFieldModule, MatSelectModule, MatInputModule,
-            MatButtonModule, MatIconModule, MatTooltipModule, MatMenuModule, MatDatepickerModule,
-            MatAutocompleteModule,
-            WhatsappIconComponent, QuarterSelectorComponent, DecimalPipe, DatePipe, SlicePipe,
-            ChapterHeaderComponent],
-  styles: [`
-    .tab-content { padding: 20px 0; }
-    @keyframes pulse-mic {
-      0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); }
-      50%       { box-shadow: 0 0 0 16px color-mix(in srgb, var(--accent) 0%, transparent); }
-    }
-    .mic-btn {
-      width: 96px; height: 96px; border-radius: 50%; border: none; cursor: pointer;
-      background: var(--accent); color: white; display: flex; align-items: center;
-      justify-content: center; transition: transform 0.15s, background 0.15s;
-    }
-    .mic-btn:hover { transform: scale(1.05); }
-    .mic-btn.recording { background: #dc2626; animation: pulse-mic 1.2s ease-in-out infinite; }
-    .voice-zone {
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 16px; padding: 40px 20px; text-align: center;
-    }
-    .confidence-bar {
-      height: 4px; border-radius: 2px; background: var(--border);
-      overflow: hidden; width: 100%; max-width: 240px;
-    }
-    .confidence-bar-fill {
-      height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.4s;
-    }
-    .enroll-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 16px; border-bottom: 1px solid var(--border-soft);
-      transition: background 0.1s;
-    }
-    .enroll-row:hover { background: var(--paper-deep); }
-    .marked-today { font-size: 11px; color: #15803d; display: flex; align-items: center; gap: 2px; margin-right: 6px; }
-    .manual-search {
-      display: flex; align-items: center; gap: 6px;
-      padding: 5px 10px 5px 8px;
-      background: var(--paper); border: 1px solid var(--border-soft); border-radius: 10px;
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-    .manual-search:focus-within {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
-    }
-    .manual-search input {
-      border: none; outline: none; background: transparent;
-      font-family: Nunito, sans-serif; font-size: 13px; color: var(--ink-soft);
-      width: 150px;
-    }
-    .manual-search input::placeholder { color: var(--muted); }
-    .manual-search .ms-clear {
-      display: flex; align-items: center; cursor: pointer;
-      padding: 0; background: none; border: none; color: var(--muted); line-height: 1;
-    }
-    .manual-search .ms-clear:hover { color: var(--ink-soft); }
-    @keyframes flash-conflict-pulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
-      50%      { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.45); }
-    }
-    :host ::ng-deep tr.flash-conflict > td {
-      animation: flash-conflict-pulse 1s ease-in-out 2;
-      border-top: 2px solid #f59e0b !important;
-      border-bottom: 2px solid #f59e0b !important;
-      background: #fef3c7;
-    }
-    :host ::ng-deep tr.flash-conflict > td:first-child {
-      border-left: 2px solid #f59e0b !important;
-    }
-    :host ::ng-deep tr.flash-conflict > td:last-child {
-      border-right: 2px solid #f59e0b !important;
-    }
-    .student-filter-chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 6px 10px 6px 14px; margin-top: 10px;
-      background: var(--paper-deep); border: 1px solid var(--border);
-      border-radius: 999px; font-size: 13px; color: var(--ink-soft);
-    }
-    .student-filter-chip strong { color: var(--ink); font-weight: 600; }
-  `],
+  imports: [
+    FormsModule,
+    MatTabsModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatInputModule,
+    MatButtonModule,
+    MatIconModule,
+    MatTooltipModule,
+    MatMenuModule,
+    MatDatepickerModule,
+    MatAutocompleteModule,
+    WhatsappIconComponent,
+    QuarterSelectorComponent,
+    DecimalPipe,
+    DatePipe,
+    SlicePipe,
+    ChapterHeaderComponent,
+  ],
+  styles: [
+    `
+      .tab-content {
+        padding: 20px 0;
+      }
+      @keyframes pulse-mic {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+        }
+        50% {
+          box-shadow: 0 0 0 16px color-mix(in srgb, var(--accent) 0%, transparent);
+        }
+      }
+      .mic-btn {
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        border: none;
+        cursor: pointer;
+        background: var(--accent);
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition:
+          transform 0.15s,
+          background 0.15s;
+      }
+      .mic-btn:hover {
+        transform: scale(1.05);
+      }
+      .mic-btn.recording {
+        background: #dc2626;
+        animation: pulse-mic 1.2s ease-in-out infinite;
+      }
+      .voice-zone {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 40px 20px;
+        text-align: center;
+      }
+      .confidence-bar {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--border);
+        overflow: hidden;
+        width: 100%;
+        max-width: 240px;
+      }
+      .confidence-bar-fill {
+        height: 100%;
+        border-radius: 2px;
+        background: var(--accent);
+        transition: width 0.4s;
+      }
+      .enroll-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border-soft);
+        transition: background 0.1s;
+      }
+      .enroll-row:hover {
+        background: var(--paper-deep);
+      }
+      .marked-today {
+        font-size: 11px;
+        color: #15803d;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        margin-right: 6px;
+      }
+      .manual-search {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px 5px 8px;
+        background: var(--paper);
+        border: 1px solid var(--border-soft);
+        border-radius: 10px;
+        transition:
+          border-color 0.15s,
+          box-shadow 0.15s;
+      }
+      .manual-search:focus-within {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+      }
+      .manual-search input {
+        border: none;
+        outline: none;
+        background: transparent;
+        font-family: Nunito, sans-serif;
+        font-size: 13px;
+        color: var(--ink-soft);
+        width: 150px;
+      }
+      .manual-search input::placeholder {
+        color: var(--muted);
+      }
+      .manual-search .ms-clear {
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        padding: 0;
+        background: none;
+        border: none;
+        color: var(--muted);
+        line-height: 1;
+      }
+      .manual-search .ms-clear:hover {
+        color: var(--ink-soft);
+      }
+      @keyframes flash-conflict-pulse {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+        }
+        50% {
+          box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.45);
+        }
+      }
+      :host ::ng-deep tr.flash-conflict > td {
+        animation: flash-conflict-pulse 1s ease-in-out 2;
+        border-top: 2px solid #f59e0b !important;
+        border-bottom: 2px solid #f59e0b !important;
+        background: #fef3c7;
+      }
+      :host ::ng-deep tr.flash-conflict > td:first-child {
+        border-left: 2px solid #f59e0b !important;
+      }
+      :host ::ng-deep tr.flash-conflict > td:last-child {
+        border-right: 2px solid #f59e0b !important;
+      }
+      .student-filter-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px 6px 14px;
+        margin-top: 10px;
+        background: var(--paper-deep);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+      .student-filter-chip strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+    `,
+  ],
   template: `
     <app-chapter-header
       icon="event_busy"
       eyebrowPrefix="Inspectoría"
-      eyebrowSuffix="Registro de asistencia" />
+      eyebrowSuffix="Registro de asistencia"
+    />
 
     <div class="page-header">
       <h1 class="page-title">Inasistencias</h1>
@@ -169,44 +283,74 @@ interface StudentFilter {
         <mat-label>Curso</mat-label>
         <mat-select [(ngModel)]="selCourse" (ngModelChange)="onFiltersChange()">
           <mat-option [value]="null">— Seleccionar —</mat-option>
-          @for (c of courses(); track c.id) { <mat-option [value]="c.id">{{c.name}}</mat-option> }
+          @for (c of courses(); track c.id) {
+            <mat-option [value]="c.id">{{ c.name }}</mat-option>
+          }
         </mat-select>
       </mat-form-field>
     </div>
 
-    <mat-tab-group [(selectedIndex)]="selectedTabIndex" (selectedTabChange)="onTabChange($event.index)" style="background:var(--paper);border-radius:16px;border:1px solid var(--border);overflow:hidden">
-
+    <mat-tab-group
+      [(selectedIndex)]="selectedTabIndex"
+      (selectedTabChange)="onTabChange($event.index)"
+      style="background:var(--paper);border-radius:16px;border:1px solid var(--border);overflow:hidden"
+    >
       <!-- TAB FOTO -->
       <mat-tab>
         <ng-template mat-tab-label>
-          <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">photo_camera</mat-icon>
+          <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+            >photo_camera</mat-icon
+          >
           Desde foto
         </ng-template>
         <div class="tab-content" style="padding:20px">
-
           <mat-form-field appearance="outline" style="width:200px;margin-bottom:16px">
             <mat-label>Fecha (opcional)</mat-label>
-            <input matInput [matDatepicker]="pickerPhoto" [(ngModel)]="photoDate">
+            <input matInput [matDatepicker]="pickerPhoto" [(ngModel)]="photoDate" />
             <mat-datepicker-toggle matIconSuffix [for]="pickerPhoto"></mat-datepicker-toggle>
             <mat-datepicker #pickerPhoto></mat-datepicker>
           </mat-form-field>
 
           @if (photoState() === 'idle') {
             <div class="upload-zone" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
-              <mat-icon style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px">cloud_upload</mat-icon>
-              <div style="font-weight:600;color:var(--ink-soft);margin-bottom:4px">Arrastra la foto aquí</div>
-              <div style="font-size:13px;color:var(--muted);margin-bottom:16px">o usa los botones para seleccionar</div>
+              <mat-icon
+                style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px"
+                >cloud_upload</mat-icon
+              >
+              <div style="font-weight:600;color:var(--ink-soft);margin-bottom:4px">
+                Arrastra la foto aquí
+              </div>
+              <div style="font-size:13px;color:var(--muted);margin-bottom:16px">
+                o usa los botones para seleccionar
+              </div>
               <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
                 <label>
-                  <input type="file" style="display:none" accept="image/*" (change)="onFileSelect($event)">
-                  <span style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--accent);color:white;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer">
-                    <mat-icon style="font-size:16px;width:16px;height:16px">upload_file</mat-icon> Subir imagen
+                  <input
+                    type="file"
+                    style="display:none"
+                    accept="image/*"
+                    (change)="onFileSelect($event)"
+                  />
+                  <span
+                    style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--accent);color:white;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer"
+                  >
+                    <mat-icon style="font-size:16px;width:16px;height:16px">upload_file</mat-icon>
+                    Subir imagen
                   </span>
                 </label>
                 <label class="md:hidden">
-                  <input type="file" style="display:none" accept="image/*" capture="environment" (change)="onFileSelect($event)">
-                  <span style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--paper);border:1px solid var(--border);color:var(--ink-soft);border-radius:10px;font-size:13px;font-weight:600;cursor:pointer">
-                    <mat-icon style="font-size:16px;width:16px;height:16px">camera_alt</mat-icon> Cámara
+                  <input
+                    type="file"
+                    style="display:none"
+                    accept="image/*"
+                    capture="environment"
+                    (change)="onFileSelect($event)"
+                  />
+                  <span
+                    style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--paper);border:1px solid var(--border);color:var(--ink-soft);border-radius:10px;font-size:13px;font-weight:600;cursor:pointer"
+                  >
+                    <mat-icon style="font-size:16px;width:16px;height:16px">camera_alt</mat-icon>
+                    Cámara
                   </span>
                 </label>
               </div>
@@ -214,63 +358,97 @@ interface StudentFilter {
           }
 
           @if (photoState() === 'processing') {
-            <div style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px;margin-top:8px">
+            <div
+              style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px;margin-top:8px"
+            >
               <div class="spinner" style="flex-shrink:0"></div>
               <div>
                 <div style="font-weight:600;color:var(--ink-soft)">Analizando imagen con IA…</div>
-                <div style="font-size:13px;color:var(--muted)">Esto puede tardar varios minutos</div>
+                <div style="font-size:13px;color:var(--muted)">
+                  Esto puede tardar varios minutos
+                </div>
               </div>
             </div>
           }
 
           @if (photoState() === 'preview' && photoPreview()) {
             <div style="margin-top:8px">
-
               <!-- Encabezado -->
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+              <div
+                style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"
+              >
                 <div style="font-size:13px;color:var(--muted-strong)">
-                  <mat-icon style="font-size:15px;width:15px;height:15px;vertical-align:middle;margin-right:4px">calendar_today</mat-icon>
-                  Fecha: <strong style="color:var(--ink-soft)">{{photoPreview()!.date}}</strong>
+                  <mat-icon
+                    style="font-size:15px;width:15px;height:15px;vertical-align:middle;margin-right:4px"
+                    >calendar_today</mat-icon
+                  >
+                  Fecha: <strong style="color:var(--ink-soft)">{{ photoPreview()!.date }}</strong>
                   &nbsp;·&nbsp;
-                  <strong style="color:var(--ink-soft)">{{photoPreview()!.matched.length}}</strong> de {{photoPreview()!.total}} detectados coinciden
+                  <strong style="color:var(--ink-soft)">{{
+                    photoPreview()!.matched.length
+                  }}</strong>
+                  de {{ photoPreview()!.total }} detectados coinciden
                 </div>
-                <button mat-icon-button (click)="cancelPhoto()" matTooltip="Descartar resultado" style="color:var(--muted)">
+                <button
+                  mat-icon-button
+                  (click)="cancelPhoto()"
+                  matTooltip="Descartar resultado"
+                  style="color:var(--muted)"
+                >
                   <mat-icon>close</mat-icon>
                 </button>
               </div>
 
               <!-- Lista de matches -->
               @if (photoPreview()!.matched.length) {
-                <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:12px">
+                <div
+                  style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:12px"
+                >
                   @for (item of photoPreview()!.matched; track item.enrollmentId) {
-                    <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border-soft);"
-                         [style.opacity]="photoSelected().has(item.enrollmentId) ? '1' : '0.45'">
-                      <button mat-icon-button (click)="togglePhotoItem(item.enrollmentId)"
-                              style="flex-shrink:0;color:var(--accent);width:32px;height:32px">
+                    <div
+                      style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border-soft);"
+                      [style.opacity]="photoSelected().has(item.enrollmentId) ? '1' : '0.45'"
+                    >
+                      <button
+                        mat-icon-button
+                        (click)="togglePhotoItem(item.enrollmentId)"
+                        style="flex-shrink:0;color:var(--accent);width:32px;height:32px"
+                      >
                         <mat-icon style="font-size:20px;width:20px;height:20px">
-                          {{photoSelected().has(item.enrollmentId) ? 'check_box' : 'check_box_outline_blank'}}
+                          {{
+                            photoSelected().has(item.enrollmentId)
+                              ? 'check_box'
+                              : 'check_box_outline_blank'
+                          }}
                         </mat-icon>
                       </button>
                       <div style="flex:1;min-width:0">
-                        <div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                          {{item.studentName}}
+                        <div
+                          style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
+                        >
+                          {{ item.studentName }}
                         </div>
                         @if (item.ocrName.toUpperCase() !== item.studentName.toUpperCase()) {
-                          <div style="font-size:11px;color:var(--muted);font-style:italic">OCR: {{item.ocrName}}</div>
+                          <div style="font-size:11px;color:var(--muted);font-style:italic">
+                            OCR: {{ item.ocrName }}
+                          </div>
                         }
                       </div>
                       <span [class]="'badge-' + item.type" style="flex-shrink:0">
-                        {{item.type === 'F' ? 'Falta' : 'Atraso'}}
+                        {{ item.type === 'F' ? 'Falta' : 'Atraso' }}
                       </span>
                       <div style="flex-shrink:0;width:56px">
                         <div class="confidence-bar">
-                          <div class="confidence-bar-fill"
-                               [style.width]="(item.confidence * 100) + '%'"
-                               [style.background]="item.confidence < 0.7 ? '#f59e0b' : 'var(--accent)'">
-                          </div>
+                          <div
+                            class="confidence-bar-fill"
+                            [style.width]="item.confidence * 100 + '%'"
+                            [style.background]="item.confidence < 0.7 ? '#f59e0b' : 'var(--accent)'"
+                          ></div>
                         </div>
-                        <div style="font-size:10px;color:var(--muted);text-align:right;margin-top:2px">
-                          {{(item.confidence * 100) | number:'1.0-0'}}%
+                        <div
+                          style="font-size:10px;color:var(--muted);text-align:right;margin-top:2px"
+                        >
+                          {{ item.confidence * 100 | number: '1.0-0' }}%
                         </div>
                       </div>
                     </div>
@@ -278,22 +456,37 @@ interface StudentFilter {
                 </div>
               } @else {
                 <div class="empty-state" style="padding:24px">
-                  <mat-icon style="font-size:36px;width:36px;height:36px;color:var(--border)">person_search</mat-icon>
-                  <div style="margin-top:8px;color:var(--ink-soft)">Ningún estudiante del curso fue identificado en la foto</div>
+                  <mat-icon style="font-size:36px;width:36px;height:36px;color:var(--border)"
+                    >person_search</mat-icon
+                  >
+                  <div style="margin-top:8px;color:var(--ink-soft)">
+                    Ningún estudiante del curso fue identificado en la foto
+                  </div>
                 </div>
               }
 
               <!-- No encontrados -->
               @if (photoPreview()!.notFound.length) {
                 <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:12px">
-                  <div style="font-weight:600;color:#b45309;margin-bottom:10px;display:flex;align-items:center;gap:6px">
+                  <div
+                    style="font-weight:600;color:#b45309;margin-bottom:10px;display:flex;align-items:center;gap:6px"
+                  >
                     <mat-icon style="font-size:18px;width:18px;height:18px">warning_amber</mat-icon>
-                    {{photoPreview()!.notFound.length}} nombre(s) no encontrado(s) en el curso
+                    {{ photoPreview()!.notFound.length }} nombre(s) no encontrado(s) en el curso
                   </div>
                   @for (name of photoPreview()!.notFound; track name) {
-                    <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid #fef3c7">
-                      <span style="font-size:13px;color:var(--ink-soft)">{{name}}</span>
-                      <button mat-button color="accent" style="font-size:12px" (click)="openManualAdd(name)">Buscar manual</button>
+                    <div
+                      style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid #fef3c7"
+                    >
+                      <span style="font-size:13px;color:var(--ink-soft)">{{ name }}</span>
+                      <button
+                        mat-button
+                        color="accent"
+                        style="font-size:12px"
+                        (click)="openManualAdd(name)"
+                      >
+                        Buscar manual
+                      </button>
                     </div>
                   }
                 </div>
@@ -304,14 +497,13 @@ interface StudentFilter {
                 <div style="display:flex;gap:10px">
                   <button mat-flat-button color="primary" (click)="confirmPhotoAbsences()">
                     <mat-icon>check</mat-icon>
-                    Confirmar seleccionados ({{photoSelected().size}})
+                    Confirmar seleccionados ({{ photoSelected().size }})
                   </button>
                   <button mat-stroked-button (click)="cancelPhoto()">
                     <mat-icon>close</mat-icon> Cancelar
                   </button>
                 </div>
               }
-
             </div>
           }
         </div>
@@ -326,25 +518,35 @@ interface StudentFilter {
         <div class="tab-content">
           @if (!selCourse) {
             <div class="empty-state" style="padding:40px">
-              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)">people</mat-icon>
-              <div style="margin-top:8px;color:var(--ink-soft)">Selecciona un curso para registrar</div>
+              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)"
+                >people</mat-icon
+              >
+              <div style="margin-top:8px;color:var(--ink-soft)">
+                Selecciona un curso para registrar
+              </div>
             </div>
           } @else if (enrollLoading()) {
             <div class="spinner-center">
               <div class="spinner"></div>
             </div>
           } @else {
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;background:var(--paper-deep);border-bottom:1px solid var(--border)">
+            <div
+              style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;background:var(--paper-deep);border-bottom:1px solid var(--border)"
+            >
               <span style="font-size:12px;color:var(--muted-strong);white-space:nowrap">
                 @if (manualSearch) {
-                  <strong style="color:var(--ink-soft)">{{filteredEnrollments().length}}</strong> de {{enrollments().length}}
+                  <strong style="color:var(--ink-soft)">{{ filteredEnrollments().length }}</strong>
+                  de {{ enrollments().length }}
                 } @else {
-                  {{enrollments().length}} estudiantes
+                  {{ enrollments().length }} estudiantes
                 }
               </span>
               <div class="manual-search">
-                <mat-icon style="font-size:16px;width:16px;height:16px;color:var(--muted);flex-shrink:0">search</mat-icon>
-                <input [(ngModel)]="manualSearch" placeholder="Buscar por nombre...">
+                <mat-icon
+                  style="font-size:16px;width:16px;height:16px;color:var(--muted);flex-shrink:0"
+                  >search</mat-icon
+                >
+                <input [(ngModel)]="manualSearch" placeholder="Buscar por nombre..." />
                 @if (manualSearch) {
                   <button class="ms-clear" (click)="manualSearch = ''" tabindex="-1">
                     <mat-icon style="font-size:16px;width:16px;height:16px">close</mat-icon>
@@ -355,27 +557,46 @@ interface StudentFilter {
             @for (e of filteredEnrollments(); track e.enrollmentId) {
               <div class="enroll-row">
                 <div style="display:flex;align-items:center;gap:10px">
-                  <div style="width:28px;height:28px;border-radius:7px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--accent);flex-shrink:0">
-                    {{e.rosterNumber}}
+                  <div
+                    style="width:28px;height:28px;border-radius:7px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--accent);flex-shrink:0"
+                  >
+                    {{ e.rosterNumber }}
                   </div>
-                  <span style="font-size:14px;font-weight:500">{{e.fullName}}</span>
+                  <span style="font-size:14px;font-weight:500">{{ e.fullName }}</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px">
-                  @if (markedToday(e.enrollmentId, 'F')) { <span class="marked-today"><mat-icon style="font-size:14px;width:14px;height:14px">check</mat-icon> Falta hoy</span> }
-                  @if (markedToday(e.enrollmentId, 'AT')) { <span class="marked-today"><mat-icon style="font-size:14px;width:14px;height:14px">check</mat-icon> Atraso hoy</span> }
+                  @if (markedToday(e.enrollmentId, 'F')) {
+                    <span class="marked-today"
+                      ><mat-icon style="font-size:14px;width:14px;height:14px">check</mat-icon>
+                      Falta hoy</span
+                    >
+                  }
+                  @if (markedToday(e.enrollmentId, 'AT')) {
+                    <span class="marked-today"
+                      ><mat-icon style="font-size:14px;width:14px;height:14px">check</mat-icon>
+                      Atraso hoy</span
+                    >
+                  }
                   <button class="action-pill action-pill-f" (click)="openRangeForm(e, 'F')">
-                    <mat-icon style="font-size:14px;width:14px;height:14px">event_busy</mat-icon> Falta
+                    <mat-icon style="font-size:14px;width:14px;height:14px">event_busy</mat-icon>
+                    Falta
                   </button>
                   <button class="action-pill action-pill-at" (click)="openRangeForm(e, 'AT')">
-                    <mat-icon style="font-size:14px;width:14px;height:14px">schedule</mat-icon> Atrasado
+                    <mat-icon style="font-size:14px;width:14px;height:14px">schedule</mat-icon>
+                    Atrasado
                   </button>
                 </div>
               </div>
             } @empty {
               @if (manualSearch) {
                 <div class="empty-state" style="padding:32px">
-                  <mat-icon style="font-size:36px;width:36px;height:36px;color:var(--border)">search_off</mat-icon>
-                  <div style="margin-top:8px;color:var(--ink-soft)">Ningún estudiante coincide con "<strong>{{manualSearch}}</strong>"</div>
+                  <mat-icon style="font-size:36px;width:36px;height:36px;color:var(--border)"
+                    >search_off</mat-icon
+                  >
+                  <div style="margin-top:8px;color:var(--ink-soft)">
+                    Ningún estudiante coincide con "<strong>{{ manualSearch }}</strong
+                    >"
+                  </div>
                 </div>
               }
             }
@@ -390,46 +611,62 @@ interface StudentFilter {
           Voz
         </ng-template>
         <div class="tab-content" style="padding:20px">
-
           @if (voiceState() === 'idle' || voiceState() === 'recording') {
             <div class="voice-zone">
-              <button class="mic-btn" [class.recording]="voiceState() === 'recording'"
-                      (click)="voiceState() === 'idle' ? startRecording() : stopRecording()">
+              <button
+                class="mic-btn"
+                [class.recording]="voiceState() === 'recording'"
+                (click)="voiceState() === 'idle' ? startRecording() : stopRecording()"
+              >
                 <mat-icon style="font-size:40px;width:40px;height:40px">
-                  {{voiceState() === 'recording' ? 'stop' : 'mic'}}
+                  {{ voiceState() === 'recording' ? 'stop' : 'mic' }}
                 </mat-icon>
               </button>
               @if (voiceState() === 'idle') {
-                <div style="font-weight:600;color:var(--ink-soft)">Habla para registrar una inasistencia</div>
+                <div style="font-weight:600;color:var(--ink-soft)">
+                  Habla para registrar una inasistencia
+                </div>
                 <div style="font-size:13px;color:var(--muted);max-width:320px;line-height:1.5">
-                  Ej: <em>«Agrega una falta a Juan Pérez hoy»</em><br>
+                  Ej: <em>«Agrega una falta a Juan Pérez hoy»</em><br />
                   o bien: <em>«Atraso de Ana Torres el martes pasado»</em>
                 </div>
                 @if (!selCourse) {
-                  <div style="font-size:13px;color:#b45309;background:#fef3c7;border-radius:8px;padding:8px 12px;margin-top:4px;display:flex;align-items:center;gap:6px">
-                    <mat-icon style="font-size:15px;width:15px;height:15px;flex-shrink:0">warning_amber</mat-icon>
+                  <div
+                    style="font-size:13px;color:#b45309;background:#fef3c7;border-radius:8px;padding:8px 12px;margin-top:4px;display:flex;align-items:center;gap:6px"
+                  >
+                    <mat-icon style="font-size:15px;width:15px;height:15px;flex-shrink:0"
+                      >warning_amber</mat-icon
+                    >
                     Selecciona un curso para poder registrar una inasistencia por voz
                   </div>
                 } @else {
                   <div style="font-size:12px;color:var(--accent);margin-top:4px">
-                    <mat-icon style="font-size:14px;width:14px;height:14px;vertical-align:middle">info</mat-icon>
+                    <mat-icon style="font-size:14px;width:14px;height:14px;vertical-align:middle"
+                      >info</mat-icon
+                    >
                     Se buscará en el curso seleccionado
                   </div>
                 }
               } @else {
                 <div style="font-weight:600;color:#dc2626">Grabando… pulsa para detener</div>
-                <div style="font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink-soft);font-weight:700">
-                  {{voiceSeconds()}}s
+                <div
+                  style="font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink-soft);font-weight:700"
+                >
+                  {{ voiceSeconds() }}s
                 </div>
               }
             </div>
           }
 
           @if (voiceState() === 'processing') {
-            <div style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px;margin-top:8px">
+            <div
+              style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px;margin-top:8px"
+            >
               <div class="spinner" style="flex-shrink:0"></div>
               <div>
-                <div style="font-weight:600;color:var(--ink-soft)">Transcribiendo y analizando…</div>
+                <div style="font-weight:600;color:var(--ink-soft)">
+                  Transcribiendo y analizando…
+                </div>
                 <div style="font-size:13px;color:var(--muted)">Puede tardar unos segundos</div>
               </div>
             </div>
@@ -438,44 +675,65 @@ interface StudentFilter {
           @if (voiceState() === 'preview' && voiceResult()) {
             <div style="margin-top:8px">
               <!-- Transcripción -->
-              <div style="font-size:13px;color:var(--muted-strong);font-style:italic;background:var(--paper-deep);padding:10px 14px;border-radius:8px;margin-bottom:16px;line-height:1.5">
-                "{{voiceResult()!.transcription}}"
+              <div
+                style="font-size:13px;color:var(--muted-strong);font-style:italic;background:var(--paper-deep);padding:10px 14px;border-radius:8px;margin-bottom:16px;line-height:1.5"
+              >
+                "{{ voiceResult()!.transcription }}"
               </div>
 
               <!-- Resultado -->
-              <div style="border-left:4px solid var(--accent);background:var(--paper-deep);border-radius:0 12px 12px 0;padding:16px 20px;margin-bottom:16px">
+              <div
+                style="border-left:4px solid var(--accent);background:var(--paper-deep);border-radius:0 12px 12px 0;padding:16px 20px;margin-bottom:16px"
+              >
                 <div style="display:flex;flex-direction:column;gap:10px">
                   <div style="display:flex;align-items:center;gap:10px">
-                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">person</mat-icon>
-                    <span style="font-size:15px;font-weight:600">{{voiceResult()!.studentName}}</span>
+                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                      >person</mat-icon
+                    >
+                    <span style="font-size:15px;font-weight:600">{{
+                      voiceResult()!.studentName
+                    }}</span>
                   </div>
                   <div style="display:flex;align-items:center;gap:10px">
-                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">event_busy</mat-icon>
+                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                      >event_busy</mat-icon
+                    >
                     <span [class]="'badge-' + voiceResult()!.type" style="font-size:13px">
-                      {{voiceResult()!.type === 'F' ? 'Falta' : 'Atrasado'}}
+                      {{ voiceResult()!.type === 'F' ? 'Falta' : 'Atrasado' }}
                     </span>
                   </div>
                   <div style="display:flex;align-items:center;gap:10px">
-                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">calendar_today</mat-icon>
+                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                      >calendar_today</mat-icon
+                    >
                     <span style="font-size:14px;color:var(--ink-soft)">
                       @if (voiceResult()!.dateFrom === voiceResult()!.dateTo) {
-                        {{voiceResult()!.dateFrom}}
+                        {{ voiceResult()!.dateFrom }}
                       } @else {
-                        {{voiceResult()!.dateFrom}} → {{voiceResult()!.dateTo}}
+                        {{ voiceResult()!.dateFrom }} → {{ voiceResult()!.dateTo }}
                       }
                     </span>
                   </div>
                   <!-- Confianza -->
                   <div style="display:flex;flex-direction:column;gap:4px">
                     <span style="font-size:12px;color:var(--muted)">
-                      Confianza: {{(voiceResult()!.confidence * 100) | number:'1.0-0'}}%
+                      Confianza: {{ voiceResult()!.confidence * 100 | number: '1.0-0' }}%
                       @if (voiceResult()!.confidence < 0.7) {
-                        <mat-icon style="font-size:14px;width:14px;height:14px;vertical-align:middle;color:#b45309" matTooltip="Confianza baja — revisa los datos">warning_amber</mat-icon>
+                        <mat-icon
+                          style="font-size:14px;width:14px;height:14px;vertical-align:middle;color:#b45309"
+                          matTooltip="Confianza baja — revisa los datos"
+                          >warning_amber</mat-icon
+                        >
                       }
                     </span>
                     <div class="confidence-bar">
-                      <div class="confidence-bar-fill" [style.width]="(voiceResult()!.confidence * 100) + '%'"
-                           [style.background]="voiceResult()!.confidence < 0.7 ? '#f59e0b' : 'var(--accent)'"></div>
+                      <div
+                        class="confidence-bar-fill"
+                        [style.width]="voiceResult()!.confidence * 100 + '%'"
+                        [style.background]="
+                          voiceResult()!.confidence < 0.7 ? '#f59e0b' : 'var(--accent)'
+                        "
+                      ></div>
                     </div>
                   </div>
                 </div>
@@ -492,7 +750,6 @@ interface StudentFilter {
               </div>
             </div>
           }
-
         </div>
       </mat-tab>
 
@@ -507,15 +764,23 @@ interface StudentFilter {
           <div class="filter-bar" style="flex-direction:column;align-items:stretch">
             <div class="flex flex-col items-stretch md:flex-row md:flex-wrap md:items-center gap-3">
               <div class="flex gap-3 min-w-0">
-                <mat-form-field appearance="outline" subscriptSizing="dynamic" style="flex:1;min-width:0;max-width:130px">
+                <mat-form-field
+                  appearance="outline"
+                  subscriptSizing="dynamic"
+                  style="flex:1;min-width:0;max-width:130px"
+                >
                   <mat-label>Desde</mat-label>
-                  <input matInput [matDatepicker]="pickerFrom" [(ngModel)]="dateFrom">
+                  <input matInput [matDatepicker]="pickerFrom" [(ngModel)]="dateFrom" />
                   <mat-datepicker-toggle matIconSuffix [for]="pickerFrom"></mat-datepicker-toggle>
                   <mat-datepicker #pickerFrom></mat-datepicker>
                 </mat-form-field>
-                <mat-form-field appearance="outline" subscriptSizing="dynamic" style="flex:1;min-width:0;max-width:130px">
+                <mat-form-field
+                  appearance="outline"
+                  subscriptSizing="dynamic"
+                  style="flex:1;min-width:0;max-width:130px"
+                >
                   <mat-label>Hasta</mat-label>
-                  <input matInput [matDatepicker]="pickerTo" [(ngModel)]="dateTo">
+                  <input matInput [matDatepicker]="pickerTo" [(ngModel)]="dateTo" />
                   <mat-datepicker-toggle matIconSuffix [for]="pickerTo"></mat-datepicker-toggle>
                   <mat-datepicker #pickerTo></mat-datepicker>
                 </mat-form-field>
@@ -528,19 +793,37 @@ interface StudentFilter {
                   <mat-option value="AT">Atrasado</mat-option>
                 </mat-select>
               </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="md:flex-1" style="min-width:160px">
+              <mat-form-field
+                appearance="outline"
+                subscriptSizing="dynamic"
+                class="md:flex-1"
+                style="min-width:160px"
+              >
                 <mat-label>Buscar estudiante</mat-label>
                 <mat-icon matPrefix style="color:var(--muted)">search</mat-icon>
-                <input matInput [(ngModel)]="studentSearch" [matAutocomplete]="studentAuto" placeholder="Ej: ANDRADE">
+                <input
+                  matInput
+                  [(ngModel)]="studentSearch"
+                  [matAutocomplete]="studentAuto"
+                  placeholder="Ej: ANDRADE"
+                />
               </mat-form-field>
-              <mat-autocomplete #studentAuto="matAutocomplete" [displayWith]="displayEnrollment"
-                                 (optionSelected)="selectStudentFilter($event.option.value)">
+              <mat-autocomplete
+                #studentAuto="matAutocomplete"
+                [displayWith]="displayEnrollment"
+                (optionSelected)="selectStudentFilter($event.option.value)"
+              >
                 @for (e of studentSuggestions(); track e.enrollmentId) {
                   <mat-option [value]="e">{{ e.fullName }}</mat-option>
                 }
               </mat-autocomplete>
               <div class="flex gap-2 shrink-0">
-                <button mat-flat-button color="primary" (click)="applyFilters()" style="white-space:nowrap">
+                <button
+                  mat-flat-button
+                  color="primary"
+                  (click)="applyFilters()"
+                  style="white-space:nowrap"
+                >
                   <mat-icon>filter_alt</mat-icon> Aplicar filtros
                 </button>
                 <button mat-stroked-button (click)="clearFilters()" style="white-space:nowrap">
@@ -551,13 +834,22 @@ interface StudentFilter {
             @if (studentFilter(); as sf) {
               <div class="student-filter-chip">
                 Filtrando por <strong>{{ sf.label }}</strong> · {{ sf.dateFrom }} – {{ sf.dateTo }}
-                <button mat-icon-button (click)="clearStudentFilter()" matTooltip="Quitar filtro" style="width:28px;height:28px;line-height:28px;color:var(--muted)">
-                  <mat-icon style="font-size:18px;width:18px;height:18px;line-height:18px">close</mat-icon>
+                <button
+                  mat-icon-button
+                  (click)="clearStudentFilter()"
+                  matTooltip="Quitar filtro"
+                  style="width:28px;height:28px;line-height:28px;color:var(--muted)"
+                >
+                  <mat-icon style="font-size:18px;width:18px;height:18px;line-height:18px"
+                    >close</mat-icon
+                  >
                 </button>
               </div>
             }
             @if (studentSearch) {
-              <span style="color:var(--muted);font-size:12px;margin-top:8px">{{filteredAbsences().length}} de {{absences().length}}</span>
+              <span style="color:var(--muted);font-size:12px;margin-top:8px"
+                >{{ filteredAbsences().length }} de {{ absences().length }}</span
+              >
             }
           </div>
 
@@ -567,13 +859,21 @@ interface StudentFilter {
             </div>
           } @else if (!absences().length) {
             <div class="empty-state">
-              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)">event_available</mat-icon>
-              <div style="margin-top:8px;color:var(--ink-soft)">Sin inasistencias con estos filtros</div>
+              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)"
+                >event_available</mat-icon
+              >
+              <div style="margin-top:8px;color:var(--ink-soft)">
+                Sin inasistencias con estos filtros
+              </div>
             </div>
           } @else if (!filteredAbsences().length) {
             <div class="empty-state">
-              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)">search_off</mat-icon>
-              <div style="margin-top:8px;color:var(--ink-soft)">Ningún estudiante coincide con "{{studentSearch}}"</div>
+              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)"
+                >search_off</mat-icon
+              >
+              <div style="margin-top:8px;color:var(--ink-soft)">
+                Ningún estudiante coincide con "{{ studentSearch }}"
+              </div>
             </div>
           } @else {
             <div class="data-table-wrap">
@@ -590,10 +890,15 @@ interface StudentFilter {
                 </thead>
                 <tbody>
                   @for (a of filteredAbsences(); track a.id) {
-                    <tr [attr.data-enrollment-id]="a.enrollmentId" [attr.data-absence-date]="a.date">
-                      <td style="font-weight:500">{{a.studentName}}</td>
-                      <td style="color:var(--muted-strong);white-space:nowrap">{{a.date}}</td>
-                      <td><span [class]="'badge-' + a.type">{{typeLabel(a.type)}}</span></td>
+                    <tr
+                      [attr.data-enrollment-id]="a.enrollmentId"
+                      [attr.data-absence-date]="a.date"
+                    >
+                      <td style="font-weight:500">{{ a.studentName }}</td>
+                      <td style="color:var(--muted-strong);white-space:nowrap">{{ a.date }}</td>
+                      <td>
+                        <span [class]="'badge-' + a.type">{{ typeLabel(a.type) }}</span>
+                      </td>
                       <td>
                         @if (a.isJustified) {
                           <span class="badge-J">Justificada</span>
@@ -601,26 +906,55 @@ interface StudentFilter {
                           <span class="badge-gray">Pendiente</span>
                         }
                       </td>
-                      <td style="font-size:12px;color:var(--muted-strong);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                        {{a.notes ?? '—'}}
+                      <td
+                        style="font-size:12px;color:var(--muted-strong);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+                      >
+                        {{ a.notes ?? '—' }}
                       </td>
                       <td style="white-space:nowrap">
                         @if (a.whatsappLink) {
-                          <button mat-icon-button style="color:#16a34a" (click)="notifyGuardian(a.whatsappLink, a.studentName, a.date, a.type, a.course, a.isJustified)" matTooltip="Notificar por WhatsApp">
+                          <button
+                            mat-icon-button
+                            style="color:#16a34a"
+                            (click)="
+                              notifyGuardian(
+                                a.whatsappLink,
+                                a.studentName,
+                                a.date,
+                                a.type,
+                                a.course,
+                                a.isJustified
+                              )
+                            "
+                            matTooltip="Notificar por WhatsApp"
+                          >
                             <app-whatsapp-icon [size]="20" />
                           </button>
                         }
-                        <button mat-icon-button style="color:#b91c1c" (click)="deleteAbsence(a)" matTooltip="Eliminar">
+                        <button
+                          mat-icon-button
+                          style="color:#b91c1c"
+                          (click)="deleteAbsence(a)"
+                          matTooltip="Eliminar"
+                        >
                           <mat-icon>delete_outline</mat-icon>
                         </button>
-                        <button mat-icon-button [matMenuTriggerFor]="rowMenu" matTooltip="Más acciones">
+                        <button
+                          mat-icon-button
+                          [matMenuTriggerFor]="rowMenu"
+                          matTooltip="Más acciones"
+                        >
                           <mat-icon>more_vert</mat-icon>
                         </button>
                         <mat-menu #rowMenu="matMenu">
                           <button mat-menu-item (click)="openAbsenceDialog(a, 'view')">
                             <mat-icon>visibility</mat-icon> Ver
                           </button>
-                          <button mat-menu-item [disabled]="a.isJustified" (click)="openAbsenceDialog(a, 'edit')">
+                          <button
+                            mat-menu-item
+                            [disabled]="a.isJustified"
+                            (click)="openAbsenceDialog(a, 'edit')"
+                          >
                             <mat-icon>edit</mat-icon> Editar
                           </button>
                         </mat-menu>
@@ -637,22 +971,29 @@ interface StudentFilter {
       <!-- TAB HISTORIAL VOZ -->
       <mat-tab>
         <ng-template mat-tab-label>
-          <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">history</mat-icon>
+          <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+            >history</mat-icon
+          >
           Historial
         </ng-template>
         <div class="tab-content" style="padding:16px">
-
           @if (voiceLogsLoading()) {
-            <div style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px">
+            <div
+              style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px"
+            >
               <div class="spinner"></div>
               <div>
                 <div style="font-weight:600;color:var(--ink)">Cargando historial</div>
-                <div style="font-size:13px;color:var(--muted-strong)">Recuperando registros de voz...</div>
+                <div style="font-size:13px;color:var(--muted-strong)">
+                  Recuperando registros de voz...
+                </div>
               </div>
             </div>
           } @else if (!voiceLogs().length) {
             <div class="empty-state">
-              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)">record_voice_over</mat-icon>
+              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)"
+                >record_voice_over</mat-icon
+              >
               <p style="color:var(--ink-soft);margin-top:8px">No hay registros de voz todavía</p>
             </div>
           } @else {
@@ -671,19 +1012,33 @@ interface StudentFilter {
                 <tbody>
                   @for (log of voiceLogs(); track log.id) {
                     <tr>
-                      <td style="white-space:nowrap;color:var(--muted-strong)">{{log.created_at | date:'dd/MM/yy HH:mm'}}</td>
+                      <td style="white-space:nowrap;color:var(--muted-strong)">
+                        {{ log.created_at | date: 'dd/MM/yy HH:mm' }}
+                      </td>
                       <td>
                         @if (log.transcription) {
-                          <mat-icon style="font-size:13px;width:13px;height:13px;color:var(--accent);vertical-align:middle;margin-right:3px">format_quote</mat-icon>
-                          <span style="font-style:italic;color:var(--muted-strong);font-size:13px">{{log.transcription.length > 45 ? (log.transcription | slice:0:45) + '…' : log.transcription}}</span>
+                          <mat-icon
+                            style="font-size:13px;width:13px;height:13px;color:var(--accent);vertical-align:middle;margin-right:3px"
+                            >format_quote</mat-icon
+                          >
+                          <span
+                            style="font-style:italic;color:var(--muted-strong);font-size:13px"
+                            >{{
+                              log.transcription.length > 45
+                                ? (log.transcription | slice: 0 : 45) + '…'
+                                : log.transcription
+                            }}</span
+                          >
                         } @else {
                           <span style="color:var(--muted)">—</span>
                         }
                       </td>
-                      <td style="font-weight:500">{{log.student_name ?? '—'}}</td>
+                      <td style="font-weight:500">{{ log.student_name ?? '—' }}</td>
                       <td>
                         @if (log.absence_type) {
-                          <span [class]="'badge-' + log.absence_type">{{log.absence_type === 'F' ? 'Falta' : 'Atraso'}}</span>
+                          <span [class]="'badge-' + log.absence_type">{{
+                            log.absence_type === 'F' ? 'Falta' : 'Atraso'
+                          }}</span>
                         } @else {
                           <span style="color:var(--muted)">—</span>
                         }
@@ -692,12 +1047,17 @@ interface StudentFilter {
                         @if (log.confidence !== null) {
                           <div style="display:flex;align-items:center;gap:6px">
                             <div class="confidence-bar" style="width:64px;max-width:64px">
-                              <div class="confidence-bar-fill"
-                                   [style.width.%]="(log.confidence ?? 0) * 100"
-                                   [style.background]="(log.confidence ?? 0) >= 0.7 ? 'var(--accent)' : '#f59e0b'">
-                              </div>
+                              <div
+                                class="confidence-bar-fill"
+                                [style.width.%]="(log.confidence ?? 0) * 100"
+                                [style.background]="
+                                  (log.confidence ?? 0) >= 0.7 ? 'var(--accent)' : '#f59e0b'
+                                "
+                              ></div>
                             </div>
-                            <span style="font-size:11px;color:var(--muted-strong)">{{((log.confidence ?? 0) * 100).toFixed(0)}}%</span>
+                            <span style="font-size:11px;color:var(--muted-strong)"
+                              >{{ ((log.confidence ?? 0) * 100).toFixed(0) }}%</span
+                            >
                           </div>
                         } @else {
                           <span style="color:var(--muted)">—</span>
@@ -705,13 +1065,21 @@ interface StudentFilter {
                       </td>
                       <td>
                         @if (log.status === 'failed') {
-                          <span class="badge" style="background:#fee2e2;color:#b91c1c">Fallido</span>
+                          <span class="badge" style="background:#fee2e2;color:#b91c1c"
+                            >Fallido</span
+                          >
                         } @else if (log.confirmed === true) {
-                          <span class="badge" style="background:#dcfce7;color:#15803d">Confirmado</span>
+                          <span class="badge" style="background:#dcfce7;color:#15803d"
+                            >Confirmado</span
+                          >
                         } @else if (log.confirmed === false) {
-                          <span class="badge" style="background:#f1f5f9;color:#64748b">Descartado</span>
+                          <span class="badge" style="background:#f1f5f9;color:#64748b"
+                            >Descartado</span
+                          >
                         } @else {
-                          <span class="badge" style="background:#fef9c3;color:#92400e">Pendiente</span>
+                          <span class="badge" style="background:#fef9c3;color:#92400e"
+                            >Pendiente</span
+                          >
                         }
                       </td>
                     </tr>
@@ -722,7 +1090,6 @@ interface StudentFilter {
           }
         </div>
       </mat-tab>
-
     </mat-tab-group>
   `,
 })
@@ -738,8 +1105,8 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   readonly courses = signal<Course[]>([]);
   readonly enrollments = signal<Enrollment[]>([]);
   readonly absences = signal<Absence[]>([]);
-  readonly photoState    = signal<'idle' | 'processing' | 'preview'>('idle');
-  readonly photoPreview  = signal<PhotoAbsencePreview | null>(null);
+  readonly photoState = signal<'idle' | 'processing' | 'preview'>('idle');
+  readonly photoPreview = signal<PhotoAbsencePreview | null>(null);
   readonly photoSelected = signal<Set<number>>(new Set());
   readonly enrollLoading = signal(false);
   readonly absLoading = signal(false);
@@ -786,13 +1153,18 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     // Round-trip restore: si la URL trae cualquier filtro preservable, rehidratar
     // el estado desde los params en vez de aplicar el comportamiento legacy.
     if (
-      params.has('tab') || params.has('course') || params.has('student') ||
-      params.has('dateFrom') || params.has('dateTo') || params.has('filterType') ||
-      params.has('manualSearch') || params.has('photoDate') ||
+      params.has('tab') ||
+      params.has('course') ||
+      params.has('student') ||
+      params.has('dateFrom') ||
+      params.has('dateTo') ||
+      params.has('filterType') ||
+      params.has('manualSearch') ||
+      params.has('photoDate') ||
       params.has('studentId')
     ) {
       const tab = Number(params.get('tab') ?? '1');
-      this.selectedTabIndex = (tab >= 0 && tab <= 4) ? tab : 1;
+      this.selectedTabIndex = tab >= 0 && tab <= 4 ? tab : 1;
       const course = params.get('course');
       if (course) this.selCourse = Number(course);
       this.studentSearch = params.get('student') ?? '';
@@ -811,7 +1183,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       const studentFrom = params.get('studentFrom');
       const studentTo = params.get('studentTo');
       if (studentId && studentFrom && studentTo) {
-        const enrollment = this.enrollments().find(e => e.enrollmentId === Number(studentId));
+        const enrollment = this.enrollments().find((e) => e.enrollmentId === Number(studentId));
         const label = enrollment?.fullName ?? `Student #${studentId}`;
         this.studentFilter.set({
           enrollmentId: Number(studentId),
@@ -851,29 +1223,38 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       this.enrollLoading.set(true);
       try {
         const data = await firstValueFrom(
-          this.http.get<Enrollment[]>(`/api/enrollments?course_id=${this.selCourse}&academic_year_id=${this.selYear}`)
+          this.http.get<Enrollment[]>(
+            `/api/enrollments?course_id=${this.selCourse}&academic_year_id=${this.selYear}`,
+          ),
         );
         this.enrollments.set(data);
-      } finally { this.enrollLoading.set(false); }
+      } finally {
+        this.enrollLoading.set(false);
+      }
       await Promise.all([this.loadAbsences(), this.loadTodayAbsences()]);
     }
   }
 
   async loadTodayAbsences(): Promise<void> {
-    if (!this.selCourse) { this.todayAbsences.set([]); return; }
+    if (!this.selCourse) {
+      this.todayAbsences.set([]);
+      return;
+    }
     // Los badges 'Falta hoy' / 'Atraso hoy' del Manual deben reflejar SOLO la fecha
     // local de hoy, ignorando this.dateFrom/this.dateTo (que están atados al rango del
     // trimestre seleccionado en la pestaña Listado). dateToDateString(new Date()) usa
     // los componentes locales del navegador, no UTC.
     const today = dateToDateString(new Date());
     const data = await firstValueFrom(
-      this.http.get<Absence[]>(`/api/absences?course_id=${this.selCourse}&date_from=${today}&date_to=${today}`)
+      this.http.get<Absence[]>(
+        `/api/absences?course_id=${this.selCourse}&date_from=${today}&date_to=${today}`,
+      ),
     );
     this.todayAbsences.set(data);
   }
 
   markedToday(enrollmentId: number, type: 'F' | 'AT'): boolean {
-    return this.todayAbsences().some(a => a.enrollmentId === enrollmentId && a.type === type);
+    return this.todayAbsences().some((a) => a.enrollmentId === enrollmentId && a.type === type);
   }
 
   async loadAbsences(): Promise<void> {
@@ -884,39 +1265,42 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       params.push(`date_from=${filter.dateFrom}`);
       params.push(`date_to=${filter.dateTo}`);
     } else {
-      if (this.selCourse)  params.push(`course_id=${this.selCourse}`);
-      if (this.selYear)    params.push(`academic_year_id=${this.selYear}`);
-      if (this.dateFrom)   params.push(`date_from=${dateToDateString(this.dateFrom)}`);
-      if (this.dateTo)     params.push(`date_to=${dateToDateString(this.dateTo)}`);
+      if (this.selCourse) params.push(`course_id=${this.selCourse}`);
+      if (this.selYear) params.push(`academic_year_id=${this.selYear}`);
+      if (this.dateFrom) params.push(`date_from=${dateToDateString(this.dateFrom)}`);
+      if (this.dateTo) params.push(`date_to=${dateToDateString(this.dateTo)}`);
       if (this.filterType) params.push(`type=${this.filterType}`);
     }
     this.absLoading.set(true);
     try {
-      const data = await firstValueFrom(this.http.get<Absence[]>(`/api/absences?${params.join('&')}`));
+      const data = await firstValueFrom(
+        this.http.get<Absence[]>(`/api/absences?${params.join('&')}`),
+      );
       this.absences.set(data);
-    } finally { this.absLoading.set(false); }
+    } finally {
+      this.absLoading.set(false);
+    }
   }
 
   filteredEnrollments(): Enrollment[] {
     const q = this.manualSearch.trim().toLowerCase();
     if (!q) return this.enrollments();
-    return this.enrollments().filter(e =>
-      e.fullName.toLowerCase().includes(q) ||
-      String(e.rosterNumber ?? '').includes(q)
+    return this.enrollments().filter(
+      (e) => e.fullName.toLowerCase().includes(q) || String(e.rosterNumber ?? '').includes(q),
     );
   }
 
   filteredAbsences(): Absence[] {
     const q = this.studentSearch.trim().toLowerCase();
     if (!q) return this.absences();
-    return this.absences().filter(a => a.studentName.toLowerCase().includes(q));
+    return this.absences().filter((a) => a.studentName.toLowerCase().includes(q));
   }
 
   studentSuggestions(): Enrollment[] {
     const q = this.studentSearch.trim().toLowerCase();
     if (!q) return [];
     return this.enrollments()
-      .filter(e => e.fullName.toLowerCase().includes(q))
+      .filter((e) => e.fullName.toLowerCase().includes(q))
       .slice(0, 8);
   }
 
@@ -962,21 +1346,21 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   }
 
   onQuarterChange(q: Quarter | null): void {
-    if (!q || !q.startDate || !q.endDate) return;          // R12 — período sin fechas completas, no-op
-    if (q.id === this.lastAppliedQuarterId) return;        // mismo período re-seleccionado: no toca los pickers
+    if (!q || !q.startDate || !q.endDate) return; // R12 — período sin fechas completas, no-op
+    if (q.id === this.lastAppliedQuarterId) return; // mismo período re-seleccionado: no toca los pickers
     this.lastAppliedQuarterId = q.id;
-    this.dateFrom = dateStringToDate(q.startDate);         // R2 — semilla en los pickers del Listado
-    this.dateTo = dateStringToDate(q.endDate);             // (sobreescribe ediciones manuales desde el último pick)
-    this.voiceLogsLoaded = false;                          // fuerza refresh del Historial en la próxima visita
-    this.onFiltersChange();                                // Foto / Manual / Listado
-    this.loadTodayAbsences();                              // badges "marcado hoy" del Manual
+    this.dateFrom = dateStringToDate(q.startDate); // R2 — semilla en los pickers del Listado
+    this.dateTo = dateStringToDate(q.endDate); // (sobreescribe ediciones manuales desde el último pick)
+    this.voiceLogsLoaded = false; // fuerza refresh del Historial en la próxima visita
+    this.onFiltersChange(); // Foto / Manual / Listado
+    this.loadTodayAbsences(); // badges "marcado hoy" del Manual
     if (this.selectedTabIndex === 4) this.loadVoiceLogs(); // Historial si está abierto
   }
 
   private applyDefaultQuarter(): void {
     const id = this.quarterContext.defaultQuarterId();
     if (id === null) return;
-    const q = this.quarterContext.quarters().find(qq => qq.id === id);
+    const q = this.quarterContext.quarters().find((qq) => qq.id === id);
     if (!q || !q.startDate || !q.endDate) return;
     this.dateFrom = dateStringToDate(q.startDate);
     this.dateTo = dateStringToDate(q.endDate);
@@ -1011,17 +1395,19 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       if (this.photoDate) fd.append('date', dateToDateString(this.photoDate));
 
       const { jobId } = await firstValueFrom(
-        this.http.post<{ jobId: string }>('/api/ai/photo-absence', fd)
+        this.http.post<{ jobId: string }>('/api/ai/photo-absence', fd),
       );
 
       const preview = await this.pollJob<PhotoAbsencePreview>(jobId, 180_000);
       if (!this.photoPollingActive) return;
 
-      this.photoSelected.set(new Set(preview.matched.map(m => m.enrollmentId)));
+      this.photoSelected.set(new Set(preview.matched.map((m) => m.enrollmentId)));
       this.photoPreview.set(preview);
       this.photoState.set('preview');
     } catch (err: any) {
-      this.notify.error(err?.error?.error ?? err?.message ?? 'No se pudo procesar la foto', { duration: 6000 });
+      this.notify.error(err?.error?.error ?? err?.message ?? 'No se pudo procesar la foto', {
+        duration: 6000,
+      });
       this.photoState.set('idle');
     } finally {
       this.photoPollingActive = false;
@@ -1030,18 +1416,28 @@ export class AbsencesComponent implements OnInit, OnDestroy {
 
   togglePhotoItem(id: number): void {
     const s = new Set(this.photoSelected());
-    s.has(id) ? s.delete(id) : s.add(id);
+    if (s.has(id)) s.delete(id);
+    else s.add(id);
     this.photoSelected.set(s);
   }
 
   async confirmPhotoAbsences(): Promise<void> {
     const preview = this.photoPreview();
     if (!preview) return;
-    const toConfirm = preview.matched.filter(m => this.photoSelected().has(m.enrollmentId));
-    if (!toConfirm.length) { this.notify.warning('Selecciona al menos una inasistencia'); return; }
+    const toConfirm = preview.matched.filter((m) => this.photoSelected().has(m.enrollmentId));
+    if (!toConfirm.length) {
+      this.notify.warning('Selecciona al menos una inasistencia');
+      return;
+    }
     try {
-      let created = 0, skipped = 0;
-      const conflicts: Array<{ date: string; existingType: 'F' | 'AT'; enrollmentId: number; studentName: string }> = [];
+      let created = 0,
+        skipped = 0;
+      const conflicts: {
+        date: string;
+        existingType: 'F' | 'AT';
+        enrollmentId: number;
+        studentName: string;
+      }[] = [];
       let idempotents = 0;
       const createdDates: string[] = [];
       for (const item of toConfirm) {
@@ -1051,7 +1447,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
             type: item.type,
             dateFrom: item.date,
             dateTo: item.date,
-          })
+          }),
         );
         created += r.created;
         skipped += r.skipped;
@@ -1060,14 +1456,17 @@ export class AbsencesComponent implements OnInit, OnDestroy {
           conflicts.push({ ...c, enrollmentId: item.enrollmentId, studentName: item.studentName });
         }
         idempotents += partition.idempotents;
-        const skippedSet = new Set((r.skippedDetails ?? []).map(s => s.date));
-        const dates = this.businessDaysBetween(item.date, item.date).filter(d => !skippedSet.has(d));
+        const skippedSet = new Set((r.skippedDetails ?? []).map((s) => s.date));
+        const dates = this.businessDaysBetween(item.date, item.date).filter(
+          (d) => !skippedSet.has(d),
+        );
         createdDates.push(...dates);
       }
       if (conflicts.length === 0) {
-        const msg = skipped > 0
-          ? `${created} registro(s) creado(s), ${skipped} ya existían`
-          : `${created} registro(s) creado(s)`;
+        const msg =
+          skipped > 0
+            ? `${created} registro(s) creado(s), ${skipped} ya existían`
+            : `${created} registro(s) creado(s)`;
         this.notify.success(msg);
       } else {
         const first = toConfirm[0];
@@ -1092,7 +1491,11 @@ export class AbsencesComponent implements OnInit, OnDestroy {
           data: {
             created,
             createdDates,
-            conflicts: conflicts.map(({ date, existingType, enrollmentId }) => ({ date, existingType, enrollmentId })),
+            conflicts: conflicts.map(({ date, existingType, enrollmentId }) => ({
+              date,
+              existingType,
+              enrollmentId,
+            })),
             idempotents,
             whatsappLink,
             fullName,
@@ -1111,9 +1514,18 @@ export class AbsencesComponent implements OnInit, OnDestroy {
           entry.dates.push(c.date);
           grouped.set(c.enrollmentId, entry);
         }
-        const [firstEnrollmentId, firstEntry] = grouped.entries().next().value as [number, { dates: string[]; studentName: string }];
-        this._pendingHighlight.set({ enrollmentId: firstEnrollmentId, studentName: firstEntry.studentName, dates: firstEntry.dates });
-        dialogRef.afterClosed().subscribe(() => { this.applyHighlight(); });
+        const [firstEnrollmentId, firstEntry] = grouped.entries().next().value as [
+          number,
+          { dates: string[]; studentName: string },
+        ];
+        this._pendingHighlight.set({
+          enrollmentId: firstEnrollmentId,
+          studentName: firstEntry.studentName,
+          dates: firstEntry.dates,
+        });
+        dialogRef.afterClosed().subscribe(() => {
+          this.applyHighlight();
+        });
       }
       this.photoState.set('idle');
       this.photoPreview.set(null);
@@ -1134,36 +1546,54 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   }
 
   openRangeForm(enrollment: Enrollment, type: 'F' | 'AT'): void {
-    this.dialog.open(AbsenceRangeDialogComponent, {
-      width: '420px',
-      data: { fullName: enrollment.fullName, type },
-    }).afterClosed().subscribe((result?: AbsenceRangeDialogResult) => {
-      if (result) this.saveAbsenceRange(enrollment, type, result);
-    });
+    this.dialog
+      .open(AbsenceRangeDialogComponent, {
+        width: '420px',
+        data: { fullName: enrollment.fullName, type },
+      })
+      .afterClosed()
+      .subscribe((result?: AbsenceRangeDialogResult) => {
+        if (result) this.saveAbsenceRange(enrollment, type, result);
+      });
   }
 
-  private async saveAbsenceRange(enrollment: Enrollment, type: 'F' | 'AT', f: AbsenceRangeDialogResult): Promise<void> {
+  private async saveAbsenceRange(
+    enrollment: Enrollment,
+    type: 'F' | 'AT',
+    f: AbsenceRangeDialogResult,
+  ): Promise<void> {
     try {
-      const result = await firstValueFrom(this.http.post<AbsenceSaveResponse>('/api/absences', {
-        enrollmentId: enrollment.enrollmentId, type, dateFrom: f.dateFrom, dateTo: f.dateTo,
-        notes: f.notes || undefined,
-      }));
+      const result = await firstValueFrom(
+        this.http.post<AbsenceSaveResponse>('/api/absences', {
+          enrollmentId: enrollment.enrollmentId,
+          type,
+          dateFrom: f.dateFrom,
+          dateTo: f.dateTo,
+          notes: f.notes || undefined,
+        }),
+      );
       const link = enrollment.whatsappLink;
       const dateLabel = f.dateFrom === f.dateTo ? f.dateFrom : `${f.dateFrom} al ${f.dateTo}`;
       const partition = this.partitionSkipped(result);
       if (partition.conflicts.length === 0) {
-        const msg = result.skipped > 0
-          ? `${result.created} registro(s) creado(s), ${result.skipped} ya existían`
-          : `${result.created} registro(s) creado(s)`;
+        const msg =
+          result.skipped > 0
+            ? `${result.created} registro(s) creado(s), ${result.skipped} ya existían`
+            : `${result.created} registro(s) creado(s)`;
         this.notify.success(msg, {
           duration: 10000,
           actionLabel: link ? 'Enviar WhatsApp' : undefined,
           actionIcon: 'whatsapp',
-          onAction: link ? () => this.notifyGuardian(link, enrollment.fullName, dateLabel, type, enrollment.course) : undefined,
+          onAction: link
+            ? () =>
+                this.notifyGuardian(link, enrollment.fullName, dateLabel, type, enrollment.course)
+            : undefined,
         });
       } else {
-        const skippedDateSet = new Set((result.skippedDetails ?? []).map(s => s.date));
-        const createdDates = this.businessDaysBetween(f.dateFrom, f.dateTo).filter(d => !skippedDateSet.has(d));
+        const skippedDateSet = new Set((result.skippedDetails ?? []).map((s) => s.date));
+        const createdDates = this.businessDaysBetween(f.dateFrom, f.dateTo).filter(
+          (d) => !skippedDateSet.has(d),
+        );
         await this.router.navigate([], {
           relativeTo: this.route,
           queryParams: this.serializeFiltersToQueryParams(),
@@ -1175,7 +1605,10 @@ export class AbsencesComponent implements OnInit, OnDestroy {
           data: {
             created: result.created,
             createdDates,
-            conflicts: partition.conflicts.map(c => ({ ...c, enrollmentId: enrollment.enrollmentId })),
+            conflicts: partition.conflicts.map((c) => ({
+              ...c,
+              enrollmentId: enrollment.enrollmentId,
+            })),
             idempotents: partition.idempotents,
             whatsappLink: link,
             fullName: enrollment.fullName,
@@ -1184,12 +1617,19 @@ export class AbsencesComponent implements OnInit, OnDestroy {
             course: enrollment.course,
             returnTo,
             onWhatsapp: () => {
-              if (link) this.notifyGuardian(link, enrollment.fullName, dateLabel, type, enrollment.course);
+              if (link)
+                this.notifyGuardian(link, enrollment.fullName, dateLabel, type, enrollment.course);
             },
           },
         });
-        this._pendingHighlight.set({ enrollmentId: enrollment.enrollmentId, studentName: enrollment.fullName, dates: partition.conflicts.map(c => c.date) });
-        dialogRef.afterClosed().subscribe(() => { this.applyHighlight(); });
+        this._pendingHighlight.set({
+          enrollmentId: enrollment.enrollmentId,
+          studentName: enrollment.fullName,
+          dates: partition.conflicts.map((c) => c.date),
+        });
+        dialogRef.afterClosed().subscribe(() => {
+          this.applyHighlight();
+        });
       }
       await Promise.all([this.loadTodayAbsences(), this.loadAbsences()]);
     } catch (err: any) {
@@ -1197,14 +1637,26 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     }
   }
 
-  async notifyGuardian(whatsappLink: string, studentName: string, date: string, type: 'F' | 'AT', course: string, isJustified?: boolean): Promise<void> {
+  async notifyGuardian(
+    whatsappLink: string,
+    studentName: string,
+    date: string,
+    type: 'F' | 'AT',
+    course: string,
+    isJustified?: boolean,
+  ): Promise<void> {
     if (isJustified) {
       // Ya justificada: abrir el chat vacío, igual que en el listado de estudiantes —
       // no tiene sentido mandar el mensaje con el formato de falta pendiente.
       window.open(whatsappLink, '_blank');
       return;
     }
-    const vars = { nombre: studentName, fecha: date, tipo: type === 'F' ? 'una falta' : 'un atraso', curso: course };
+    const vars = {
+      nombre: studentName,
+      fecha: date,
+      tipo: type === 'F' ? 'una falta' : 'un atraso',
+      curso: course,
+    };
     const toUrl = (message: string) => `${whatsappLink}?text=${encodeURIComponent(message)}`;
     if (this.templateService.hasTemplate('absences')) {
       window.open(toUrl(this.templateService.renderTemplate('absences', vars)), '_blank');
@@ -1215,7 +1667,8 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     const reserved = window.open('', '_blank');
     await this.templateService.ensureLoaded();
     const url = toUrl(this.templateService.renderTemplate('absences', vars));
-    if (reserved) reserved.location.href = url; else window.open(url, '_blank');
+    if (reserved) reserved.location.href = url;
+    else window.open(url, '_blank');
   }
 
   openManualAdd(name: string): void {
@@ -1223,26 +1676,32 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   }
 
   openAbsenceDialog(a: Absence, mode: 'view' | 'edit'): void {
-    this.dialog.open(AbsenceDialogComponent, {
-      width: '420px',
-      data: { absence: a, mode },
-    }).afterClosed().subscribe(async saved => {
-      if (saved) await this.loadAbsences();
-    });
+    this.dialog
+      .open(AbsenceDialogComponent, {
+        width: '420px',
+        data: { absence: a, mode },
+      })
+      .afterClosed()
+      .subscribe(async (saved) => {
+        if (saved) await this.loadAbsences();
+      });
   }
 
   deleteAbsence(a: Absence): void {
     const message = a.isJustified
       ? 'Esta falta ya está justificada. Si la eliminas, también se quitará de esa justificación (y la justificación se eliminará si no le queda ninguna otra falta). Esta acción no se puede deshacer.'
       : '¿Eliminar esta inasistencia? Esta acción no se puede deshacer.';
-    this.dialog.open(ConfirmDialogComponent, {
-      width: '420px',
-      data: { title: 'Eliminar inasistencia', message },
-    }).afterClosed().subscribe(async ok => {
-      if (!ok) return;
-      await firstValueFrom(this.http.delete(`/api/absences/${a.id}`));
-      await Promise.all([this.loadAbsences(), this.loadTodayAbsences()]);
-    });
+    this.dialog
+      .open(ConfirmDialogComponent, {
+        width: '420px',
+        data: { title: 'Eliminar inasistencia', message },
+      })
+      .afterClosed()
+      .subscribe(async (ok) => {
+        if (!ok) return;
+        await firstValueFrom(this.http.delete(`/api/absences/${a.id}`));
+        await Promise.all([this.loadAbsences(), this.loadTodayAbsences()]);
+      });
   }
 
   async startRecording(): Promise<void> {
@@ -1254,11 +1713,13 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.audioChunks = [];
       this.mediaRecorder = new MediaRecorder(stream);
-      this.mediaRecorder.ondataavailable = e => { if (e.data.size > 0) this.audioChunks.push(e.data); };
+      this.mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) this.audioChunks.push(e.data);
+      };
       this.mediaRecorder.start(250);
       this.voiceSeconds.set(0);
       this.voiceState.set('recording');
-      this.voiceTimer = setInterval(() => this.voiceSeconds.update(s => s + 1), 1000);
+      this.voiceTimer = setInterval(() => this.voiceSeconds.update((s) => s + 1), 1000);
     } catch {
       this.notify.error('No se pudo acceder al micrófono');
     }
@@ -1266,10 +1727,15 @@ export class AbsencesComponent implements OnInit, OnDestroy {
 
   stopRecording(): void {
     if (!this.mediaRecorder) return;
-    if (this.voiceTimer) { clearInterval(this.voiceTimer); this.voiceTimer = null; }
+    if (this.voiceTimer) {
+      clearInterval(this.voiceTimer);
+      this.voiceTimer = null;
+    }
     this.mediaRecorder.onstop = () => {
-      const blob = new Blob(this.audioChunks, { type: this.mediaRecorder!.mimeType || 'audio/webm' });
-      this.mediaRecorder!.stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(this.audioChunks, {
+        type: this.mediaRecorder!.mimeType || 'audio/webm',
+      });
+      this.mediaRecorder!.stream.getTracks().forEach((t) => t.stop());
       this.mediaRecorder = null;
       this.sendVoice(blob);
     };
@@ -1281,11 +1747,11 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     try {
       const fd = new FormData();
       fd.append('audio', blob, 'audio.webm');
-      if (this.selCourse)  fd.append('course_id',        String(this.selCourse));
-      if (this.selYear)    fd.append('academic_year_id',  String(this.selYear));
+      if (this.selCourse) fd.append('course_id', String(this.selCourse));
+      if (this.selYear) fd.append('academic_year_id', String(this.selYear));
 
       const { jobId } = await firstValueFrom(
-        this.http.post<{ jobId: string }>('/api/ai/voice-absence', fd)
+        this.http.post<{ jobId: string }>('/api/ai/voice-absence', fd),
       );
       this.currentVoiceJobId = jobId;
 
@@ -1293,7 +1759,9 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       this.voiceResult.set(result);
       this.voiceState.set('preview');
     } catch (err: any) {
-      this.notify.error(err?.error?.error ?? err?.message ?? 'No se pudo interpretar el audio', { duration: 6000 });
+      this.notify.error(err?.error?.error ?? err?.message ?? 'No se pudo interpretar el audio', {
+        duration: 6000,
+      });
       this.voiceState.set('idle');
     }
   }
@@ -1308,12 +1776,16 @@ export class AbsencesComponent implements OnInit, OnDestroy {
         }
         try {
           const resp = await firstValueFrom(
-            this.http.get<{ status: string; result?: T; error?: string }>(
-              `/api/jobs/${jobId}`
-            )
+            this.http.get<{ status: string; result?: T; error?: string }>(`/api/jobs/${jobId}`),
           );
-          if (resp.status === 'completed' && resp.result) { resolve(resp.result); return; }
-          if (resp.status === 'failed') { reject(new Error(resp.error ?? 'El procesamiento falló')); return; }
+          if (resp.status === 'completed' && resp.result) {
+            resolve(resp.result);
+            return;
+          }
+          if (resp.status === 'failed') {
+            reject(new Error(resp.error ?? 'El procesamiento falló'));
+            return;
+          }
           setTimeout(tick, 1500);
         } catch (err) {
           reject(err);
@@ -1330,20 +1802,23 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       const result = await firstValueFrom(
         this.http.post<AbsenceSaveResponse>('/api/absences', {
           enrollmentId: r.enrollmentId,
-          type:         r.type,
-          dateFrom:     r.dateFrom,
-          dateTo:       r.dateTo,
-        })
+          type: r.type,
+          dateFrom: r.dateFrom,
+          dateTo: r.dateTo,
+        }),
       );
       const partition = this.partitionSkipped(result);
       if (partition.conflicts.length === 0) {
-        const msg = result.skipped > 0
-          ? `${result.created} registro(s) creado(s), ${result.skipped} ya existían`
-          : `${result.created} registro(s) creado(s)`;
+        const msg =
+          result.skipped > 0
+            ? `${result.created} registro(s) creado(s), ${result.skipped} ya existían`
+            : `${result.created} registro(s) creado(s)`;
         this.notify.success(msg);
       } else {
-        const skippedDateSet = new Set((result.skippedDetails ?? []).map(s => s.date));
-        const createdDates = this.businessDaysBetween(r.dateFrom, r.dateTo).filter(d => !skippedDateSet.has(d));
+        const skippedDateSet = new Set((result.skippedDetails ?? []).map((s) => s.date));
+        const createdDates = this.businessDaysBetween(r.dateFrom, r.dateTo).filter(
+          (d) => !skippedDateSet.has(d),
+        );
         const dateLabel = r.dateFrom === r.dateTo ? r.dateFrom : `${r.dateFrom} al ${r.dateTo}`;
         await this.router.navigate([], {
           relativeTo: this.route,
@@ -1356,7 +1831,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
           data: {
             created: result.created,
             createdDates,
-            conflicts: partition.conflicts.map(c => ({ ...c, enrollmentId: r.enrollmentId })),
+            conflicts: partition.conflicts.map((c) => ({ ...c, enrollmentId: r.enrollmentId })),
             idempotents: partition.idempotents,
             whatsappLink: null,
             fullName: r.studentName,
@@ -1364,14 +1839,24 @@ export class AbsencesComponent implements OnInit, OnDestroy {
             type: r.type,
             course: '',
             returnTo,
-            onWhatsapp: () => { dialogRef.close(); },
+            onWhatsapp: () => {
+              dialogRef.close();
+            },
           },
         });
-        this._pendingHighlight.set({ enrollmentId: r.enrollmentId, studentName: r.studentName, dates: partition.conflicts.map(c => c.date) });
-        dialogRef.afterClosed().subscribe(() => { this.applyHighlight(); });
+        this._pendingHighlight.set({
+          enrollmentId: r.enrollmentId,
+          studentName: r.studentName,
+          dates: partition.conflicts.map((c) => c.date),
+        });
+        dialogRef.afterClosed().subscribe(() => {
+          this.applyHighlight();
+        });
       }
       if (this.currentVoiceJobId) {
-        this.http.patch(`/api/jobs/${this.currentVoiceJobId}/confirm`, { confirmed: true }).subscribe();
+        this.http
+          .patch(`/api/jobs/${this.currentVoiceJobId}/confirm`, { confirmed: true })
+          .subscribe();
         this.currentVoiceJobId = null;
         this.voiceLogsLoaded = false;
       }
@@ -1385,7 +1870,9 @@ export class AbsencesComponent implements OnInit, OnDestroy {
 
   cancelVoice(): void {
     if (this.currentVoiceJobId) {
-      this.http.patch(`/api/jobs/${this.currentVoiceJobId}/confirm`, { confirmed: false }).subscribe();
+      this.http
+        .patch(`/api/jobs/${this.currentVoiceJobId}/confirm`, { confirmed: false })
+        .subscribe();
       this.currentVoiceJobId = null;
       this.voiceLogsLoaded = false;
     }
@@ -1401,14 +1888,19 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     if (this.voiceLogsLoaded) return;
     this.voiceLogsLoading.set(true);
     this.http.get<{ data: VoiceLog[] }>('/api/jobs/voice-logs').subscribe({
-      next: r => { this.voiceLogs.set(r.data); this.voiceLogsLoaded = true; },
-      error: () => {},
+      next: (r) => {
+        this.voiceLogs.set(r.data);
+        this.voiceLogsLoaded = true;
+      },
+      error: () => {
+        // The trail of logs is optional: a failure here must not break the screen.
+      },
       complete: () => this.voiceLogsLoading.set(false),
     });
   }
 
   private partitionSkipped(response: AbsenceSaveResponse): PartitionedSkip {
-    const conflicts: Array<{ date: string; existingType: 'F' | 'AT' }> = [];
+    const conflicts: { date: string; existingType: 'F' | 'AT' }[] = [];
     let idempotents = 0;
     for (const entry of response.skippedDetails ?? []) {
       if (entry.conflict) conflicts.push({ date: entry.date, existingType: entry.existingType });
@@ -1448,7 +1940,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     await this.loadAbsences();
     const dates = new Set(target.dates);
     const rows = document.querySelectorAll<HTMLElement>('tr[data-enrollment-id]');
-    rows.forEach(row => {
+    rows.forEach((row) => {
       if (Number(row.dataset['enrollmentId']) !== target.enrollmentId) return;
       if (!dates.has(row.dataset['absenceDate'] ?? '')) return;
       row.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1465,6 +1957,6 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.photoPollingActive = false;
     if (this.voiceTimer) clearInterval(this.voiceTimer);
-    this.mediaRecorder?.stream.getTracks().forEach(t => t.stop());
+    this.mediaRecorder?.stream.getTracks().forEach((t) => t.stop());
   }
 }

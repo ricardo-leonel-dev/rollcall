@@ -26,52 +26,112 @@ interface FlatNode {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatDialogModule, MatButtonModule, MatCheckboxModule, MatSelectModule, MatIconModule],
-  styles: [`
-    .perm-section {
-      margin-bottom: 0;
-      padding: 16px 0;
-      border-bottom: 1px solid var(--border-soft);
-    }
-    .perm-section:last-child { border-bottom: none; padding-bottom: 0; }
-    .section-label {
-      font-size: 11px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.08em; color: var(--muted-strong); margin-bottom: 10px;
-    }
-    .tree-row {
-      display: flex; align-items: center; gap: 8px;
-      padding: 3px 0; cursor: pointer; border-radius: 6px;
-      user-select: none;
-    }
-    .tree-row:hover { background: var(--paper-deep); }
-    .tree-child { padding-left: 24px; }
-    .tree-label { font-size: 13px; line-height: 1.4; }
-    .tree-label.parent { font-weight: 600; color: var(--ink-soft); }
-    .tree-label.child { color: var(--muted-strong); }
-    .access-all {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 10px; border-radius: 20px; font-size: 12px;
-      background: var(--accent-soft); color: var(--accent);
-      cursor: pointer; border: none; font-weight: 600;
-      margin-bottom: 10px;
-    }
-    .role-table { width: 100%; border-collapse: collapse; }
-    .role-table th { font-size: 11px; font-weight: 700; color: var(--muted-strong); text-transform: uppercase; letter-spacing: .06em; padding: 4px 8px; text-align: left; }
-    .role-table td { padding: 4px 8px; font-size: 13px; }
-    .role-table tr:nth-child(even) td { background: var(--paper-deep); }
-    .check-icon { font-size: 16px; width: 16px; height: 16px; }
-  `],
+  imports: [
+    FormsModule,
+    MatDialogModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatSelectModule,
+    MatIconModule,
+  ],
+  styles: [
+    `
+      .perm-section {
+        margin-bottom: 0;
+        padding: 16px 0;
+        border-bottom: 1px solid var(--border-soft);
+      }
+      .perm-section:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+      }
+      .section-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted-strong);
+        margin-bottom: 10px;
+      }
+      .tree-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 0;
+        cursor: pointer;
+        border-radius: 6px;
+        user-select: none;
+      }
+      .tree-row:hover {
+        background: var(--paper-deep);
+      }
+      .tree-child {
+        padding-left: 24px;
+      }
+      .tree-label {
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .tree-label.parent {
+        font-weight: 600;
+        color: var(--ink-soft);
+      }
+      .tree-label.child {
+        color: var(--muted-strong);
+      }
+      .access-all {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-size: 12px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        cursor: pointer;
+        border: none;
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+      .role-table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      .role-table th {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--muted-strong);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 4px 8px;
+        text-align: left;
+      }
+      .role-table td {
+        padding: 4px 8px;
+        font-size: 13px;
+      }
+      .role-table tr:nth-child(even) td {
+        background: var(--paper-deep);
+      }
+      .check-icon {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+      }
+    `,
+  ],
   template: `
     <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
-      Permisos — {{data.user.fullName || data.user.username}}
+      Permisos — {{ data.user.fullName || data.user.username }}
     </h2>
 
     <mat-dialog-content style="min-width:520px;max-width:560px">
-
       <!-- Section 1: Module tree -->
       <div class="perm-section">
         <div class="section-label">Aplicaciones y opciones</div>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div
+          style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px"
+        >
           <span style="font-size:12px;color:var(--muted)">
             Sin restricciones = acceso completo
           </span>
@@ -86,10 +146,15 @@ interface FlatNode {
               [checked]="isChecked(item.node.key)"
               [indeterminate]="isIndeterminate(item.node.key)"
               (change)="toggle(item)"
-              (click)="$event.stopPropagation()">
+              (click)="$event.stopPropagation()"
+            >
             </mat-checkbox>
-            <span class="tree-label" [class.parent]="item.depth === 0" [class.child]="item.depth > 0">
-              {{item.node.label}}
+            <span
+              class="tree-label"
+              [class.parent]="item.depth === 0"
+              [class.child]="item.depth > 0"
+            >
+              {{ item.node.label }}
             </span>
           </div>
         }
@@ -98,12 +163,20 @@ interface FlatNode {
       <!-- Section 2: Courses -->
       @if (yearContext.selected()) {
         <div class="perm-section">
-          <div class="section-label">Cursos asignados — {{yearContext.selected()!.name}}</div>
-          <mat-form-field appearance="outline" style="width:100%;margin:0" subscriptSizing="dynamic">
-            <mat-label>{{selectedCourseIds().length ? selectedCourseIds().length + ' curso(s) asignado(s)' : 'Ve todos los cursos'}}</mat-label>
+          <div class="section-label">Cursos asignados — {{ yearContext.selected()!.name }}</div>
+          <mat-form-field
+            appearance="outline"
+            style="width:100%;margin:0"
+            subscriptSizing="dynamic"
+          >
+            <mat-label>{{
+              selectedCourseIds().length
+                ? selectedCourseIds().length + ' curso(s) asignado(s)'
+                : 'Ve todos los cursos'
+            }}</mat-label>
             <mat-select multiple [(ngModel)]="editableCourseIds">
               @for (c of data.courses; track c.id) {
-                <mat-option [value]="c.id">{{c.name}}</mat-option>
+                <mat-option [value]="c.id">{{ c.name }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
@@ -113,24 +186,53 @@ interface FlatNode {
       <!-- Section 3: Role permissions (read-only) -->
       @if (rolePermissions().length) {
         <div class="perm-section">
-          <div class="section-label">Permisos del rol "{{data.user.roleName}}"</div>
+          <div class="section-label">Permisos del rol "{{ data.user.roleName }}"</div>
           <p style="font-size:12px;color:var(--muted);margin-top:0;margin-bottom:8px">
             Solo referencia — editar en la pestaña <strong>Permisos</strong>.
           </p>
           <div style="max-height:160px;overflow-y:auto">
             <table class="role-table">
-              <thead><tr>
-                <th>Recurso</th>
-                <th>Leer</th><th>Crear</th><th>Editar</th><th>Eliminar</th>
-              </tr></thead>
+              <thead>
+                <tr>
+                  <th>Recurso</th>
+                  <th>Leer</th>
+                  <th>Crear</th>
+                  <th>Editar</th>
+                  <th>Eliminar</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (p of rolePermissions(); track p.resource) {
                   <tr>
-                    <td>{{p.resource}}</td>
-                    <td><mat-icon class="check-icon" [style.color]="p.canRead ? 'var(--accent)' : 'var(--border)'">{{p.canRead ? 'check' : 'remove'}}</mat-icon></td>
-                    <td><mat-icon class="check-icon" [style.color]="p.canCreate ? 'var(--accent)' : 'var(--border)'">{{p.canCreate ? 'check' : 'remove'}}</mat-icon></td>
-                    <td><mat-icon class="check-icon" [style.color]="p.canUpdate ? 'var(--accent)' : 'var(--border)'">{{p.canUpdate ? 'check' : 'remove'}}</mat-icon></td>
-                    <td><mat-icon class="check-icon" [style.color]="p.canDelete ? 'var(--accent)' : 'var(--border)'">{{p.canDelete ? 'check' : 'remove'}}</mat-icon></td>
+                    <td>{{ p.resource }}</td>
+                    <td>
+                      <mat-icon
+                        class="check-icon"
+                        [style.color]="p.canRead ? 'var(--accent)' : 'var(--border)'"
+                        >{{ p.canRead ? 'check' : 'remove' }}</mat-icon
+                      >
+                    </td>
+                    <td>
+                      <mat-icon
+                        class="check-icon"
+                        [style.color]="p.canCreate ? 'var(--accent)' : 'var(--border)'"
+                        >{{ p.canCreate ? 'check' : 'remove' }}</mat-icon
+                      >
+                    </td>
+                    <td>
+                      <mat-icon
+                        class="check-icon"
+                        [style.color]="p.canUpdate ? 'var(--accent)' : 'var(--border)'"
+                        >{{ p.canUpdate ? 'check' : 'remove' }}</mat-icon
+                      >
+                    </td>
+                    <td>
+                      <mat-icon
+                        class="check-icon"
+                        [style.color]="p.canDelete ? 'var(--accent)' : 'var(--border)'"
+                        >{{ p.canDelete ? 'check' : 'remove' }}</mat-icon
+                      >
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -138,7 +240,6 @@ interface FlatNode {
           </div>
         </div>
       }
-
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
@@ -190,10 +291,12 @@ export class UserPermissionsDialogComponent implements OnInit {
     if (this.data.user.roleId) {
       try {
         const perms = await firstValueFrom(
-          this.http.get<RolePermission[]>(`/api/roles/permissions/${this.data.user.roleId}`)
+          this.http.get<RolePermission[]>(`/api/roles/permissions/${this.data.user.roleId}`),
         );
         this.rolePermissions.set(perms);
-      } catch { /* not critical */ }
+      } catch {
+        /* not critical */
+      }
     }
   }
 
@@ -203,10 +306,10 @@ export class UserPermissionsDialogComponent implements OnInit {
   }
 
   isIndeterminate(key: string): boolean {
-    const node = MODULE_TREE.find(n => n.key === key);
+    const node = MODULE_TREE.find((n) => n.key === key);
     if (!node?.children) return false;
     const total = node.children.length;
-    const checked = node.children.filter(c => this.checkedKeys.has(c.key)).length;
+    const checked = node.children.filter((c) => this.checkedKeys.has(c.key)).length;
     return checked > 0 && checked < total;
   }
 
@@ -259,10 +362,12 @@ export class UserPermissionsDialogComponent implements OnInit {
       ];
       if (yearId) {
         requests.push(
-          firstValueFrom(this.http.put(`/api/users/${this.data.user.id}/courses`, {
-            academicYearId: yearId,
-            courseIds: this.editableCourseIds,
-          }))
+          firstValueFrom(
+            this.http.put(`/api/users/${this.data.user.id}/courses`, {
+              academicYearId: yearId,
+              courseIds: this.editableCourseIds,
+            }),
+          ),
         );
       }
       await Promise.all(requests);

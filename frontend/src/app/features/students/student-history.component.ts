@@ -1,4 +1,11 @@
-import { Component, ChangeDetectionStrategy, signal, computed, inject, OnInit } from '@angular/core';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  signal,
+  computed,
+  inject,
+  OnInit,
+} from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -19,8 +26,14 @@ import { StudentHistoryDialogComponent } from './student-history-dialog.componen
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FormsModule, MatFormFieldModule, MatSelectModule, MatInputModule, MatDatepickerModule,
-    MatButtonModule, MatIconModule, WhatsappIconComponent,
+    FormsModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatInputModule,
+    MatDatepickerModule,
+    MatButtonModule,
+    MatIconModule,
+    WhatsappIconComponent,
   ],
   template: `
     <div class="page-header">
@@ -32,32 +45,49 @@ import { StudentHistoryDialogComponent } from './student-history-dialog.componen
         <mat-label>Curso</mat-label>
         <mat-select [(ngModel)]="selCourseId">
           <mat-option [value]="null">— Seleccionar —</mat-option>
-          @for (c of courses(); track c.id) { <mat-option [value]="c.id">{{c.name}}</mat-option> }
+          @for (c of courses(); track c.id) {
+            <mat-option [value]="c.id">{{ c.name }}</mat-option>
+          }
         </mat-select>
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:170px">
         <mat-label>Desde</mat-label>
-        <input matInput [matDatepicker]="pickerFrom" [(ngModel)]="dateFrom">
+        <input matInput [matDatepicker]="pickerFrom" [(ngModel)]="dateFrom" />
         <mat-datepicker-toggle matIconSuffix [for]="pickerFrom"></mat-datepicker-toggle>
         <mat-datepicker #pickerFrom></mat-datepicker>
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:170px">
         <mat-label>Hasta</mat-label>
-        <input matInput [matDatepicker]="pickerTo" [(ngModel)]="dateTo">
+        <input matInput [matDatepicker]="pickerTo" [(ngModel)]="dateTo" />
         <mat-datepicker-toggle matIconSuffix [for]="pickerTo"></mat-datepicker-toggle>
         <mat-datepicker #pickerTo></mat-datepicker>
       </mat-form-field>
-      <button mat-flat-button color="primary" [disabled]="!selCourseId || loading()" (click)="applyFilters()" style="align-self:center">
+      <button
+        mat-flat-button
+        color="primary"
+        [disabled]="!selCourseId || loading()"
+        (click)="applyFilters()"
+        style="align-self:center"
+      >
         <mat-icon>filter_alt</mat-icon> Aplicar filtros
       </button>
       <mat-form-field appearance="outline" style="flex:1;min-width:220px;max-width:320px">
         <mat-label>Buscar por nombre o cédula</mat-label>
         <mat-icon matPrefix style="color:var(--muted)">search</mat-icon>
-        <input matInput [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)" placeholder="Ej: ANDRADE o 0750...">
+        <input
+          matInput
+          [ngModel]="searchTerm()"
+          (ngModelChange)="searchTerm.set($event)"
+          placeholder="Ej: ANDRADE o 0750..."
+        />
       </mat-form-field>
       @if (applied() && filteredEnrollments().length) {
-        <div style="align-self:center;background:var(--accent-soft);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--accent)">
-          {{filteredEnrollments().length}} estudiante{{filteredEnrollments().length !== 1 ? 's' : ''}}
+        <div
+          style="align-self:center;background:var(--accent-soft);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--accent)"
+        >
+          {{ filteredEnrollments().length }} estudiante{{
+            filteredEnrollments().length !== 1 ? 's' : ''
+          }}
         </div>
       }
     </div>
@@ -71,21 +101,38 @@ import { StudentHistoryDialogComponent } from './student-history-dialog.componen
       </div>
     } @else if (!applied()) {
       <div class="empty-state card">
-        <mat-icon style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px">history</mat-icon>
-        <div style="font-weight:600;color:var(--ink-soft)">Selecciona un curso y aplica filtros</div>
-        <div style="font-size:13px;color:var(--muted);margin-top:4px">Elige el curso (y opcionalmente un rango de fechas) para ver la nómina</div>
+        <mat-icon
+          style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px"
+          >history</mat-icon
+        >
+        <div style="font-weight:600;color:var(--ink-soft)">
+          Selecciona un curso y aplica filtros
+        </div>
+        <div style="font-size:13px;color:var(--muted);margin-top:4px">
+          Elige el curso (y opcionalmente un rango de fechas) para ver la nómina
+        </div>
       </div>
     } @else if (!enrollments().length) {
       <div class="empty-state card">
-        <mat-icon style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px">people_outline</mat-icon>
+        <mat-icon
+          style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px"
+          >people_outline</mat-icon
+        >
         <div style="font-weight:600;color:var(--ink-soft)">Sin matrículas</div>
-        <div style="font-size:13px;color:var(--muted);margin-top:4px">Este curso no tiene estudiantes matriculados</div>
+        <div style="font-size:13px;color:var(--muted);margin-top:4px">
+          Este curso no tiene estudiantes matriculados
+        </div>
       </div>
     } @else if (!filteredEnrollments().length) {
       <div class="empty-state card">
-        <mat-icon style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px">search_off</mat-icon>
+        <mat-icon
+          style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px"
+          >search_off</mat-icon
+        >
         <div style="font-weight:600;color:var(--ink-soft)">Sin resultados</div>
-        <div style="font-size:13px;color:var(--muted);margin-top:4px">Ningún estudiante coincide con "{{searchTerm()}}"</div>
+        <div style="font-size:13px;color:var(--muted);margin-top:4px">
+          Ningún estudiante coincide con "{{ searchTerm() }}"
+        </div>
       </div>
     } @else {
       <!-- Desktop -->
@@ -104,25 +151,39 @@ import { StudentHistoryDialogComponent } from './student-history-dialog.componen
           <tbody>
             @for (e of filteredEnrollments(); track e.enrollmentId) {
               <tr style="cursor:pointer" (click)="openHistory(e)">
-                <td style="color:var(--muted);font-weight:600;font-size:13px">{{e.rosterNumber}}</td>
+                <td style="color:var(--muted);font-weight:600;font-size:13px">
+                  {{ e.rosterNumber }}
+                </td>
                 <td>
                   <div style="display:flex;align-items:center;gap:10px">
-                    <div style="width:32px;height:32px;border-radius:8px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--accent);flex-shrink:0">
-                      {{e.fullName?.[0] ?? '?'}}
+                    <div
+                      style="width:32px;height:32px;border-radius:8px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--accent);flex-shrink:0"
+                    >
+                      {{ e.fullName?.[0] ?? '?' }}
                     </div>
                     <div>
-                      <div style="font-weight:500">{{e.fullName}}</div>
-                      @if (e.idNumber) { <div style="font-size:11px;color:var(--muted);font-family:monospace">{{e.idNumber}}</div> }
+                      <div style="font-weight:500">{{ e.fullName }}</div>
+                      @if (e.idNumber) {
+                        <div style="font-size:11px;color:var(--muted);font-family:monospace">
+                          {{ e.idNumber }}
+                        </div>
+                      }
                     </div>
                   </div>
                 </td>
-                <td style="color:var(--muted-strong)">{{e.age ?? '—'}}</td>
-                <td style="color:var(--muted-strong)">{{e.guardianName ?? '—'}}</td>
-                <td style="color:var(--muted-strong);font-family:monospace">{{e.guardianPhone ?? '—'}}</td>
+                <td style="color:var(--muted-strong)">{{ e.age ?? '—' }}</td>
+                <td style="color:var(--muted-strong)">{{ e.guardianName ?? '—' }}</td>
+                <td style="color:var(--muted-strong);font-family:monospace">
+                  {{ e.guardianPhone ?? '—' }}
+                </td>
                 <td>
                   @if (e.whatsappLink) {
-                    <a [href]="e.whatsappLink" target="_blank" (click)="$event.stopPropagation()"
-                       style="display:inline-flex;align-items:center;gap:6px;color:#16a34a;font-size:13px;font-weight:500;text-decoration:none;background:#f0fdf4;border-radius:8px;padding:4px 10px">
+                    <a
+                      [href]="e.whatsappLink"
+                      target="_blank"
+                      (click)="$event.stopPropagation()"
+                      style="display:inline-flex;align-items:center;gap:6px;color:#16a34a;font-size:13px;font-weight:500;text-decoration:none;background:#f0fdf4;border-radius:8px;padding:4px 10px"
+                    >
                       <app-whatsapp-icon [size]="14" /> Enviar
                     </a>
                   } @else {
@@ -139,17 +200,29 @@ import { StudentHistoryDialogComponent } from './student-history-dialog.componen
         @for (e of filteredEnrollments(); track e.enrollmentId) {
           <div class="card" style="cursor:pointer;padding:14px 16px" (click)="openHistory(e)">
             <div style="display:flex;align-items:center;gap:12px">
-              <div style="width:36px;height:36px;border-radius:10px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--accent);flex-shrink:0">
-                {{e.rosterNumber}}
+              <div
+                style="width:36px;height:36px;border-radius:10px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--accent);flex-shrink:0"
+              >
+                {{ e.rosterNumber }}
               </div>
               <div style="flex:1;min-width:0">
-                <div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{e.fullName}}</div>
+                <div
+                  style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+                >
+                  {{ e.fullName }}
+                </div>
                 <div style="font-size:12px;color:var(--muted);margin-top:2px">
-                  {{e.age ? e.age + ' años' : ''}} {{e.guardianName ? '· ' + e.guardianName : ''}}
+                  {{ e.age ? e.age + ' años' : '' }}
+                  {{ e.guardianName ? '· ' + e.guardianName : '' }}
                 </div>
               </div>
               @if (e.whatsappLink) {
-                <a [href]="e.whatsappLink" target="_blank" style="color:#16a34a" (click)="$event.stopPropagation()">
+                <a
+                  [href]="e.whatsappLink"
+                  target="_blank"
+                  style="color:#16a34a"
+                  (click)="$event.stopPropagation()"
+                >
                   <app-whatsapp-icon [size]="22" />
                 </a>
               }
@@ -183,8 +256,8 @@ export class StudentHistoryComponent implements OnInit {
   readonly filteredEnrollments = computed(() => {
     const q = this.searchTerm().trim().toLowerCase();
     if (!q) return this.enrollments();
-    return this.enrollments().filter(e =>
-      e.fullName.toLowerCase().includes(q) || (e.idNumber ?? '').toLowerCase().includes(q)
+    return this.enrollments().filter(
+      (e) => e.fullName.toLowerCase().includes(q) || (e.idNumber ?? '').toLowerCase().includes(q),
     );
   });
 
@@ -201,11 +274,15 @@ export class StudentHistoryComponent implements OnInit {
     this.loading.set(true);
     try {
       const data = await firstValueFrom(
-        this.http.get<Enrollment[]>(`/api/enrollments?course_id=${this.selCourseId}&academic_year_id=${this.selYear}`)
+        this.http.get<Enrollment[]>(
+          `/api/enrollments?course_id=${this.selCourseId}&academic_year_id=${this.selYear}`,
+        ),
       );
       this.enrollments.set(data);
       this.applied.set(true);
-    } finally { this.loading.set(false); }
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   openHistory(e: Enrollment): void {

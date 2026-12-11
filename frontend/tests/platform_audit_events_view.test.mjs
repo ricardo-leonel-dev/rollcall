@@ -30,9 +30,7 @@ const markUtil = await import(
 const platformUtil = await import(
   pathToFileURL(resolve(FE_ROOT, 'src/app/shared/utils/platform-audit-event.util.ts')).href
 );
-const navItems = await import(
-  pathToFileURL(resolve(FE_ROOT, 'src/app/core/nav-items.ts')).href
-);
+const navItems = await import(pathToFileURL(resolve(FE_ROOT, 'src/app/core/nav-items.ts')).href);
 
 const {
   ACCESS_EVENT_LABELS,
@@ -58,13 +56,16 @@ const {
 const { SECTIONS, MODULE_TREE, MODULE_KEYS } = navItems;
 
 const adminSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/admin.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/admin.component.ts'),
+  'utf8',
 );
 const platformSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/platform-audit-events.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/platform-audit-events.component.ts'),
+  'utf8',
 );
 const studentSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/shared/components/audit-events-list/audit-events-list.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/shared/components/audit-events-list/audit-events-list.component.ts'),
+  'utf8',
 );
 
 // ----- Helpers -----
@@ -84,7 +85,8 @@ const accessEvent = (over = {}) => ({
 });
 
 // The details of an event, read as the rows the screen shows them.
-const rows = event => auditAccessDetails(event).map(detail => `${detail.label}: ${detail.value}`);
+const rows = (event) =>
+  auditAccessDetails(event).map((detail) => `${detail.label}: ${detail.value}`);
 
 const noFilters = {
   eventType: null,
@@ -122,7 +124,10 @@ function readStringMap(constName) {
     if (ch === '{') depth++;
     else if (ch === '}') {
       depth--;
-      if (depth === 0) { close = i; break; }
+      if (depth === 0) {
+        close = i;
+        break;
+      }
     }
   }
   assert.notEqual(close, -1, `${constName} is a closed object literal`);
@@ -134,7 +139,7 @@ function readStringMap(constName) {
   return map;
 }
 
-const adminSection = SECTIONS.find(s => s.key === 'admin');
+const adminSection = SECTIONS.find((s) => s.key === 'admin');
 assert.ok(adminSection, 'the admin section exists in the sidebar config');
 
 // ----- The events of the platform are named -----
@@ -196,7 +201,12 @@ const accessCases = [
       eventType: 'LoginRateLimited',
       payload: { scope: 'ip_username', limit: 5, windowSeconds: 300, username: 'jdoe' },
     }),
-    expected: ['Usuario: jdoe', 'Motivo: Bloqueado: 5 intentos en 5 min (usuario e IP)', 'IP: —', 'Navegador: —'],
+    expected: [
+      'Usuario: jdoe',
+      'Motivo: Bloqueado: 5 intentos en 5 min (usuario e IP)',
+      'IP: —',
+      'Navegador: —',
+    ],
   },
   {
     name: 'a block by address says so',
@@ -204,14 +214,29 @@ const accessCases = [
       eventType: 'LoginRateLimited',
       payload: { scope: 'ip', limit: 100, windowSeconds: 900, username: '' },
     }),
-    expected: ['Usuario: —', 'Motivo: Bloqueado: 100 intentos en 15 min (IP)', 'IP: —', 'Navegador: —'],
+    expected: [
+      'Usuario: —',
+      'Motivo: Bloqueado: 100 intentos en 15 min (IP)',
+      'IP: —',
+      'Navegador: —',
+    ],
   },
   {
     name: 'the address and the browser of the attempt are shown',
     event: accessEvent({
-      payload: { username: 'jdoe', reason: 'unknown_user', ip: '10.0.0.1', userAgent: 'Mozilla/5.0 (X11)' },
+      payload: {
+        username: 'jdoe',
+        reason: 'unknown_user',
+        ip: '10.0.0.1',
+        userAgent: 'Mozilla/5.0 (X11)',
+      },
     }),
-    expected: ['Usuario: jdoe', 'Motivo: Usuario inexistente', 'IP: 10.0.0.1', 'Navegador: Mozilla/5.0 (X11)'],
+    expected: [
+      'Usuario: jdoe',
+      'Motivo: Usuario inexistente',
+      'IP: 10.0.0.1',
+      'Navegador: Mozilla/5.0 (X11)',
+    ],
   },
   {
     name: 'an event of the domain says nothing of the access',
@@ -227,16 +252,22 @@ for (const { name, event, expected } of accessCases) {
 }
 
 test('an access event with no address and no browser shows a dash', () => {
-  const details = rows(accessEvent({ payload: { username: 'jdoe', reason: 'unknown_user', ip: null, userAgent: null } }));
+  const details = rows(
+    accessEvent({
+      payload: { username: 'jdoe', reason: 'unknown_user', ip: null, userAgent: null },
+    }),
+  );
   assert.equal(details[2], 'IP: —');
   assert.equal(details[3], 'Navegador: —');
 });
 
 test('a window that is not a whole number of minutes is said in seconds', () => {
-  const details = rows(accessEvent({
-    eventType: 'LoginRateLimited',
-    payload: { scope: 'ip', limit: 5, windowSeconds: 90 },
-  }));
+  const details = rows(
+    accessEvent({
+      eventType: 'LoginRateLimited',
+      payload: { scope: 'ip', limit: 5, windowSeconds: 90 },
+    }),
+  );
   assert.equal(details[1], 'Motivo: Bloqueado: 5 intentos en 90 s (IP)');
 });
 
@@ -245,17 +276,32 @@ test('a window that is not a whole number of minutes is said in seconds', () => 
 test('each access event has a mark of its own', () => {
   assert.equal(auditEventMeta({ eventType: 'LoginSucceeded', entityType: 'access' }).icon, 'login');
   assert.equal(auditEventMeta({ eventType: 'LoginFailed', entityType: 'access' }).icon, 'lock');
-  assert.equal(auditEventMeta({ eventType: 'LoginRateLimited', entityType: 'access' }).icon, 'block');
+  assert.equal(
+    auditEventMeta({ eventType: 'LoginRateLimited', entityType: 'access' }).icon,
+    'block',
+  );
 });
 
 test('the mark of an access event says what it was', () => {
-  assert.match(auditEventMeta({ eventType: 'LoginSucceeded', entityType: 'access' }).classes, /emerald/);
+  assert.match(
+    auditEventMeta({ eventType: 'LoginSucceeded', entityType: 'access' }).classes,
+    /emerald/,
+  );
   assert.match(auditEventMeta({ eventType: 'LoginFailed', entityType: 'access' }).classes, /red/);
-  assert.match(auditEventMeta({ eventType: 'LoginRateLimited', entityType: 'access' }).classes, /amber/);
+  assert.match(
+    auditEventMeta({ eventType: 'LoginRateLimited', entityType: 'access' }).classes,
+    /amber/,
+  );
 });
 
 test('the mark of any other event is the one of the record it belongs to', () => {
-  for (const entityType of ['absence', 'citation', 'enrollment', 'justification', 'student_withdrawal']) {
+  for (const entityType of [
+    'absence',
+    'citation',
+    'enrollment',
+    'justification',
+    'student_withdrawal',
+  ]) {
     assert.deepEqual(
       auditEventMeta({ eventType: 'AbsenceRecorded', entityType }),
       auditEntityMeta(entityType),
@@ -330,7 +376,8 @@ const urlCases = [
       ip: '10.0',
     },
     beforeId: 900,
-    expected: '/api/audit-events?scope=platform&limit=50&event_type=LoginFailed&date_from=2026-12-01&date_to=2026-12-07&username=jdoe&ip=10.0&before_id=900',
+    expected:
+      '/api/audit-events?scope=platform&limit=50&event_type=LoginFailed&date_from=2026-12-01&date_to=2026-12-07&username=jdoe&ip=10.0&before_id=900',
   },
 ];
 
@@ -341,7 +388,11 @@ for (const { name, filters, beforeId, expected } of urlCases) {
 }
 
 test('the platform view never asks for the events of an enrollment', () => {
-  const url = platformAuditEventsUrl({ ...noFilters, username: 'jdoe' }, null, PLATFORM_EVENTS_PAGE_SIZE);
+  const url = platformAuditEventsUrl(
+    { ...noFilters, username: 'jdoe' },
+    null,
+    PLATFORM_EVENTS_PAGE_SIZE,
+  );
   assert.doesNotMatch(url, /enrollment_id/);
 });
 
@@ -377,19 +428,30 @@ test('the filter of text is never longer than the backend accepts', () => {
 });
 
 test('the address of a page never carries a name that is too long', () => {
-  const url = platformAuditEventsUrl({ ...noFilters, username: 'c'.repeat(300) }, null, PLATFORM_EVENTS_PAGE_SIZE);
+  const url = platformAuditEventsUrl(
+    { ...noFilters, username: 'c'.repeat(300) },
+    null,
+    PLATFORM_EVENTS_PAGE_SIZE,
+  );
   assert.doesNotMatch(url, /c{256}/);
 });
 
 // ----- The range of days -----
 
 test('a range that goes backwards is refused', () => {
-  const message = platformDateRangeError({ ...noFilters, dateFrom: '2026-12-08', dateTo: '2026-12-01' });
+  const message = platformDateRangeError({
+    ...noFilters,
+    dateFrom: '2026-12-08',
+    dateTo: '2026-12-01',
+  });
   assert.equal(message, 'La fecha "Desde" no puede ser posterior a "Hasta".');
 });
 
 test('a range of one day is valid', () => {
-  assert.equal(platformDateRangeError({ ...noFilters, dateFrom: '2026-12-01', dateTo: '2026-12-01' }), null);
+  assert.equal(
+    platformDateRangeError({ ...noFilters, dateFrom: '2026-12-01', dateTo: '2026-12-01' }),
+    null,
+  );
 });
 
 test('a range with one end is valid', () => {
@@ -398,7 +460,10 @@ test('a range with one end is valid', () => {
 });
 
 test('a range that goes forward is valid', () => {
-  assert.equal(platformDateRangeError({ ...noFilters, dateFrom: '2026-12-01', dateTo: '2026-12-07' }), null);
+  assert.equal(
+    platformDateRangeError({ ...noFilters, dateFrom: '2026-12-01', dateTo: '2026-12-07' }),
+    null,
+  );
 });
 
 // ----- The refusals -----
@@ -526,7 +591,13 @@ test('the platform view drops the stale answers of load and loadMore', () => {
 });
 
 test('a filter that changes starts the list again', () => {
-  for (const handler of ['onEventTypeChange', 'onDateFromChange', 'onDateToChange', 'applyUsername', 'applyIp']) {
+  for (const handler of [
+    'onEventTypeChange',
+    'onDateFromChange',
+    'onDateToChange',
+    'applyUsername',
+    'applyIp',
+  ]) {
     const body = readMethod(platformSource, `${handler}(`);
     assert.match(body, /this\.load\(\)/, `${handler} loads the list again`);
   }
@@ -591,8 +662,11 @@ test('the platform view refuses to ask again when the backend refused', () => {
 // ----- The list of the trail of the feature 57 keeps its behavior -----
 
 test('the trail of a student keeps its own empty text', () => {
-  assert.match(studentSource, /emptyText = input\('Sin eventos de auditoría para esta matrícula'\)/);
-  assert.match(studentSource, /\{\{emptyText\(\)\}\}/);
+  assert.match(
+    studentSource,
+    /emptyText = input\('Sin eventos de auditoría para esta matrícula'\)/,
+  );
+  assert.match(studentSource, /\{\{\s*emptyText\(\)\s*\}\}/);
 });
 
 test('the trail of a student keeps the retry by default', () => {
@@ -622,7 +696,7 @@ test('the trail of a student asks for the events of its enrollment, without a sc
 // ----- The screen is only for the superadmin -----
 
 test('the sidebar offers the platform events to the superadmin only', () => {
-  const entry = adminSection.subnav.find(e => e.queryParams?.tab === 'platform-events');
+  const entry = adminSection.subnav.find((e) => e.queryParams?.tab === 'platform-events');
   assert.ok(entry, 'the platform events entry exists in the admin subnav');
   assert.equal(entry.route, '/admin');
   assert.equal(entry.label, 'Eventos de plataforma');
@@ -632,32 +706,41 @@ test('the sidebar offers the platform events to the superadmin only', () => {
 });
 
 test('the platform events come right after the institutions', () => {
-  const labels = adminSection.subnav.map(entry => entry.label);
+  const labels = adminSection.subnav.map((entry) => entry.label);
   assert.equal(labels[labels.indexOf('Instituciones') + 1], 'Eventos de plataforma');
 });
 
 test('the institutions stay for the superadmin only', () => {
-  const entry = adminSection.subnav.find(e => e.queryParams?.tab === 'institutions');
+  const entry = adminSection.subnav.find((e) => e.queryParams?.tab === 'institutions');
   assert.equal(entry.superAdminOnly, true);
 });
 
 test('no permission can open the platform view', () => {
-  const adminTree = MODULE_TREE.find(node => node.key === 'admin');
-  const childKeys = (adminTree?.children || []).map(child => child.key);
+  const adminTree = MODULE_TREE.find((node) => node.key === 'admin');
+  const childKeys = (adminTree?.children || []).map((child) => child.key);
   assert.equal(childKeys.includes('platform-events'), false);
   assert.equal(childKeys.includes('admin:platform-events'), false);
-  assert.equal(MODULE_KEYS.some(key => key.key.includes('platform-events')), false);
+  assert.equal(
+    MODULE_KEYS.some((key) => key.key.includes('platform-events')),
+    false,
+  );
 });
 
 test('the platform view is rendered only for the superadmin', () => {
-  assert.match(adminSource, /@if \(activeTab\(\) === 'platform-events' && auth\.isSuperAdmin\(\)\)/);
+  assert.match(
+    adminSource,
+    /@if \(activeTab\(\) === 'platform-events' && auth\.isSuperAdmin\(\)\)/,
+  );
   const renders = adminSource.match(/<app-platform-audit-events/g) || [];
   assert.equal(renders.length, 1, 'the platform view is rendered once');
 });
 
 test('the platform view is a chapter of the administration', () => {
   assert.equal(readStringMap('ADMIN_TAB_CHAPTER_NUMERAL')['platform-events'], 'IX');
-  assert.equal(readStringMap('ADMIN_TAB_EYEBROW_SUFFIX')['platform-events'], 'Eventos de plataforma');
+  assert.equal(
+    readStringMap('ADMIN_TAB_EYEBROW_SUFFIX')['platform-events'],
+    'Eventos de plataforma',
+  );
   assert.equal(readStringMap('ADMIN_TAB_TITLE')['platform-events'], 'Eventos de plataforma');
 });
 
@@ -674,6 +757,9 @@ test('anyone but the superadmin is sent from a reserved tab to the users', () =>
   assert.equal(adminTabRedirect('courses', false), null);
   assert.equal(adminTabRedirect(null, false), 'users');
   assert.equal(adminTabRedirect(null, true), 'users');
-  assert.match(adminSource, /adminTabRedirect\(this\.route\.snapshot\.queryParamMap\.get\('tab'\), this\.auth\.isSuperAdmin\(\)\)/);
+  assert.match(
+    adminSource,
+    /adminTabRedirect\(\s*this\.route\.snapshot\.queryParamMap\.get\('tab'\),\s*this\.auth\.isSuperAdmin\(\),?\s*\)/,
+  );
   assert.match(adminSource, /queryParams: \{ tab: redirect \}, replaceUrl: true/);
 });

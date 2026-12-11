@@ -54,7 +54,7 @@ export function createRequestGate(): RequestGate {
   return {
     start: () => ++latest,
     current: () => latest,
-    isCurrent: ticket => ticket === latest,
+    isCurrent: (ticket) => ticket === latest,
   };
 }
 
@@ -104,7 +104,10 @@ export function platformAuditEventsUrl(
 // with an empty list, and an empty list does not say what was wrong. The
 // rule only reads the two ends of the range, so every list of the trail can
 // ask for it.
-export function platformDateRangeError(filters: { dateFrom: string | null; dateTo: string | null }): string | null {
+export function platformDateRangeError(filters: {
+  dateFrom: string | null;
+  dateTo: string | null;
+}): string | null {
   if (!filters.dateFrom || !filters.dateTo) return null;
   if (filters.dateFrom > filters.dateTo) {
     return 'La fecha "Desde" no puede ser posterior a "Hasta".';

@@ -8,15 +8,39 @@
 This project has **no unit test suite** (no `*.spec.ts` under `src/`, no test
 builder in `angular.json`). Browser tests run with **Playwright Test**
 (`@playwright/test`, specs in `e2e/`) — see "Level 4" below; source-level
-checks live in `tests/*.test.mjs` (`node --test`).
+checks live in `tests/*.test.mjs` and run with
+`node --test tests/*.test.mjs`.
 `.harness.json`'s `verify_command` is intentionally left **empty** until a
 real test framework is added — `init.sh` will skip verification with a
-`[WARN]`, not a failure. Until then, "verified" means Level 1 (build) +
-Level 3 (manual smoke test) below, not an automated pass. Don't claim a
-feature is fully verified on build success alone — say explicitly that it
-was build-checked and manually smoke-tested, not unit-tested.
+`[WARN]`, not a failure. Until then, "verified" means Level 0 (lint +
+format) + Level 1 (build) + Level 3 (manual smoke test) below, not an
+automated pass. Don't claim a feature is fully verified on build success
+alone — say explicitly that it was build-checked and manually smoke-tested,
+not unit-tested.
 
 ## Verification Levels
+
+### Level 0 — Lint and format (mandatory)
+
+```bash
+pnpm lint          # angular-eslint: TypeScript + Angular template rules
+pnpm format:check  # Prettier: must report every file already formatted
+```
+
+`pnpm lint` runs angular-eslint over the whole repo: the TypeScript rules
+and the Angular template rules (recommended + accessibility), the inline
+`template:` blocks of every component included. It must end with **0
+errors**. Warnings are allowed, but only the three warn-level rules listed
+in `docs/conventions.md` (the two click/keyboard template rules and
+`no-explicit-any`) — any other warning is a new debt and has to be fixed
+or, if it is legitimate, promoted to a documented warn-level rule.
+
+`pnpm format:check` must report that every file already uses the Prettier
+style; run `pnpm format` to fix it. The formatter settings in force are
+single quotes, semicolons, `printWidth: 100` and `trailingComma: "all"`.
+
+Both commands are part of the "final check" below: a change is not ready
+while `pnpm lint` reports an error or `pnpm format:check` is dirty.
 
 ### Level 1 — Build check (mandatory, stands in for unit tests today)
 
@@ -182,7 +206,10 @@ function in the same file — don't let the smoke fall back to an empty
 ## Final Check Before Closing
 
 ```bash
-./init.sh   # must end with [OK] Environment ready
+./init.sh        # must end with [OK] Environment ready
+pnpm lint        # must end with 0 errors
+pnpm format:check # must report every file already formatted
+pnpm run build   # must succeed
 ```
 
 `init.sh`'s verification step will `[WARN]` (not fail) since

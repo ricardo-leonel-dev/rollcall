@@ -49,11 +49,13 @@ export const DATA_EVENT_LABELS: Record<string, string> = {
 };
 
 export function auditEventLabel(eventType: string): string {
-  return AUDIT_EVENT_LABELS[eventType]
-    ?? ACCESS_EVENT_LABELS[eventType]
-    ?? USER_EVENT_LABELS[eventType]
-    ?? DATA_EVENT_LABELS[eventType]
-    ?? 'Evento de auditoría';
+  return (
+    AUDIT_EVENT_LABELS[eventType] ??
+    ACCESS_EVENT_LABELS[eventType] ??
+    USER_EVENT_LABELS[eventType] ??
+    DATA_EVENT_LABELS[eventType] ??
+    'Evento de auditoría'
+  );
 }
 
 // Why an attempt was refused: the code of the backend said in its own words.
@@ -94,9 +96,8 @@ export function auditAccessDetails(event: AuditEventItem): AuditAccessDetail[] {
 
   const payload = event.payload ?? {};
   const attemptedName = payload['username'];
-  const attempted = typeof attemptedName === 'string' && attemptedName.trim()
-    ? attemptedName
-    : event.actorUsername;
+  const attempted =
+    typeof attemptedName === 'string' && attemptedName.trim() ? attemptedName : event.actorUsername;
 
   const details: AuditAccessDetail[] = [{ label: 'Usuario', value: textOrDash(attempted) }];
 
@@ -162,9 +163,7 @@ export const ENTITY_FIELD_LABELS: Record<string, Record<string, string>> = {
 };
 
 export function auditFieldLabel(field: string, entityType?: string): string {
-  return ENTITY_FIELD_LABELS[entityType ?? '']?.[field]
-    ?? AUDIT_FIELD_LABELS[field]
-    ?? field;
+  return ENTITY_FIELD_LABELS[entityType ?? '']?.[field] ?? AUDIT_FIELD_LABELS[field] ?? field;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -178,13 +177,17 @@ export function auditValue(value: unknown): string {
   if (typeof value === 'number') return String(value);
   if (typeof value === 'string') {
     if (DATE_RE.test(value)) {
-      return new Date(value + 'T00:00:00').toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      return new Date(value + 'T00:00:00').toLocaleDateString('es-EC', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      });
     }
     if (DATETIME_RE.test(value)) return auditDateTime(value);
     return value;
   }
   if (Array.isArray(value)) {
-    const parts = value.map(v => auditValue(v)).filter(v => v !== '—');
+    const parts = value.map((v) => auditValue(v)).filter((v) => v !== '—');
     return parts.length ? parts.join(', ') : '—';
   }
   return String(value);
@@ -206,7 +209,7 @@ export interface AuditChangeSummary {
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : null;
 }
 
@@ -234,7 +237,7 @@ export interface AuditChangeOptions {
 function labeledValue(value: unknown, labels: Record<string, string> | undefined): unknown {
   if (!labels) return value;
   if (Array.isArray(value)) {
-    return value.map(item => {
+    return value.map((item) => {
       const label = labels[String(item)];
       return label !== undefined ? label : item;
     });
@@ -271,9 +274,9 @@ export function auditChangeSummary(
     return {
       kind: 'created',
       changes: Object.keys(after ?? {})
-        .filter(field => !hidden.includes(field))
-        .filter(field => after![field] !== null && after![field] !== undefined)
-        .map(field => ({
+        .filter((field) => !hidden.includes(field))
+        .filter((field) => after![field] !== null && after![field] !== undefined)
+        .map((field) => ({
           field,
           label: auditFieldLabel(field, entityType),
           before: null,
@@ -286,9 +289,9 @@ export function auditChangeSummary(
     return {
       kind: 'deleted',
       changes: Object.keys(before)
-        .filter(field => !hidden.includes(field))
-        .filter(field => before[field] !== null && before[field] !== undefined)
-        .map(field => ({
+        .filter((field) => !hidden.includes(field))
+        .filter((field) => before[field] !== null && before[field] !== undefined)
+        .map((field) => ({
           field,
           label: auditFieldLabel(field, entityType),
           before: value(field, before[field]),
@@ -299,9 +302,11 @@ export function auditChangeSummary(
 
   const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])];
   const changes: AuditChange[] = fields
-    .filter(field => !hiddenInUpdate.includes(field))
-    .filter(field => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null))
-    .map(field => ({
+    .filter((field) => !hiddenInUpdate.includes(field))
+    .filter(
+      (field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null),
+    )
+    .map((field) => ({
       field,
       label: auditFieldLabel(field, entityType),
       before: value(field, before[field] ?? null),
@@ -326,14 +331,22 @@ export function auditDateTime(occurredAt: string): string {
   const at = new Date(occurredAt);
   if (Number.isNaN(at.getTime())) return occurredAt;
   return at.toLocaleString('es-EC', {
-    day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
 // The trail of one enrollment. The trail is read backwards: the cursor of
 // the last page says where the next one starts, and it is left out of the
 // first page, which has nothing before it.
-export function auditEventsUrl(enrollmentId: number, beforeId: number | null, limit: number): string {
+export function auditEventsUrl(
+  enrollmentId: number,
+  beforeId: number | null,
+  limit: number,
+): string {
   const params = [`enrollment_id=${enrollmentId}`, `limit=${limit}`];
   if (beforeId !== null) params.push(`before_id=${beforeId}`);
   return `/api/audit-events?${params.join('&')}`;
@@ -372,14 +385,19 @@ export const USER_CHANGE_EVENT_TYPES: readonly string[] = [
 export const USER_ACCESS_EVENT_TYPES: readonly string[] = ['LoginSucceeded', 'LoginFailed'];
 
 function userTypeOptions(eventTypes: readonly string[]): EventTypeOption[] {
-  return [USER_EVENT_TYPE_ALL, ...eventTypes.map(value => ({ value, label: auditEventLabel(value) }))];
+  return [
+    USER_EVENT_TYPE_ALL,
+    ...eventTypes.map((value) => ({ value, label: auditEventLabel(value) })),
+  ];
 }
 
 // The list of changes offers the events of an account and nothing else.
-export const USER_CHANGES_TYPE_OPTIONS: EventTypeOption[] = userTypeOptions(USER_CHANGE_EVENT_TYPES);
+export const USER_CHANGES_TYPE_OPTIONS: EventTypeOption[] =
+  userTypeOptions(USER_CHANGE_EVENT_TYPES);
 
 // The list of accesses offers the logins of an account.
-export const USER_ACCESSES_TYPE_OPTIONS: EventTypeOption[] = userTypeOptions(USER_ACCESS_EVENT_TYPES);
+export const USER_ACCESSES_TYPE_OPTIONS: EventTypeOption[] =
+  userTypeOptions(USER_ACCESS_EVENT_TYPES);
 
 // The list of activity offers the events a user can be the actor of, grouped
 // by the area they belong to. The accesses are not here: they have their
@@ -387,33 +405,43 @@ export const USER_ACCESSES_TYPE_OPTIONS: EventTypeOption[] = userTypeOptions(USE
 export const USER_ACTIVITY_TYPE_GROUPS: EventTypeGroup[] = [
   {
     label: 'Faltas',
-    options: ['AbsenceRecorded', 'AbsenceUpdated', 'AbsenceDeleted']
-      .map(value => ({ value, label: auditEventLabel(value) })),
+    options: ['AbsenceRecorded', 'AbsenceUpdated', 'AbsenceDeleted'].map((value) => ({
+      value,
+      label: auditEventLabel(value),
+    })),
   },
   {
     label: 'Justificaciones',
-    options: ['JustificationCreated', 'JustificationUpdated', 'JustificationDeleted']
-      .map(value => ({ value, label: auditEventLabel(value) })),
+    options: ['JustificationCreated', 'JustificationUpdated', 'JustificationDeleted'].map(
+      (value) => ({ value, label: auditEventLabel(value) }),
+    ),
   },
   {
     label: 'Citaciones',
-    options: ['CitationCreated', 'CitationUpdated', 'CitationClosed', 'CitationDeleted']
-      .map(value => ({ value, label: auditEventLabel(value) })),
+    options: ['CitationCreated', 'CitationUpdated', 'CitationClosed', 'CitationDeleted'].map(
+      (value) => ({ value, label: auditEventLabel(value) }),
+    ),
   },
   {
     label: 'Matrículas y retiros',
     options: [
-      'EnrollmentCreated', 'EnrollmentUpdated', 'EnrollmentDeleted',
-      'StudentWithdrawn', 'StudentReinstated', 'WithdrawalVisibilityChanged',
-    ].map(value => ({ value, label: auditEventLabel(value) })),
+      'EnrollmentCreated',
+      'EnrollmentUpdated',
+      'EnrollmentDeleted',
+      'StudentWithdrawn',
+      'StudentReinstated',
+      'WithdrawalVisibilityChanged',
+    ].map((value) => ({ value, label: auditEventLabel(value) })),
   },
   {
     label: 'Usuarios',
-    options: USER_CHANGE_EVENT_TYPES.map(value => ({ value, label: auditEventLabel(value) })),
+    options: USER_CHANGE_EVENT_TYPES.map((value) => ({ value, label: auditEventLabel(value) })),
   },
   {
     label: 'Datos',
-    options: ['ExcelExported', 'RosterImported']
-      .map(value => ({ value, label: auditEventLabel(value) })),
+    options: ['ExcelExported', 'RosterImported'].map((value) => ({
+      value,
+      label: auditEventLabel(value),
+    })),
   },
 ];

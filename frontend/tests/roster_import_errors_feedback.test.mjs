@@ -131,7 +131,8 @@ test('an import with errors is not announced as a success', () => {
 test('the toast of an import with errors counts the errors it found', () => {
   assert.match(rosterImportFeedback(failedImport).toastMessage, /2 errores/);
   assert.match(
-    rosterImportFeedback({ ...cleanImport, errors: ['Row 9: El apellido está vacío'] }).toastMessage,
+    rosterImportFeedback({ ...cleanImport, errors: ['Row 9: El apellido está vacío'] })
+      .toastMessage,
     /1 error/,
   );
 });
@@ -179,14 +180,14 @@ test('the panel of the import takes the tone of the answer', () => {
 });
 
 test('the panel of the import shows the heading and the icon of the answer', () => {
-  assert.match(panel, /\{\{importFeedback\(\)\.heading\}\}/);
-  assert.match(panel, /\{\{importFeedback\(\)\.icon\}\}/);
+  assert.match(panel, /\{\{\s*importFeedback\(\)\.heading\s*\}\}/);
+  assert.match(panel, /\{\{\s*importFeedback\(\)\.icon\s*\}\}/);
 });
 
 test('the panel of the import lists the messages of the answer', () => {
   assert.match(panel, /@if \(importFeedback\(\)\.errors\.length > 0\) \{/);
   assert.match(panel, /@for \(message of importFeedback\(\)\.errors; track \$index\) \{/);
-  assert.match(panel, /\{\{message\}\}/);
+  assert.match(panel, /\{\{\s*message\s*\}\}/);
 });
 
 test('the panel of the import does not hardcode the green box of a completed import', () => {
@@ -233,7 +234,11 @@ test('the six counters of the import read the answer of the import', () => {
     'enrollmentsUpdated',
     'guardiansUpdated',
   ]) {
-    assert.match(panel, new RegExp(`\\{\\{result\\.${counter}\\}\\}`), `${counter} is read from the answer`);
+    assert.match(
+      panel,
+      new RegExp(`\\{\\{\\s*result\\.${counter}\\s*\\}\\}`),
+      `${counter} is read from the answer`,
+    );
   }
 });
 

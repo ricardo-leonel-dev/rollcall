@@ -56,7 +56,10 @@ export type WithdrawalFormError =
   | 'reason_required'
   | 'notes_too_long';
 
-export const WITHDRAWAL_FORM_ERROR_MESSAGES: Record<Exclude<WithdrawalFormError, 'reason_required'>, string> = {
+export const WITHDRAWAL_FORM_ERROR_MESSAGES: Record<
+  Exclude<WithdrawalFormError, 'reason_required'>,
+  string
+> = {
   year_not_started: 'El año lectivo aún no ha comenzado.',
   date_required: 'La fecha de retiro es obligatoria.',
   date_future: 'La fecha de retiro no puede ser futura.',
@@ -156,7 +159,10 @@ export function withdrawalErrorOutcome(err: unknown): WithdrawalErrorOutcome {
   const message = (err as { error?: { error?: string } } | null)?.error?.error;
 
   if (status === 404) {
-    return { message: 'La matrícula ya no existe o no pertenece a tus cursos.', closeAndReload: true };
+    return {
+      message: 'La matrícula ya no existe o no pertenece a tus cursos.',
+      closeAndReload: true,
+    };
   }
   if (status === 409) {
     return { message: message ?? 'La matrícula ya está retirada', closeAndReload: true };
@@ -164,14 +170,20 @@ export function withdrawalErrorOutcome(err: unknown): WithdrawalErrorOutcome {
   if ((status === 400 || status === 403) && message) {
     return { message, closeAndReload: false };
   }
-  return { message: 'No se pudo retirar al estudiante. Intenta nuevamente.', closeAndReload: false };
+  return {
+    message: 'No se pudo retirar al estudiante. Intenta nuevamente.',
+    closeAndReload: false,
+  };
 }
 
 // ----- The screen of the withdrawn students -----
 
 export type WithdrawalStatusFilter = 'active' | 'reverted' | 'all';
 
-export const WITHDRAWAL_STATUS_OPTIONS: readonly { value: WithdrawalStatusFilter; label: string }[] = [
+export const WITHDRAWAL_STATUS_OPTIONS: readonly {
+  value: WithdrawalStatusFilter;
+  label: string;
+}[] = [
   { value: 'active', label: 'Retirados' },
   { value: 'reverted', label: 'Reincorporados' },
   { value: 'all', label: 'Todos' },
@@ -206,7 +218,7 @@ export function buildWithdrawalListQuery(filters: WithdrawalListFilters): string
 }
 
 export function statsVisibilityLabel(value: StatsVisibility): string {
-  return STATS_VISIBILITY_OPTIONS.find(o => o.value === value)?.label ?? value;
+  return STATS_VISIBILITY_OPTIONS.find((o) => o.value === value)?.label ?? value;
 }
 
 // A deleted reason still shows up in the filter of the withdrawn students, so
@@ -253,9 +265,10 @@ export function filterWithdrawals<T extends Pick<WithdrawalItem, 'studentName' |
 ): T[] {
   const query = term.trim().toLowerCase();
   if (!query) return [...items];
-  return items.filter(item =>
-    item.studentName.toLowerCase().includes(query)
-    || (item.idNumber ?? '').toLowerCase().includes(query),
+  return items.filter(
+    (item) =>
+      item.studentName.toLowerCase().includes(query) ||
+      (item.idNumber ?? '').toLowerCase().includes(query),
   );
 }
 
@@ -270,7 +283,10 @@ export function withdrawalListErrorMessage(err: unknown): string {
 // A withdrawal that is gone or already reincorporated leaves the list, so the
 // list is read again. A rejected request keeps the dialog open with what the
 // user chose.
-export function withdrawalMutationErrorOutcome(err: unknown, fallback: string): WithdrawalErrorOutcome {
+export function withdrawalMutationErrorOutcome(
+  err: unknown,
+  fallback: string,
+): WithdrawalErrorOutcome {
   const status = (err as { status?: number } | null)?.status;
   const message = (err as { error?: { error?: string } } | null)?.error?.error;
 
@@ -313,9 +329,7 @@ export function buildWithdrawalStatsQuery(filters: WithdrawalStatsFilters): stri
 
 export function withdrawalStatsUrl(filters: WithdrawalStatsFilters): string {
   const query = buildWithdrawalStatsQuery(filters);
-  return query
-    ? `/api/student-withdrawals/stats?${query}`
-    : '/api/student-withdrawals/stats';
+  return query ? `/api/student-withdrawals/stats?${query}` : '/api/student-withdrawals/stats';
 }
 
 // The share of a reason in the total, as a whole percent. The percents do not
@@ -353,17 +367,19 @@ export function withdrawalStatsCaption(
 ): string | null {
   const parts: string[] = [];
 
-  const year = sources.years.find(y => y.id === filters.academicYearId);
+  const year = sources.years.find((y) => y.id === filters.academicYearId);
   if (year) parts.push(year.name);
 
-  const course = sources.courses.find(c => c.id === filters.courseId);
+  const course = sources.courses.find((c) => c.id === filters.courseId);
   if (course) parts.push(course.name);
 
-  const reason = sources.reasons?.find(r => r.id === filters.reasonId);
+  const reason = sources.reasons?.find((r) => r.id === filters.reasonId);
   if (reason) parts.push(withdrawalReasonLabel(reason));
 
   if (filters.dateFrom && filters.dateTo) {
-    parts.push(`Del ${formatWithdrawalDate(filters.dateFrom)} al ${formatWithdrawalDate(filters.dateTo)}`);
+    parts.push(
+      `Del ${formatWithdrawalDate(filters.dateFrom)} al ${formatWithdrawalDate(filters.dateTo)}`,
+    );
   } else if (filters.dateFrom) {
     parts.push(`Desde ${formatWithdrawalDate(filters.dateFrom)}`);
   } else if (filters.dateTo) {

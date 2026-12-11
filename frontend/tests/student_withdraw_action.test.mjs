@@ -24,13 +24,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const FE_ROOT = resolve(__dirname, '..');
 
 const managementSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/students/student-management.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/students/student-management.component.ts'),
+  'utf8',
 );
 const historySource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/students/student-history.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/students/student-history.component.ts'),
+  'utf8',
 );
 const absencesSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/absences/absences.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/absences/absences.component.ts'),
+  'utf8',
 );
 
 // One method of a component, read from its signature to the end of its body.
@@ -53,9 +56,9 @@ function readMenuBlock(source, marker) {
 
 // The input of the date, read from its tag.
 function readDateInput(source) {
-  const start = source.indexOf('<input matInput');
+  const start = source.indexOf('<input');
   assert.notEqual(start, -1, 'the date input exists');
-  const end = source.indexOf('>', start);
+  const end = source.indexOf('/>', start);
   assert.notEqual(end, -1, 'the date input is closed');
   return source.slice(start, end);
 }
@@ -63,9 +66,9 @@ function readDateInput(source) {
 // ----- The rows keep the numbers and the actions they have today -----
 
 test('the roster numbers are shown exactly as the backend stores them', () => {
-  assert.match(managementSource, /\{\{e\.rosterNumber\}\}/);
-  assert.match(historySource, /\{\{e\.rosterNumber\}\}/);
-  assert.match(absencesSource, /\{\{e\.rosterNumber\}\}/);
+  assert.match(managementSource, /\{\{\s*e\.rosterNumber\s*\}\}/);
+  assert.match(historySource, /\{\{\s*e\.rosterNumber\s*\}\}/);
+  assert.match(absencesSource, /\{\{\s*e\.rosterNumber\s*\}\}/);
 
   for (const source of [managementSource, historySource, absencesSource]) {
     assert.doesNotMatch(source, /\$index/);
@@ -92,14 +95,14 @@ test('clicking a row opens the student detail', () => {
   assert.match(managementSource, /<tr style="cursor:pointer" \(click\)="openDetail\(e, 'view'\)">/);
   assert.match(
     managementSource,
-    /<div class="card" style="cursor:pointer;padding:14px 16px" \(click\)="openDetail\(e, 'view'\)">/,
+    /<div\s+class="card"\s+style="cursor:pointer;padding:14px 16px"\s+\(click\)="openDetail\(e, 'view'\)"\s*>/,
   );
 });
 
 test('deleting a student keeps its confirmation, url, toast and reload', () => {
   const handler = readMethod(managementSource, 'deleteStudent(e: Enrollment)');
 
-  assert.match(handler, /this\.dialog\.open\(ConfirmDialogComponent, \{/);
+  assert.match(handler, /this\.dialog\s*\.open\(ConfirmDialogComponent, \{/);
   assert.match(handler, /title: 'Eliminar estudiante'/);
   assert.match(handler, /message: STUDENT_DELETE_CONFIRM_MESSAGE/);
   assert.match(handler, /if \(!ok\) return;/);
@@ -184,8 +187,14 @@ test('the year that has not started yet has no valid day to pick', () => {
 
 test('the date of the withdrawal is required, unless the year has not started yet', () => {
   assert.equal(withdrawalDateRequired(openBounds), true);
-  assert.equal(withdrawalDateRequired({ min: null, max: '2026-11-18', defaultDate: '2026-11-18' }), true);
-  assert.equal(withdrawalDateRequired({ min: '2026-09-01', max: '2026-08-01', defaultDate: null }), false);
+  assert.equal(
+    withdrawalDateRequired({ min: null, max: '2026-11-18', defaultDate: '2026-11-18' }),
+    true,
+  );
+  assert.equal(
+    withdrawalDateRequired({ min: '2026-09-01', max: '2026-08-01', defaultDate: null }),
+    false,
+  );
 });
 
 const validationCases = [
@@ -262,10 +271,7 @@ for (const { name, form, bounds, today, expected } of validationCases) {
 
 test('the observations of exactly the allowed length are accepted', () => {
   const notes = 'x'.repeat(NOTES_MAX_LENGTH);
-  assert.equal(
-    validateWithdrawalForm({ ...validForm, notes }, openBounds, '2026-11-18'),
-    null,
-  );
+  assert.equal(validateWithdrawalForm({ ...validForm, notes }, openBounds, '2026-11-18'), null);
 });
 
 test('each problem of the form has its own message', () => {
@@ -352,7 +358,10 @@ const errorCases = [
   {
     name: 'a rejected value keeps the backend message and the dialog open',
     err: { status: 400, error: { error: 'La fecha de retiro debe estar dentro del año lectivo' } },
-    expected: { message: 'La fecha de retiro debe estar dentro del año lectivo', closeAndReload: false },
+    expected: {
+      message: 'La fecha de retiro debe estar dentro del año lectivo',
+      closeAndReload: false,
+    },
   },
   {
     name: 'a forbidden request keeps the backend message and the dialog open',
@@ -362,7 +371,10 @@ const errorCases = [
   {
     name: 'a missing enrollment says so in Spanish and reloads',
     err: { status: 404, error: { error: 'Enrollment not found' } },
-    expected: { message: 'La matrícula ya no existe o no pertenece a tus cursos.', closeAndReload: true },
+    expected: {
+      message: 'La matrícula ya no existe o no pertenece a tus cursos.',
+      closeAndReload: true,
+    },
   },
   {
     name: 'an already withdrawn enrollment says so and reloads',
@@ -377,12 +389,18 @@ const errorCases = [
   {
     name: 'a server failure falls back to a generic message',
     err: { status: 500, error: { error: 'boom' } },
-    expected: { message: 'No se pudo retirar al estudiante. Intenta nuevamente.', closeAndReload: false },
+    expected: {
+      message: 'No se pudo retirar al estudiante. Intenta nuevamente.',
+      closeAndReload: false,
+    },
   },
   {
     name: 'a rejected value without a message falls back to a generic message',
     err: { status: 400 },
-    expected: { message: 'No se pudo retirar al estudiante. Intenta nuevamente.', closeAndReload: false },
+    expected: {
+      message: 'No se pudo retirar al estudiante. Intenta nuevamente.',
+      closeAndReload: false,
+    },
   },
 ];
 
@@ -428,18 +446,19 @@ test('the Retirar item appears in both row menus, between Editar and Eliminar', 
 // ----- The dialog that asks how the student leaves -----
 
 const dialogSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/students/student-withdraw-dialog.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/students/student-withdraw-dialog.component.ts'),
+  'utf8',
 );
 
 test('the dialog asks the backend for the reasons when it opens', () => {
   assert.match(dialogSource, /withdrawalReasonsUrl\(\)/);
-  assert.match(dialogSource, /\.filter\(r => r\.isActive\)/);
+  assert.match(dialogSource, /\.filter\(\(r\) => r\.isActive\)/);
 });
 
 test('the dialog says when there is no reason to pick', () => {
   assert.match(
     dialogSource,
-    /No hay motivos de retiro activos\. Un administrador puede registrarlos en Administración > Motivos de retiro\./,
+    /No hay motivos de retiro activos\. Un administrador puede registrarlos en Administración\s*>\s*Motivos de retiro\./,
   );
 });
 
@@ -456,7 +475,10 @@ test('the reason select shows only while reasons load or when there are active r
 });
 
 test('the reason field is rendered under the select visibility rule', () => {
-  assert.match(dialogSource, /@if \(showReasonSelect\(\)\) \{\s*<mat-form-field[^>]*>\s*<mat-label>Motivo<\/mat-label>/);
+  assert.match(
+    dialogSource,
+    /@if \(showReasonSelect\(\)\) \{\s*<mat-form-field[^>]*>\s*<mat-label>Motivo<\/mat-label>/,
+  );
 });
 
 test('the date picker only offers the days of the academic year', () => {
@@ -488,12 +510,18 @@ test('a missing date tells the user that the date is obligatory', () => {
   // A field only shows its message while its control is in an error state, so
   // the date has to carry the validator that makes an empty date invalid.
   assert.match(dateInput, /\[required\]="dateRequired\(\)"/);
-  assert.match(dialogSource, /readonly dateRequired = computed\(\(\) => withdrawalDateRequired\(this\.bounds\)\)/);
+  assert.match(
+    dialogSource,
+    /readonly dateRequired = computed\(\(\) => withdrawalDateRequired\(this\.bounds\)\)/,
+  );
 
   // And the field has to show that error right away, without waiting for the
   // user to leave it.
   assert.match(dateInput, /\[errorStateMatcher\]="dateErrorState"/);
-  const matcher = readMethod(dialogSource, 'isErrorState(control: AbstractControl | null): boolean');
+  const matcher = readMethod(
+    dialogSource,
+    'isErrorState(control: AbstractControl | null): boolean',
+  );
   assert.match(matcher, /return !!control && control\.invalid && this\.hasMessage\(\);/);
   assert.doesNotMatch(matcher, /touched/);
 });
@@ -508,12 +536,18 @@ test('the Retirar button stays disabled while the form is not ready', () => {
 test('the withdrawal asks for confirmation before it happens', () => {
   const submit = readMethod(dialogSource, 'async submit(): Promise<void>');
 
-  assert.match(submit, /this\.dialog\.open\(ConfirmDialogComponent, \{/);
+  assert.match(submit, /this\.dialog\s*\.open\(ConfirmDialogComponent, \{/);
   assert.match(submit, /title: 'Retirar estudiante'/);
   assert.match(submit, /confirmLabel: 'Retirar'/);
   assert.match(submit, /icon: 'person_remove'/);
-  assert.match(submit, /¿Retirar a \$\{this\.data\.enrollment\.fullName\} de \$\{this\.data\.enrollment\.course\} con fecha \$\{formatWithdrawalDate\(dateStr\)\}/);
-  assert.match(submit, /Dejará de aparecer en la nómina y sus registros se mostrarán según la visibilidad elegida\./);
+  assert.match(
+    submit,
+    /¿Retirar a \$\{this\.data\.enrollment\.fullName\} de \$\{this\.data\.enrollment\.course\} con fecha \$\{formatWithdrawalDate\(dateStr\)\}/,
+  );
+  assert.match(
+    submit,
+    /Dejará de aparecer en la nómina y sus registros se mostrarán según la visibilidad elegida\./,
+  );
 });
 
 test('a cancelled confirmation leaves the student enrolled', () => {
@@ -565,8 +599,14 @@ test('a failed withdrawal shows what went wrong', () => {
 test('the screen reloads the roster after the withdrawal', () => {
   const handler = readMethod(managementSource, 'openWithdraw(e: Enrollment)');
 
-  assert.match(handler, /this\.academicYearContext\.years\(\)\.find\(y => y\.id === e\.academicYearId\) \?\? null/);
-  assert.match(handler, /this\.dialog\.open\(StudentWithdrawDialogComponent, \{/);
+  assert.match(
+    handler,
+    /this\.academicYearContext\.years\(\)\.find\(\(y\) => y\.id === e\.academicYearId\) \?\? null/,
+  );
+  assert.match(handler, /this\.dialog\s*\.open\(StudentWithdrawDialogComponent, \{/);
   assert.match(handler, /data: \{ enrollment: e, year \}/);
-  assert.match(handler, /if \(result === 'withdrawn' \|\| result === 'stale'\) await this\.load\(\);/);
+  assert.match(
+    handler,
+    /if \(result === 'withdrawn' \|\| result === 'stale'\) await this\.load\(\);/,
+  );
 });

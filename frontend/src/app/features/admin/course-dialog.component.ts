@@ -19,28 +19,37 @@ export interface CourseDialogData {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule],
+  imports: [
+    FormsModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatButtonModule,
+  ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">{{data.mode === 'edit' ? 'Editar curso' : 'Nuevo curso'}}</h2>
+    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+      {{ data.mode === 'edit' ? 'Editar curso' : 'Nuevo curso' }}
+    </h2>
     <mat-dialog-content>
       <mat-form-field appearance="outline" style="width:100%;margin-top:4px">
         <mat-label>Nombre completo</mat-label>
-        <input matInput [(ngModel)]="fullName" placeholder="Ej: DÉCIMO">
+        <input matInput [(ngModel)]="fullName" placeholder="Ej: DÉCIMO" />
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
         <mat-label>Nombre abreviado</mat-label>
-        <input matInput [(ngModel)]="name" placeholder="Ej: 10MO BS">
+        <input matInput [(ngModel)]="name" placeholder="Ej: 10MO BS" />
       </mat-form-field>
       <div style="display:flex;gap:12px">
         <mat-form-field appearance="outline" style="flex:1">
           <mat-label>Paralelo</mat-label>
-          <input matInput [(ngModel)]="section" placeholder="Ej: A">
+          <input matInput [(ngModel)]="section" placeholder="Ej: A" />
         </mat-form-field>
         <mat-form-field appearance="outline" style="flex:1">
           <mat-label>Jornada</mat-label>
           <mat-select [(ngModel)]="shift">
             @for (opt of shiftOptions; track opt.value) {
-              <mat-option [value]="opt.value">{{opt.label}}</mat-option>
+              <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -49,7 +58,7 @@ export interface CourseDialogData {
     <mat-dialog-actions align="end">
       <button mat-button (click)="dialogRef.close(false)">Cancelar</button>
       <button mat-flat-button color="primary" (click)="save()" [disabled]="!name || saving()">
-        {{data.mode === 'edit' ? 'Guardar' : 'Crear'}}
+        {{ data.mode === 'edit' ? 'Guardar' : 'Crear' }}
       </button>
     </mat-dialog-actions>
   `,
@@ -71,7 +80,12 @@ export class CourseDialogComponent {
   async save(): Promise<void> {
     if (!this.name) return;
     this.saving.set(true);
-    const payload = { name: this.name, fullName: this.fullName, section: this.section, shift: this.shift };
+    const payload = {
+      name: this.name,
+      fullName: this.fullName,
+      section: this.section,
+      shift: this.shift,
+    };
     try {
       if (this.data.mode === 'edit') {
         await firstValueFrom(this.http.put(`/api/courses/${this.data.course!.id}`, payload));

@@ -13,25 +13,31 @@ export class InstitutionContextService {
 
   private readonly _institutions = signal<Institution[]>([]);
   private readonly _selectedId = signal<number | null>(
-    (() => { const v = localStorage.getItem('selectedInstitutionId'); return v ? +v : null; })()
+    (() => {
+      const v = localStorage.getItem('selectedInstitutionId');
+      return v ? +v : null;
+    })(),
   );
 
   readonly institutions = this._institutions.asReadonly();
-  readonly activeInstitutions = computed(() => this._institutions().filter(i => i.isActive));
+  readonly activeInstitutions = computed(() => this._institutions().filter((i) => i.isActive));
   readonly selectedId = this._selectedId.asReadonly();
   readonly selected = computed(
-    () => this._institutions().find(i => i.id === this._selectedId()) ?? null
+    () => this._institutions().find((i) => i.id === this._selectedId()) ?? null,
   );
   readonly selectedName = computed(() => this.selected()?.name ?? null);
 
   async loadInstitutions(): Promise<void> {
     const list = await firstValueFrom(this.http.get<Institution[]>('/api/institutions'));
     this._institutions.set(list);
-    const current = list.find(i => i.id === this._selectedId());
+    const current = list.find((i) => i.id === this._selectedId());
     if (!current || !current.isActive) {
-      const active = list.filter(i => i.isActive);
+      const active = list.filter((i) => i.isActive);
       if (active.length) this.select(active[0].id);
-      else { localStorage.removeItem('selectedInstitutionId'); this._selectedId.set(null); }
+      else {
+        localStorage.removeItem('selectedInstitutionId');
+        this._selectedId.set(null);
+      }
     }
   }
 

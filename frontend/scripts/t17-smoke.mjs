@@ -73,7 +73,9 @@ async function waitForCardCount(locator, expectedCount, timeoutMs = 3000) {
 // pass; the extra 100ms is slack for anything genuinely async (e.g. a
 // microtask queued by a directive).
 async function settle(page) {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
   await page.waitForTimeout(100);
 }
 
@@ -88,7 +90,11 @@ async function apiFetch(token, institutionId, path, opts = {}) {
     },
   });
   let body = null;
-  try { body = await res.json(); } catch { /* 204 or empty body */ }
+  try {
+    body = await res.json();
+  } catch {
+    /* 204 or empty body */
+  }
   return { status: res.status, body };
 }
 
@@ -98,7 +104,7 @@ async function main() {
   let institutionId = null;
   let realYearId = null;
   let smokeYearId = null;
-  let deletedQuarterId = null; // "Tercer Trimestre" from the smoke year, deleted in step (iii)
+  let deletedQuarterId; // "Tercer Trimestre" from the smoke year, deleted in step (iii)
   const results = {};
 
   try {
@@ -108,16 +114,30 @@ async function main() {
     // UTC midnight; on a host with a negative UTC offset, reading it back via
     // local getDate()/getMonth()/getFullYear() would silently roll the date
     // back one day. Pinning the browser context to UTC keeps typed dates exact.
-    const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, timezoneId: 'UTC' });
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 960 },
+      timezoneId: 'UTC',
+    });
     const page = await context.newPage();
     page.on('pageerror', (e) => record('pageerror', { message: e.message }));
-    page.on('console', (msg) => { if (msg.type() === 'error') record('console.error', { text: msg.text() }); });
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') record('console.error', { text: msg.text() });
+    });
     page.on('response', async (response) => {
       const url = response.url();
       if (url.includes('/api/quarters') || url.includes('/api/academic-years')) {
         let body = null;
-        try { body = await response.json(); } catch { /* ignore */ }
-        record('network', { method: response.request().method(), url, status: response.status(), body });
+        try {
+          body = await response.json();
+        } catch {
+          /* ignore */
+        }
+        record('network', {
+          method: response.request().method(),
+          url,
+          status: response.status(),
+          body,
+        });
       }
     });
 
@@ -127,7 +147,9 @@ async function main() {
     await page.locator('input[name="password"]').fill('Admin2026!');
     await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
     await page.waitForURL('**/home', { timeout: 15000 });
-    token = await page.evaluate(() => localStorage.getItem('token') || sessionStorage.getItem('token'));
+    token = await page.evaluate(
+      () => localStorage.getItem('token') || sessionStorage.getItem('token'),
+    );
     record('login-ok', { hasToken: !!token });
 
     // --- Navigate to admin/years; superadmin auto-selects the only active
@@ -143,7 +165,10 @@ async function main() {
     const baselineQuarters = await apiFetch(token, institutionId, '/api/quarters');
     record('baseline-real-data', { years: baselineYears.body, quarters: baselineQuarters.body });
     const realYear = baselineYears.body.find((y) => y.name === REAL_YEAR_NAME);
-    if (!realYear) throw new Error(`Real academic year "${REAL_YEAR_NAME}" not found — aborting before any mutation.`);
+    if (!realYear)
+      throw new Error(
+        `Real academic year "${REAL_YEAR_NAME}" not found — aborting before any mutation.`,
+      );
     realYearId = realYear.id;
 
     // =========================================================
@@ -206,7 +231,10 @@ async function main() {
     await dialog.getByRole('button', { name: /Agregar período/ }).click();
     cards = dialog.locator('.quarter-card');
     const countAfterAdd = await waitForCardCount(cards, initialCount + 1);
-    if (countAfterAdd !== initialCount + 1) throw new Error(`Expected ${initialCount + 1} cards after Agregar período, got ${countAfterAdd}`);
+    if (countAfterAdd !== initialCount + 1)
+      throw new Error(
+        `Expected ${initialCount + 1} cards after Agregar período, got ${countAfterAdd}`,
+      );
     const newIndex = countAfterAdd - 1;
     const newCard = cards.nth(newIndex);
     await newCard.locator('input').nth(0).fill('Periodo Extra');
@@ -220,7 +248,11 @@ async function main() {
     await newCard.locator('input').nth(2).fill('2030-03-31');
     await newCard.locator('input').nth(2).blur();
     await settle(page);
-    record('step-ii-add-fourth-period', { name: 'Periodo Extra', startDate: '2030-01-01', endDate: '2030-03-31' });
+    record('step-ii-add-fourth-period', {
+      name: 'Periodo Extra',
+      startDate: '2030-01-01',
+      endDate: '2030-03-31',
+    });
 
     // (iii) delete a period ("Primer Trimestre", seeded index 0 — see the
     // sequenceNumber-collision note above for why this one and not "Tercer Trimestre")
@@ -254,11 +286,18 @@ async function main() {
       const row = rows.find((r) => r.textContent.includes(rowText));
       if (!row) return null;
       const chipsContainer = row.querySelector('.admin-row-quarters');
-      return { chipsContainerIsChildOfAdminRow: !!chipsContainer, chipCount: row.querySelectorAll('.period-chip').length };
+      return {
+        chipsContainerIsChildOfAdminRow: !!chipsContainer,
+        chipCount: row.querySelectorAll('.period-chip').length,
+      };
     }, SMOKE_YEAR_NAME);
     record('step-iv-chip-dom-location', chipStripInsideAdminRow);
     await page.screenshot({ path: join(OUT_DIR, 't17_smoke_multi_change.png') });
-    results.step_iv = { chipsAfterSave, chipStripInsideAdminRow, pass: chipsAfterSave.length === 3 && chipStripInsideAdminRow?.chipsContainerIsChildOfAdminRow };
+    results.step_iv = {
+      chipsAfterSave,
+      chipStripInsideAdminRow,
+      pass: chipsAfterSave.length === 3 && chipStripInsideAdminRow?.chipsContainerIsChildOfAdminRow,
+    };
 
     // =========================================================
     // Step (v): overlapping dates — client-side + backend 400
@@ -280,7 +319,12 @@ async function main() {
     await settle(page);
     const tercerStartValueAfter = await tercerCard.locator('input').nth(1).inputValue();
     const tercerEndValueAfter = await tercerCard.locator('input').nth(2).inputValue();
-    record('step-v-input-values', { tercerStartValueBefore, tercerEndValueBefore, tercerStartValueAfter, tercerEndValueAfter });
+    record('step-v-input-values', {
+      tercerStartValueBefore,
+      tercerEndValueBefore,
+      tercerStartValueAfter,
+      tercerEndValueAfter,
+    });
 
     const invalidMessages = await dialog.locator('.invalid-msg').allInnerTexts();
     const saveBtn = dialog.getByRole('button', { name: 'Guardar períodos' });
@@ -323,7 +367,9 @@ async function main() {
       const errorToastV = page.locator('.toast-error .message');
       await errorToastV.waitFor({ timeout: 8000 });
       const errorToastVText = await errorToastV.innerText();
-      const tercerHasServerErrorClass = await tercerCard.evaluate((el) => el.classList.contains('server-error'));
+      const tercerHasServerErrorClass = await tercerCard.evaluate((el) =>
+        el.classList.contains('server-error'),
+      );
       const dialogStillOpenV = await dialog.isVisible();
       overlapViaUi = { errorToastVText, tercerHasServerErrorClass, dialogStillOpenV };
       record('step-v-guardar-clicked-despite-overlap-bug', overlapViaUi);
@@ -332,12 +378,21 @@ async function main() {
       // MatSnackBar's exit animation can leave the old toast in the DOM briefly
       // while a subsequent one is queued, and `.toast-error .message` is not
       // otherwise scoped to "the newest" toast.
-      await page.locator('.toast-error .close-btn').click().catch(() => null);
-      await page.locator('.toast-error').waitFor({ state: 'detached', timeout: 3000 }).catch(() => null);
+      await page
+        .locator('.toast-error .close-btn')
+        .click()
+        .catch(() => null);
+      await page
+        .locator('.toast-error')
+        .waitFor({ state: 'detached', timeout: 3000 })
+        .catch(() => null);
     }
     results.step_v_backend_via_ui = overlapViaUi && {
       ...overlapViaUi,
-      pass: overlapViaUi.dialogStillOpenV && overlapViaUi.tercerHasServerErrorClass && /solapan/i.test(overlapViaUi.errorToastVText),
+      pass:
+        overlapViaUi.dialogStillOpenV &&
+        overlapViaUi.tercerHasServerErrorClass &&
+        /solapan/i.test(overlapViaUi.errorToastVText),
     };
 
     // Discard the unsaved/rejected overlapping edit.
@@ -350,7 +405,11 @@ async function main() {
     // evidence and it doesn't touch the real 2026-2027 year).
     const overlapDirect = await apiFetch(token, institutionId, '/api/quarters', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Overlap Direct Test', startDate: '2030-03-01', endDate: '2030-04-01' }),
+      body: JSON.stringify({
+        name: 'Overlap Direct Test',
+        startDate: '2030-03-01',
+        endDate: '2030-04-01',
+      }),
     });
     record('step-v-direct-api-overlap-400', overlapDirect);
     results.step_v_backend_direct = { ...overlapDirect, pass: overlapDirect.status === 400 };
@@ -366,7 +425,10 @@ async function main() {
     const countBeforeDupAdd = await cards.count();
     await dialog.getByRole('button', { name: /Agregar período/ }).click();
     const countAfterDupAdd = await waitForCardCount(cards, countBeforeDupAdd + 1);
-    if (countAfterDupAdd !== countBeforeDupAdd + 1) throw new Error(`Expected ${countBeforeDupAdd + 1} cards after Agregar período, got ${countAfterDupAdd}`);
+    if (countAfterDupAdd !== countBeforeDupAdd + 1)
+      throw new Error(
+        `Expected ${countBeforeDupAdd + 1} cards after Agregar período, got ${countAfterDupAdd}`,
+      );
     const dupIndex = countAfterDupAdd - 1;
     const dupCard = cards.nth(dupIndex);
     await dupCard.locator('input').nth(0).fill('Periodo Extra'); // exact duplicate of an existing name
@@ -406,9 +468,15 @@ async function main() {
     const errorToast = page.locator('.toast-error .message');
     await errorToast.waitFor({ timeout: 8000 });
     const errorToastText = await errorToast.innerText();
-    const dupCardHasServerErrorClass = await dupCard.evaluate((el) => el.classList.contains('server-error'));
+    const dupCardHasServerErrorClass = await dupCard.evaluate((el) =>
+      el.classList.contains('server-error'),
+    );
     const dialogStillOpen = await dialog.isVisible();
-    record('step-vi-duplicate-name-result', { errorToastText, dupCardHasServerErrorClass, dialogStillOpen });
+    record('step-vi-duplicate-name-result', {
+      errorToastText,
+      dupCardHasServerErrorClass,
+      dialogStillOpen,
+    });
     results.step_vi = {
       preNudge,
       postNudge,
@@ -426,7 +494,12 @@ async function main() {
     // Step (vii): delete an already-deleted id -> 404 (direct API;
     // the UI has no affordance to target an id it no longer has loaded)
     // =========================================================
-    const alreadyDeletedResp = await apiFetch(token, institutionId, `/api/quarters/${deletedQuarterId}`, { method: 'DELETE' });
+    const alreadyDeletedResp = await apiFetch(
+      token,
+      institutionId,
+      `/api/quarters/${deletedQuarterId}`,
+      { method: 'DELETE' },
+    );
     record('step-vii-direct-api-delete-already-deleted-404', alreadyDeletedResp);
     results.step_vii = { ...alreadyDeletedResp, pass: alreadyDeletedResp.status === 404 };
 
@@ -462,7 +535,10 @@ async function main() {
       emptyStateText,
       emptyStateChipCount,
       reopenedCardCount,
-      pass: /Sin per.*configurados/i.test(emptyStateText) && emptyStateChipCount === 0 && reopenedCardCount === 1,
+      pass:
+        /Sin per.*configurados/i.test(emptyStateText) &&
+        emptyStateChipCount === 0 &&
+        reopenedCardCount === 1,
     };
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
     await page.waitForSelector('mat-dialog-container', { state: 'detached', timeout: 10000 });
@@ -478,20 +554,30 @@ async function main() {
     // =========================================================
     try {
       if (token && institutionId && realYearId) {
-        const reactivate = await apiFetch(token, institutionId, `/api/academic-years/${realYearId}`, {
-          method: 'PUT',
-          body: JSON.stringify({ isActive: true }),
-        });
+        const reactivate = await apiFetch(
+          token,
+          institutionId,
+          `/api/academic-years/${realYearId}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify({ isActive: true }),
+          },
+        );
         record('cleanup-reactivate-real-year', reactivate);
       }
       if (token && institutionId && smokeYearId) {
-        const del = await apiFetch(token, institutionId, `/api/academic-years/${smokeYearId}`, { method: 'DELETE' });
+        const del = await apiFetch(token, institutionId, `/api/academic-years/${smokeYearId}`, {
+          method: 'DELETE',
+        });
         record('cleanup-delete-smoke-year', del);
       }
       if (token && institutionId) {
         const finalYears = await apiFetch(token, institutionId, '/api/academic-years');
         const finalQuarters = await apiFetch(token, institutionId, '/api/quarters');
-        record('cleanup-verify-final-state', { years: finalYears.body, quarters: finalQuarters.body });
+        record('cleanup-verify-final-state', {
+          years: finalYears.body,
+          quarters: finalQuarters.body,
+        });
         const smokeStillPresent = finalYears.body.some((y) => y.name === SMOKE_YEAR_NAME);
         const realYear = finalYears.body.find((y) => y.name === REAL_YEAR_NAME);
         results.cleanup = {

@@ -24,7 +24,11 @@ export interface RolePayload {
   description: string | null;
 }
 
-export function rolePayload(name: string, description: string | null, isProtected: boolean): RolePayload {
+export function rolePayload(
+  name: string,
+  description: string | null,
+  isProtected: boolean,
+): RolePayload {
   return isProtected ? { description } : { name, description };
 }
 

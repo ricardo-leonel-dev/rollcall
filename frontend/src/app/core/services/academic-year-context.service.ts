@@ -21,13 +21,13 @@ export class AcademicYearContextService {
   readonly years = this._years.asReadonly();
   readonly selectedId = this._selectedId.asReadonly();
   readonly selected = computed(
-    () => this._years().find(y => y.id === this._selectedId()) ?? null
+    () => this._years().find((y) => y.id === this._selectedId()) ?? null,
   );
 
   async load(): Promise<void> {
     const list = await firstValueFrom(this.http.get<AcademicYear[]>('/api/academic-years'));
     this._years.set(list);
-    this._selectedId.set(list.find(y => y.isActive)?.id ?? null);
+    this._selectedId.set(list.find((y) => y.isActive)?.id ?? null);
   }
 
   select(id: number): void {

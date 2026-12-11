@@ -23,10 +23,7 @@
             "browser": "src/main.ts",
             "polyfills": [],
             "tsConfig": "tsconfig.json",
-            "assets": [
-              { "glob": "**/*", "input": "public" },
-              "src/manifest.webmanifest"
-            ],
+            "assets": [{ "glob": "**/*", "input": "public" }, "src/manifest.webmanifest"],
             "styles": ["src/styles.css"],
             "scripts": [],
             "serviceWorker": "src/ngsw-config.json"

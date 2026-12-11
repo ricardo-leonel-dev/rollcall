@@ -82,4 +82,6 @@ http
     });
     createReadStream(file).pipe(res);
   })
-  .listen(PORT, '127.0.0.1', () => console.log(`[e2e] serving ${DIST} on :${PORT}, /api -> ${BACKEND.origin}`));
+  .listen(PORT, '127.0.0.1', () =>
+    console.log(`[e2e] serving ${DIST} on :${PORT}, /api -> ${BACKEND.origin}`),
+  );

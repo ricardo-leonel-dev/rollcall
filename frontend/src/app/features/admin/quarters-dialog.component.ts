@@ -37,97 +37,149 @@ let nextLocalId = 1;
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatDatepickerModule, MatIconModule],
-  styles: [`
-    :host { display: block; }
-    .quarter-card {
-      background: var(--paper-deep);
-      border: 1px solid var(--border-soft);
-      border-left: 4px solid var(--accent);
-      border-radius: var(--radius-md);
-      padding: 16px;
-      margin-bottom: 12px;
-      animation: quarter-in 120ms ease-out;
-    }
-    @keyframes quarter-in {
-      from { opacity: 0; transform: translateY(-4px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .quarter-card.invalid { border-color: #fecaca; background: #fef2f2; border-left-color: var(--invalid-border-soft); }
-    .quarter-card.server-error { box-shadow: 0 0 0 2px #b91c1c; }
-    .quarter-card.server-error .quarter-server-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-family: 'Nunito', sans-serif;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--paper);
-      background: #b91c1c;
-      padding: 2px 8px;
-      border-radius: 999px;
-      margin-right: 8px;
-    }
-    .quarter-card.server-error .quarter-server-tag mat-icon {
-      font-size: 13px;
-      width: 13px;
-      height: 13px;
-    }
-    .quarter-card.deleted { opacity: 0.55; }
-    .quarter-card.deleted .quarter-card-body { text-decoration: line-through; }
-    .quarter-card-body {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .quarter-header {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 8px; margin-bottom: 12px;
-    }
-    .quarter-ordinal {
-      font-family: 'Nunito', sans-serif;
-      font-weight: 700; font-size: 20px;
-      color: var(--accent);
-      line-height: 1;
-      flex-shrink: 0;
-    }
-    .quarter-title {
-      font-family: 'Nunito', sans-serif;
-      font-size: 15px; font-weight: 700;
-      color: var(--ink);
-      flex: 1;
-    }
-    .invalid-msg {
-      color: #b91c1c; font-size: 12px; margin-top: 8px;
-      display: flex; align-items: center; gap: 4px;
-    }
-    .date-row { display: flex; gap: 12px; }
-    .date-row mat-form-field { flex: 1; }
-    .range-hint {
-      font-size: 12px; color: var(--muted-strong);
-      background: var(--paper-deep); padding: 8px 12px;
-      border-radius: var(--radius-sm); margin-bottom: 16px;
-      display: flex; align-items: center; gap: 6px;
-    }
-    .add-row {
-      display: flex; justify-content: flex-start;
-      margin-bottom: 8px;
-    }
-    @media (max-width: 600px) {
-      .date-row { flex-direction: column; gap: 0; }
-    }
-  `],
+  imports: [
+    FormsModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatButtonModule,
+    MatDatepickerModule,
+    MatIconModule,
+  ],
+  styles: [
+    `
+      :host {
+        display: block;
+      }
+      .quarter-card {
+        background: var(--paper-deep);
+        border: 1px solid var(--border-soft);
+        border-left: 4px solid var(--accent);
+        border-radius: var(--radius-md);
+        padding: 16px;
+        margin-bottom: 12px;
+        animation: quarter-in 120ms ease-out;
+      }
+      @keyframes quarter-in {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .quarter-card.invalid {
+        border-color: #fecaca;
+        background: #fef2f2;
+        border-left-color: var(--invalid-border-soft);
+      }
+      .quarter-card.server-error {
+        box-shadow: 0 0 0 2px #b91c1c;
+      }
+      .quarter-card.server-error .quarter-server-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-family: 'Nunito', sans-serif;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--paper);
+        background: #b91c1c;
+        padding: 2px 8px;
+        border-radius: 999px;
+        margin-right: 8px;
+      }
+      .quarter-card.server-error .quarter-server-tag mat-icon {
+        font-size: 13px;
+        width: 13px;
+        height: 13px;
+      }
+      .quarter-card.deleted {
+        opacity: 0.55;
+      }
+      .quarter-card.deleted .quarter-card-body {
+        text-decoration: line-through;
+      }
+      .quarter-card-body {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .quarter-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .quarter-ordinal {
+        font-family: 'Nunito', sans-serif;
+        font-weight: 700;
+        font-size: 20px;
+        color: var(--accent);
+        line-height: 1;
+        flex-shrink: 0;
+      }
+      .quarter-title {
+        font-family: 'Nunito', sans-serif;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink);
+        flex: 1;
+      }
+      .invalid-msg {
+        color: #b91c1c;
+        font-size: 12px;
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .date-row {
+        display: flex;
+        gap: 12px;
+      }
+      .date-row mat-form-field {
+        flex: 1;
+      }
+      .range-hint {
+        font-size: 12px;
+        color: var(--muted-strong);
+        background: var(--paper-deep);
+        padding: 8px 12px;
+        border-radius: var(--radius-sm);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .add-row {
+        display: flex;
+        justify-content: flex-start;
+        margin-bottom: 8px;
+      }
+      @media (max-width: 600px) {
+        .date-row {
+          flex-direction: column;
+          gap: 0;
+        }
+      }
+    `,
+  ],
   template: `
     <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
       Configurar períodos
       <span style="font-size:13px;color:var(--muted-strong);font-weight:500;margin-left:8px">
-        {{data.academicYear.name}}
+        {{ data.academicYear.name }}
       </span>
     </h2>
     <mat-dialog-content>
       <div class="range-hint">
         <mat-icon style="font-size:16px;width:16px;height:16px;color:var(--accent)">info</mat-icon>
-        Rango del año lectivo: {{data.academicYear.startDate ?? '—'}} → {{data.academicYear.endDate ?? '—'}}
+        Rango del año lectivo: {{ data.academicYear.startDate ?? '—' }} →
+        {{ data.academicYear.endDate ?? '—' }}
       </div>
 
       <div class="add-row">
@@ -138,58 +190,81 @@ let nextLocalId = 1;
       </div>
 
       @for (draft of drafts(); track draft.localId; let i = $index) {
-        <div class="quarter-card"
-             [class.invalid]="validationErrors().get(draft.localId) && !draft.deleted"
-             [class.server-error]="failingDraftId() === draft.localId && !draft.deleted"
-             [class.deleted]="draft.deleted">
+        <div
+          class="quarter-card"
+          [class.invalid]="validationErrors().get(draft.localId) && !draft.deleted"
+          [class.server-error]="failingDraftId() === draft.localId && !draft.deleted"
+          [class.deleted]="draft.deleted"
+        >
           <div class="quarter-header">
-            <span class="quarter-ordinal">{{formatOrdinal(draft, i)}}</span>
+            <span class="quarter-ordinal">{{ formatOrdinal(draft, i) }}</span>
             @if (failingDraftId() === draft.localId && !draft.deleted) {
               <span class="quarter-server-tag" title="Esta fila fue rechazada por el servidor">
                 <mat-icon>error_outline</mat-icon>
                 Error del servidor
               </span>
             }
-            <span class="quarter-title">{{draft.name || 'Nuevo período'}}</span>
-            <button mat-icon-button type="button"
-                    style="color:var(--muted-strong)"
-                    title="Quitar"
-                    (click)="markDeleted(draft)">
+            <span class="quarter-title">{{ draft.name || 'Nuevo período' }}</span>
+            <button
+              mat-icon-button
+              type="button"
+              style="color:var(--muted-strong)"
+              title="Quitar"
+              (click)="markDeleted(draft)"
+            >
               <mat-icon>delete_outline</mat-icon>
             </button>
           </div>
           <div class="quarter-card-body">
             <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:100%">
               <mat-label>Nombre del período</mat-label>
-              <input matInput [(ngModel)]="draft.name" [disabled]="draft.deleted"
-                     (ngModelChange)="onDraftFieldChange(draft)">
+              <input
+                matInput
+                [(ngModel)]="draft.name"
+                [disabled]="draft.deleted"
+                (ngModelChange)="onDraftFieldChange(draft)"
+              />
             </mat-form-field>
             <div class="date-row">
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>Fecha inicio</mat-label>
-                <input matInput [matDatepicker]="pickerStart" [(ngModel)]="draft.startDate" [disabled]="draft.deleted"
-                       (ngModelChange)="onDraftFieldChange(draft)">
+                <input
+                  matInput
+                  [matDatepicker]="pickerStart"
+                  [(ngModel)]="draft.startDate"
+                  [disabled]="draft.deleted"
+                  (ngModelChange)="onDraftFieldChange(draft)"
+                />
                 <mat-datepicker-toggle matIconSuffix [for]="pickerStart"></mat-datepicker-toggle>
                 <mat-datepicker #pickerStart></mat-datepicker>
               </mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>Fecha fin</mat-label>
-                <input matInput [matDatepicker]="pickerEnd" [(ngModel)]="draft.endDate" [disabled]="draft.deleted"
-                       (ngModelChange)="onDraftFieldChange(draft)">
+                <input
+                  matInput
+                  [matDatepicker]="pickerEnd"
+                  [(ngModel)]="draft.endDate"
+                  [disabled]="draft.deleted"
+                  (ngModelChange)="onDraftFieldChange(draft)"
+                />
                 <mat-datepicker-toggle matIconSuffix [for]="pickerEnd"></mat-datepicker-toggle>
                 <mat-datepicker #pickerEnd></mat-datepicker>
               </mat-form-field>
             </div>
             <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:100%">
               <mat-label>Descripción (opcional)</mat-label>
-              <input matInput [(ngModel)]="draft.description" [disabled]="draft.deleted"
-                     (ngModelChange)="onDraftFieldChange(draft)">
+              <input
+                matInput
+                [(ngModel)]="draft.description"
+                [disabled]="draft.deleted"
+                (ngModelChange)="onDraftFieldChange(draft)"
+              />
             </mat-form-field>
             @if (validationErrors().get(draft.localId); as err) {
               @if (!draft.deleted) {
                 <div class="invalid-msg">
                   <mat-icon style="font-size:16px;width:16px;height:16px">error_outline</mat-icon>
-                  {{err}}
+                  {{ err }}
                 </div>
               }
             }
@@ -199,7 +274,13 @@ let nextLocalId = 1;
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" (click)="dialogRef.close(cancelResult())">Cancelar</button>
-      <button mat-flat-button color="primary" type="button" (click)="save()" [disabled]="!isValid() || saving()">
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        (click)="save()"
+        [disabled]="!isValid() || saving()"
+      >
         Guardar períodos
       </button>
     </mat-dialog-actions>
@@ -236,33 +317,48 @@ export class QuartersDialogComponent {
       if (this.data.academicYear.startDate) {
         const ayStart = dateStringToDate(this.data.academicYear.startDate)!;
         if (q.startDate && q.startDate.getTime() < ayStart.getTime()) {
-          errs.set(q.localId, `La fecha de inicio está antes del inicio del año lectivo (${this.data.academicYear.startDate}).`);
+          errs.set(
+            q.localId,
+            `La fecha de inicio está antes del inicio del año lectivo (${this.data.academicYear.startDate}).`,
+          );
           continue;
         }
         if (q.endDate && q.endDate.getTime() < ayStart.getTime()) {
-          errs.set(q.localId, `La fecha de fin está antes del inicio del año lectivo (${this.data.academicYear.startDate}).`);
+          errs.set(
+            q.localId,
+            `La fecha de fin está antes del inicio del año lectivo (${this.data.academicYear.startDate}).`,
+          );
           continue;
         }
       }
       if (this.data.academicYear.endDate) {
         const ayEnd = dateStringToDate(this.data.academicYear.endDate)!;
         if (q.endDate && q.endDate.getTime() > ayEnd.getTime()) {
-          errs.set(q.localId, `La fecha de fin está después del fin del año lectivo (${this.data.academicYear.endDate}).`);
+          errs.set(
+            q.localId,
+            `La fecha de fin está después del fin del año lectivo (${this.data.academicYear.endDate}).`,
+          );
           continue;
         }
         if (q.startDate && q.startDate.getTime() > ayEnd.getTime()) {
-          errs.set(q.localId, `La fecha de inicio está después del fin del año lectivo (${this.data.academicYear.endDate}).`);
+          errs.set(
+            q.localId,
+            `La fecha de inicio está después del fin del año lectivo (${this.data.academicYear.endDate}).`,
+          );
           continue;
         }
       }
     }
 
-    const withBoth = items.filter(q => !q.deleted && q.startDate && q.endDate) as QuarterDraft[];
+    const withBoth = items.filter((q) => !q.deleted && q.startDate && q.endDate) as QuarterDraft[];
     for (let i = 0; i < withBoth.length; i++) {
       for (let j = i + 1; j < withBoth.length; j++) {
         const a = withBoth[i];
         const b = withBoth[j];
-        if (!(a.endDate!.getTime() < b.startDate!.getTime() || a.startDate!.getTime() > b.endDate!.getTime())) {
+        if (!(
+          a.endDate!.getTime() < b.startDate!.getTime() ||
+          a.startDate!.getTime() > b.endDate!.getTime()
+        )) {
           const otherName = b.name.trim() || 'otro período';
           const msg = `Las fechas se solapan con ${otherName}.`;
           if (!errs.has(a.localId)) errs.set(a.localId, msg);
@@ -277,7 +373,7 @@ export class QuartersDialogComponent {
   readonly isValid = computed(() => this.validationErrors().size === 0);
 
   formatOrdinal(draft: QuarterDraft, index: number): string {
-    const seq = draft.sequenceNumber ?? (index + 1);
+    const seq = draft.sequenceNumber ?? index + 1;
     return seq.toString().padStart(2, '0');
   }
 
@@ -288,7 +384,7 @@ export class QuartersDialogComponent {
     return this.data.existing
       .slice()
       .sort((a, b) => a.sequenceNumber - b.sequenceNumber)
-      .map(q => ({
+      .map((q) => ({
         localId: nextLocalId++,
         remoteId: q.id,
         name: q.name,
@@ -314,15 +410,17 @@ export class QuartersDialogComponent {
   }
 
   addDraft(): void {
-    this.drafts.update(list => [...list, this.makeEmptyDraft()]);
+    this.drafts.update((list) => [...list, this.makeEmptyDraft()]);
   }
 
   markDeleted(draft: QuarterDraft): void {
     if (draft.remoteId === null) {
-      this.drafts.update(list => list.filter(d => d.localId !== draft.localId));
+      this.drafts.update((list) => list.filter((d) => d.localId !== draft.localId));
       return;
     }
-    this.drafts.update(list => list.map(d => d.localId === draft.localId ? { ...d, deleted: true } : d));
+    this.drafts.update((list) =>
+      list.map((d) => (d.localId === draft.localId ? { ...d, deleted: true } : d)),
+    );
   }
 
   cancelResult(): QuartersDialogResult {
@@ -347,7 +445,7 @@ export class QuartersDialogComponent {
       }
 
       const remaining = list
-        .filter(d => !d.deleted)
+        .filter((d) => !d.deleted)
         .slice()
         .sort((a, b) => {
           const sa = a.sequenceNumber ?? Number.MAX_SAFE_INTEGER;
@@ -391,7 +489,7 @@ export class QuartersDialogComponent {
   // exists purely to change the array reference and force `computed()` to
   // recompute over the (already mutated) draft objects.
   onDraftFieldChange(draft: QuarterDraft): void {
-    this.drafts.update(list => [...list]);
+    this.drafts.update((list) => [...list]);
     if (this.failingDraftId() === draft.localId) {
       this.failingDraftId.set(null);
     }

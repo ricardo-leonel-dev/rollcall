@@ -9,8 +9,10 @@ import { NotificationTemplatePlaceholder } from '../../core/models/index';
 // MAY DRIFT if the catalog defaults are later changed — the catalog wins whenever it
 // loads. Keep each value a single-line literal (the verification grep depends on it).
 export const FALLBACK_TEMPLATES: Readonly<Record<string, string>> = {
-  absences: 'Estimado representante, le informamos que {{nombre}} registró {{tipo}} el día {{fecha}} en el curso {{curso}}. Por favor comuníquese con la institución para más información.',
-  citations: 'Estimado representante, se le cita a la institución el {{fecha}} a las {{hora}} para tratar un asunto relacionado con {{nombre}}. Por favor confirmar asistencia.',
+  absences:
+    'Estimado representante, le informamos que {{nombre}} registró {{tipo}} el día {{fecha}} en el curso {{curso}}. Por favor comuníquese con la institución para más información.',
+  citations:
+    'Estimado representante, se le cita a la institución el {{fecha}} a las {{hora}} para tratar un asunto relacionado con {{nombre}}. Por favor confirmar asistencia.',
 };
 
 // String pattern + replacer function: both the token and the value are matched/inserted
@@ -23,13 +25,16 @@ export function fillTemplate(template: string, vars: Record<string, string>): st
 
 export const PLACEHOLDER_SAMPLES: Record<string, string> = {
   nombre: 'JUAN PÉREZ',
-  fecha:  'miércoles 17 de junio de 2026',
-  hora:   '10:30 AM',
-  tipo:   'una falta',
-  curso:  'OCTAVO "A"',
+  fecha: 'miércoles 17 de junio de 2026',
+  hora: '10:30 AM',
+  tipo: 'una falta',
+  curso: 'OCTAVO "A"',
 };
 
-export function previewTemplate(template: string, placeholders: NotificationTemplatePlaceholder[]): string {
+export function previewTemplate(
+  template: string,
+  placeholders: NotificationTemplatePlaceholder[],
+): string {
   const vars: Record<string, string> = {};
   for (const p of placeholders) vars[p.key] = PLACEHOLDER_SAMPLES[p.key] ?? `[${p.label}]`;
   return fillTemplate(template, vars);

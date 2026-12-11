@@ -30,7 +30,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, extname, join, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 
@@ -153,13 +153,18 @@ function readSuperadminPassword() {
 
   const seedPath = resolve(ROOT, '..', 'backend', 'src', 'seed.ts');
   if (!existsSync(seedPath)) {
-    throw new Error(`No se encuentra el seed del backend en ${seedPath} — usa SMOKE_SUPERADMIN_PASSWORD.`);
+    throw new Error(
+      `No se encuentra el seed del backend en ${seedPath} — usa SMOKE_SUPERADMIN_PASSWORD.`,
+    );
   }
   const seed = readFileSync(seedPath, 'utf8');
   const usernameAt = seed.indexOf("username: 'superadmin'");
   const hashes = [...seed.matchAll(/bcrypt\.hash\(\s*['"]([^'"]+)['"]/g)];
   const own = hashes.filter((m) => usernameAt === -1 || m.index < usernameAt).pop();
-  if (!own) throw new Error('No se encontró la contraseña del superadmin en el seed — usa SMOKE_SUPERADMIN_PASSWORD.');
+  if (!own)
+    throw new Error(
+      'No se encontró la contraseña del superadmin en el seed — usa SMOKE_SUPERADMIN_PASSWORD.',
+    );
   return own[1];
 }
 
@@ -170,7 +175,13 @@ let server = null;
 function proxyToBackend(req, res, url) {
   const target = new URL(url.pathname + url.search, BACKEND);
   const headers = {};
-  for (const name of ['authorization', 'x-institution-id', 'content-type', 'content-length', 'accept']) {
+  for (const name of [
+    'authorization',
+    'x-institution-id',
+    'content-type',
+    'content-length',
+    'accept',
+  ]) {
     const value = req.headers[name];
     if (value !== undefined) headers[name] = value;
   }
@@ -250,14 +261,15 @@ function stopServer() {
 async function apiFetch(path, { method = 'GET', token, institutionId, body } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (institutionId !== undefined && institutionId !== null) headers['X-Institution-Id'] = String(institutionId);
+  if (institutionId !== undefined && institutionId !== null)
+    headers['X-Institution-Id'] = String(institutionId);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  let payload = null;
+  let payload;
   try {
     payload = await res.json();
   } catch {
@@ -284,7 +296,10 @@ async function openPermissions(page) {
     { timeout: 30000 },
   );
   await page.goto(`${BASE_URL}/admin?tab=permissions`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.tab-content mat-select').first().waitFor({ state: 'visible', timeout: 30000 });
+  await page
+    .locator('.tab-content mat-select')
+    .first()
+    .waitFor({ state: 'visible', timeout: 30000 });
   await rolesLoaded;
 }
 
@@ -367,7 +382,10 @@ async function main() {
     browser = await chromium.launch({ headless: true });
 
     // --- the superadmin signs in through the real form ---
-    const superadminContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+    const superadminContext = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      serviceWorkers: 'block',
+    });
     const superadminPage = await superadminContext.newPage();
     await login(superadminPage, 'superadmin', superadminPassword);
     superadminToken = await superadminPage.evaluate(
@@ -398,7 +416,9 @@ async function main() {
       },
     });
     if (created.status !== 201) {
-      throw new Error(`No se pudo crear el usuario descartable: ${created.status} ${JSON.stringify(created.body)}`);
+      throw new Error(
+        `No se pudo crear el usuario descartable: ${created.status} ${JSON.stringify(created.body)}`,
+      );
     }
     disposableUserId = created.body.id;
 
@@ -409,7 +429,9 @@ async function main() {
       body: { moduleKeys: ['admin'] },
     });
     if (modules.status !== 200) {
-      throw new Error(`No se pudo dar el módulo admin: ${modules.status} ${JSON.stringify(modules.body)}`);
+      throw new Error(
+        `No se pudo dar el módulo admin: ${modules.status} ${JSON.stringify(modules.body)}`,
+      );
     }
 
     // A disposable role with one permission row: the table of permissions
@@ -420,13 +442,17 @@ async function main() {
       body: { name: disposableRoleName, description: 'Rol descartable del smoke' },
     });
     if (roleCreated.status !== 201) {
-      throw new Error(`No se pudo crear el rol descartable: ${roleCreated.status} ${JSON.stringify(roleCreated.body)}`);
+      throw new Error(
+        `No se pudo crear el rol descartable: ${roleCreated.status} ${JSON.stringify(roleCreated.body)}`,
+      );
     }
     disposableRoleId = roleCreated.body.id;
     const seeded = await apiFetch(`/api/roles/permissions/${disposableRoleId}`, {
       method: 'PUT',
       token: superadminToken,
-      body: [{ resource: 'roles', canRead: true, canCreate: false, canUpdate: false, canDelete: false }],
+      body: [
+        { resource: 'roles', canRead: true, canCreate: false, canUpdate: false, canDelete: false },
+      ],
     });
     if (seeded.status !== 200) {
       throw new Error(`No se pudieron sembrar los permisos del rol descartable: ${seeded.status}`);
@@ -437,7 +463,10 @@ async function main() {
       const tag = viewport.name;
 
       // ---------- a: the user who is not the superadmin ----------
-      const rectorContext = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, serviceWorkers: 'block' });
+      const rectorContext = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        serviceWorkers: 'block',
+      });
       const rectorPage = await rectorContext.newPage();
       await login(rectorPage, disposableUsername, disposablePassword);
       await openPermissions(rectorPage);
@@ -460,10 +489,13 @@ async function main() {
         const selectVisible = await tab(rectorPage).locator('mat-select').first().isVisible();
         const tableVisible = await tab(rectorPage).locator('table.data-table').isVisible();
         const rows = await tab(rectorPage).locator('table.data-table tbody tr').count();
-        const noteVisible = await rectorPage.getByText(READ_ONLY_NOTE, { exact: false }).isVisible();
+        const noteVisible = await rectorPage
+          .getByText(READ_ONLY_NOTE, { exact: false })
+          .isVisible();
         const pass = selectVisible && tableVisible && rows > 0 && noteVisible;
         return {
-          expected: 'el selector de rol y la tabla de permisos se renderizan, con filas y la nota de solo lectura',
+          expected:
+            'el selector de rol y la tabla de permisos se renderizan, con filas y la nota de solo lectura',
           actual: `selector visible: ${selectVisible}, tabla visible: ${tableVisible}, filas: ${rows}, nota visible: ${noteVisible}`,
           pass,
         };
@@ -472,7 +504,9 @@ async function main() {
       await runCase('a3-los-checkboxes-estan-deshabilitados', 'rector', tag, async () => {
         const all = tab(rectorPage).locator('table.data-table input[type=checkbox]');
         const total = await all.count();
-        const disabled = await tab(rectorPage).locator('table.data-table input[type=checkbox]:disabled').count();
+        const disabled = await tab(rectorPage)
+          .locator('table.data-table input[type=checkbox]:disabled')
+          .count();
         const pass = total > 0 && total === disabled;
         return {
           expected: 'todos los checkboxes de la tabla deshabilitados',
@@ -484,7 +518,10 @@ async function main() {
       await rectorContext.close();
 
       // ---------- b: the superadmin ----------
-      const adminContext = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, serviceWorkers: 'block' });
+      const adminContext = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        serviceWorkers: 'block',
+      });
       const adminPage = await adminContext.newPage();
       const putPermissions = [];
       adminPage.on('request', (req) => {
@@ -521,7 +558,10 @@ async function main() {
         await savePermissionsButton(adminPage).click();
         const message = await toastMessage(adminPage, { contains: 'Permisos guardados' });
         const request = putPermissions[0];
-        const pass = !!request && request.url.includes(`/api/roles/permissions/${disposableRoleId}`) && message === 'Permisos guardados';
+        const pass =
+          !!request &&
+          request.url.includes(`/api/roles/permissions/${disposableRoleId}`) &&
+          message === 'Permisos guardados';
         return {
           expected: `PUT /api/roles/permissions/${disposableRoleId} y el toast "Permisos guardados"`,
           actual: request
@@ -535,7 +575,10 @@ async function main() {
     }
 
     // ---------- c: the protected role cannot be renamed ----------
-    const cContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+    const cContext = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      serviceWorkers: 'block',
+    });
     const cPage = await cContext.newPage();
     const putRoles = [];
     cPage.on('request', (req) => {
@@ -551,45 +594,66 @@ async function main() {
     const dialog = cPage.locator('mat-dialog-container');
     await dialog.waitFor({ state: 'visible', timeout: 15000 });
 
-    await runCase('c1-el-nombre-del-rol-protegido-esta-bloqueado', 'superadmin', '1280x900', async () => {
-      const nameInput = dialog.locator('mat-form-field:has(mat-label:text-is("Nombre")) input[matInput]');
-      const disabled = await nameInput.isDisabled();
-      const hintVisible = await dialog.getByText(PROTECTED_HINT, { exact: false }).isVisible();
-      const pass = disabled && hintVisible;
-      return {
-        expected: 'el input de nombre deshabilitado y la pista "El rol superadmin no se puede renombrar" visible',
-        actual: `input deshabilitado: ${disabled}, pista visible: ${hintVisible}`,
-        pass,
-      };
-    });
+    await runCase(
+      'c1-el-nombre-del-rol-protegido-esta-bloqueado',
+      'superadmin',
+      '1280x900',
+      async () => {
+        const nameInput = dialog.locator(
+          'mat-form-field:has(mat-label:text-is("Nombre")) input[matInput]',
+        );
+        const disabled = await nameInput.isDisabled();
+        const hintVisible = await dialog.getByText(PROTECTED_HINT, { exact: false }).isVisible();
+        const pass = disabled && hintVisible;
+        return {
+          expected:
+            'el input de nombre deshabilitado y la pista "El rol superadmin no se puede renombrar" visible',
+          actual: `input deshabilitado: ${disabled}, pista visible: ${hintVisible}`,
+          pass,
+        };
+      },
+    );
 
-    await runCase('c2-guardar-el-rol-protegido-no-envia-el-nombre', 'superadmin', '1280x900', async () => {
-      const description = await dialog.locator('mat-form-field:has(mat-label:text-is("Descripción (opcional)")) input[matInput]').inputValue();
-      putRoles.length = 0;
-      await dialog.getByRole('button', { name: 'Guardar' }).click();
-      await cPage.waitForTimeout(1500);
-      const request = putRoles[0];
-      const body = request ? JSON.parse(request.body || '{}') : null;
-      const hasName = body ? Object.prototype.hasOwnProperty.call(body, 'name') : true;
-      const sameDescription = body ? body.description === description : false;
-      const pass = !!request && !hasName && sameDescription;
-      return {
-        expected: `PUT /api/roles/<id> sin "name" en el cuerpo (la descripción se guarda igual: "${description}")`,
-        actual: request
-          ? `petición ${request.url.replace(BASE_URL, '')} con cuerpo ${request.body}`
-          : 'no se emitió ninguna PUT /api/roles/<id>',
-        pass,
-      };
-    });
+    await runCase(
+      'c2-guardar-el-rol-protegido-no-envia-el-nombre',
+      'superadmin',
+      '1280x900',
+      async () => {
+        const description = await dialog
+          .locator(
+            'mat-form-field:has(mat-label:text-is("Descripción (opcional)")) input[matInput]',
+          )
+          .inputValue();
+        putRoles.length = 0;
+        await dialog.getByRole('button', { name: 'Guardar' }).click();
+        await cPage.waitForTimeout(1500);
+        const request = putRoles[0];
+        const body = request ? JSON.parse(request.body || '{}') : null;
+        const hasName = body ? Object.prototype.hasOwnProperty.call(body, 'name') : true;
+        const sameDescription = body ? body.description === description : false;
+        const pass = !!request && !hasName && sameDescription;
+        return {
+          expected: `PUT /api/roles/<id> sin "name" en el cuerpo (la descripción se guarda igual: "${description}")`,
+          actual: request
+            ? `petición ${request.url.replace(BASE_URL, '')} con cuerpo ${request.body}`
+            : 'no se emitió ninguna PUT /api/roles/<id>',
+          pass,
+        };
+      },
+    );
 
     await cContext.close();
 
     // ---------- d: a refused write shows the reason of the backend ----------
-    const dContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+    const dContext = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      serviceWorkers: 'block',
+    });
     const dPage = await dContext.newPage();
     const responses = [];
     dPage.on('response', (res) => {
-      if (res.url().includes('/api/roles')) responses.push({ url: res.url(), status: res.status() });
+      if (res.url().includes('/api/roles'))
+        responses.push({ url: res.url(), status: res.status() });
     });
     await login(dPage, 'superadmin', superadminPassword);
     await openPermissions(dPage);
@@ -598,7 +662,9 @@ async function main() {
       await addRoleButton(dPage).click();
       const dialog = dPage.locator('mat-dialog-container');
       await dialog.waitFor({ state: 'visible', timeout: 15000 });
-      await dialog.locator('mat-form-field:has(mat-label:text-is("Nombre")) input[matInput]').fill('superadmin');
+      await dialog
+        .locator('mat-form-field:has(mat-label:text-is("Nombre")) input[matInput]')
+        .fill('superadmin');
       responses.length = 0;
       await dialog.getByRole('button', { name: 'Crear' }).click();
       const message = await toastMessage(dPage, { contains: RESERVED_MESSAGE });
@@ -653,7 +719,8 @@ async function main() {
       teardown.push({
         what: `${disposableUsername} (usuario descartable)`,
         action: `DELETE /api/users/${disposableUserId}`,
-        result: res.status === 204 ? 'soft-deleted (deleted_at + is_active=false)' : `HTTP ${res.status}`,
+        result:
+          res.status === 204 ? 'soft-deleted (deleted_at + is_active=false)' : `HTTP ${res.status}`,
       });
     }
     if (disposableRoleId !== null) {
@@ -664,7 +731,8 @@ async function main() {
       teardown.push({
         what: `${disposableRoleName} (rol descartable)`,
         action: `DELETE /api/roles/${disposableRoleId}`,
-        result: res.status === 204 ? 'soft-deleted (deleted_at + is_active=false)' : `HTTP ${res.status}`,
+        result:
+          res.status === 204 ? 'soft-deleted (deleted_at + is_active=false)' : `HTTP ${res.status}`,
       });
     }
 
@@ -684,18 +752,27 @@ async function main() {
         teardown.push({
           what: `${user.username} (resto de una corrida anterior)`,
           action: `DELETE /api/users/${user.id}`,
-          result: res.status === 204 ? 'soft-deleted (deleted_at + is_active=false)' : `HTTP ${res.status}`,
+          result:
+            res.status === 204
+              ? 'soft-deleted (deleted_at + is_active=false)'
+              : `HTTP ${res.status}`,
         });
       }
       const roles = await apiFetch('/api/roles', { token: superadminToken });
       for (const role of roles.body || []) {
         if (typeof role.name !== 'string' || !role.name.startsWith('zz-smoke-')) continue;
         if (role.id === disposableRoleId) continue;
-        const res = await apiFetch(`/api/roles/${role.id}`, { method: 'DELETE', token: superadminToken });
+        const res = await apiFetch(`/api/roles/${role.id}`, {
+          method: 'DELETE',
+          token: superadminToken,
+        });
         teardown.push({
           what: `${role.name} (resto de una corrida anterior)`,
           action: `DELETE /api/roles/${role.id}`,
-          result: res.status === 204 ? 'soft-deleted (deleted_at + is_active=false)' : `HTTP ${res.status}`,
+          result:
+            res.status === 204
+              ? 'soft-deleted (deleted_at + is_active=false)'
+              : `HTTP ${res.status}`,
         });
       }
     }
@@ -729,7 +806,9 @@ async function main() {
   writeFileSync(JSON_PATH, JSON.stringify(report, null, 2) + '\n');
 
   console.log('');
-  console.log(`Resumen: ${report.summary.passed}/${report.summary.total} casos OK, ${failed} fallidos.`);
+  console.log(
+    `Resumen: ${report.summary.passed}/${report.summary.total} casos OK, ${failed} fallidos.`,
+  );
   for (const entry of teardown) {
     console.log(`  limpieza: ${entry.what} → ${entry.action} → ${entry.result}`);
   }
@@ -752,7 +831,11 @@ main().catch((err) => {
           backend: BACKEND,
           commands: ['pnpm run build', 'node scripts/roles-superadmin-smoke.mjs'],
           cases,
-          summary: { total: cases.length, passed: cases.filter((c) => c.pass).length, failed: cases.filter((c) => !c.pass).length + 1 },
+          summary: {
+            total: cases.length,
+            passed: cases.filter((c) => c.pass).length,
+            failed: cases.filter((c) => !c.pass).length + 1,
+          },
           teardown,
           error: err.message,
         },

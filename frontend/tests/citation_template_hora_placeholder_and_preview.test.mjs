@@ -36,8 +36,18 @@ const FE_ROOT = resolve(__dirname, '..');
 
 const WEEKDAYS_ES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MONTHS_ES = [
-  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
-  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
 ];
 
 function dateStringToDate(s) {
@@ -68,8 +78,12 @@ function formatTime12h(time) {
 }
 
 // Mirrors the new exports of citation-date.util:
-function formatCitationDateOnly(date) { return formatLongDateEs(date); }
-function formatCitationTimeOnly(time) { return formatTime12h(time); }
+function formatCitationDateOnly(date) {
+  return formatLongDateEs(date);
+}
+function formatCitationTimeOnly(time) {
+  return formatTime12h(time);
+}
 
 // JS port of fillTemplate (same contract as src/app/shared/utils/template.util.ts):
 function fillTemplate(template, vars) {
@@ -83,13 +97,16 @@ function fillTemplate(template, vars) {
 // ----- Sources (read at test time so drift fails the test) -----
 
 const citationDateSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/shared/utils/citation-date.util.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/shared/utils/citation-date.util.ts'),
+  'utf8',
 );
 const templateUtilSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/shared/utils/template.util.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/shared/utils/template.util.ts'),
+  'utf8',
 );
 const citationsComponentSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/citations/citations.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/citations/citations.component.ts'),
+  'utf8',
 );
 
 // ----- Constants pinned to the BE contract (postgres/25_citation_template_hora.sql) -----
@@ -180,8 +197,8 @@ test('A2: template.util header comment mentions both postgres/24 and 25 (split {
 test('A2: fillTemplate interpolates each placeholder exactly once with no regex mishap', () => {
   const rendered = fillTemplate(CITATIONS_BACKEND_DEFAULT, {
     nombre: 'JUAN PÉREZ',
-    fecha:  formatCitationDateOnly('2026-06-17'),
-    hora:   formatCitationTimeOnly('10:30'),
+    fecha: formatCitationDateOnly('2026-06-17'),
+    hora: formatCitationTimeOnly('10:30'),
   });
   assert.equal(
     rendered,
@@ -191,8 +208,8 @@ test('A2: fillTemplate interpolates each placeholder exactly once with no regex 
   // round-trip intact (the helper uses a replacer function).
   const tricky = fillTemplate(CITATIONS_BACKEND_DEFAULT, {
     nombre: '$& $1',
-    fecha:  '<<fecha>>',
-    hora:   '<<hora>>',
+    fecha: '<<fecha>>',
+    hora: '<<hora>>',
   });
   assert.equal(tricky.includes('$& $1'), true);
   assert.equal(tricky.includes('<<fecha>>'), true);
@@ -229,15 +246,15 @@ test('A3: rendered citations preview contains "... el miércoles 17 de junio de 
   // JS port of previewTemplate using the literal map from template.util.ts.
   const samples = {
     nombre: 'JUAN PÉREZ',
-    fecha:  'miércoles 17 de junio de 2026',
-    hora:   '10:30 AM',
-    tipo:   'una falta',
-    curso:  'OCTAVO "A"',
+    fecha: 'miércoles 17 de junio de 2026',
+    hora: '10:30 AM',
+    tipo: 'una falta',
+    curso: 'OCTAVO "A"',
   };
   const placeholders = [
     { key: 'nombre', label: 'Nombre del estudiante' },
-    { key: 'fecha',  label: 'Fecha de la citación' },
-    { key: 'hora',   label: 'Hora de la citación' },
+    { key: 'fecha', label: 'Fecha de la citación' },
+    { key: 'hora', label: 'Hora de la citación' },
   ];
   const vars = {};
   for (const p of placeholders) vars[p.key] = samples[p.key] ?? `[${p.label}]`;
@@ -256,14 +273,17 @@ test('A4: notifications-templates-tab has only one brand per action (absences vs
   // The Citaciones card and the Faltas card each render their own preview;
   // changing one must not bleed into the other.
   const whatsappTemplatesSource = readFileSync(
-    resolve(FE_ROOT, 'src/app/features/profile/whatsapp-templates-tab/whatsapp-templates-tab.component.ts'),
+    resolve(
+      FE_ROOT,
+      'src/app/features/profile/whatsapp-templates-tab/whatsapp-templates-tab.component.ts',
+    ),
     'utf8',
   );
   // Both cards must use the shared previewTemplate helper from template.util.
   assert.match(whatsappTemplatesSource, /import \{[^}]*previewTemplate[^}]*\} from/);
   // No hard-coded samples of weekday / hora in this file (they live in template.util).
-  assert.equal(whatsappTemplatesSource.includes("10:30 AM"), false);
-  assert.equal(whatsappTemplatesSource.includes("miércoles"), false);
+  assert.equal(whatsappTemplatesSource.includes('10:30 AM'), false);
+  assert.equal(whatsappTemplatesSource.includes('miércoles'), false);
 });
 
 test('A4: closed-branch invariant — link-only wa.me with NO ?text=', () => {
@@ -271,7 +291,7 @@ test('A4: closed-branch invariant — link-only wa.me with NO ?text=', () => {
   // whatsappLink as-is. No text body, no placeholder rendering.
   assert.match(
     citationsComponentSource,
-    /if \(target\.status === 'closed'\) \{ window\.open\(whatsappLink, '_blank'\); return; \}/,
+    /if \(target\.status === 'closed'\) \{\s*window\.open\(whatsappLink, '_blank'\);\s*return;\s*\}/,
     'the closed branch must open whatsappLink verbatim, not via toUrl()',
   );
 });
@@ -281,9 +301,9 @@ test('A4: pending-branch invariant — url gets a ?text= body with both vars (da
   const built = `${whatsappLink}?text=${encodeURIComponent(
     fillTemplate(CITATIONS_BACKEND_DEFAULT, {
       nombre: 'JUAN PÉREZ',
-      fecha:  formatCitationDateOnly('2026-06-17'),
-      hora:   formatCitationTimeOnly('10:30'),
-    })
+      fecha: formatCitationDateOnly('2026-06-17'),
+      hora: formatCitationTimeOnly('10:30'),
+    }),
   )}`;
   // Both fragments are encoded into the URL — proves both vars flow through.
   // Note: encodeURIComponent percent-encodes non-ASCII ('é' -> %C3%A9) so the

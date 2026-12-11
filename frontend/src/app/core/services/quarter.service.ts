@@ -3,21 +3,21 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Quarter } from '../models/index';
 
-export type QuarterPayload = {
+export interface QuarterPayload {
   name: string;
   sequenceNumber?: number;
   startDate?: string | null;
   endDate?: string | null;
   description?: string | null;
-};
+}
 
-export type QuarterPatch = {
+export interface QuarterPatch {
   name?: string;
   sequenceNumber?: number;
   startDate?: string | null;
   endDate?: string | null;
   description?: string | null;
-};
+}
 
 @Injectable({ providedIn: 'root' })
 export class QuarterService {
@@ -29,9 +29,10 @@ export class QuarterService {
   // AdminComponent callers (`loadAll()`, `openQuartersDialog()`,
   // `saveAcademicYear()`) continue to work without modification.
   getAll(academicYearId?: number): Promise<Quarter[]> {
-    const params = academicYearId !== undefined
-      ? new HttpParams().set('academic_year_id', String(academicYearId))
-      : undefined;
+    const params =
+      academicYearId !== undefined
+        ? new HttpParams().set('academic_year_id', String(academicYearId))
+        : undefined;
     return firstValueFrom(this.http.get<Quarter[]>('/api/quarters', params ? { params } : {}));
   }
 
