@@ -83,7 +83,11 @@ const statsQueryCases = [
   {
     name: 'every filter of the panel travels with the request',
     filters: {
-      academicYearId: 7, courseId: 3, reasonId: 5, dateFrom: '2026-03-01', dateTo: '2026-06-30',
+      academicYearId: 7,
+      courseId: 3,
+      reasonId: 5,
+      dateFrom: '2026-03-01',
+      dateTo: '2026-06-30',
     },
     expected: 'academic_year_id=7&course_id=3&reason_id=5&date_from=2026-03-01&date_to=2026-06-30',
   },
@@ -130,7 +134,13 @@ test('the statistics ask for the same values the list asks for', () => {
   const cases = [
     { academicYearId: 7, courseId: null, reasonId: 5, dateFrom: null, dateTo: null },
     { academicYearId: 7, courseId: 3, reasonId: null, dateFrom: '2026-03-01', dateTo: null },
-    { academicYearId: null, courseId: 3, reasonId: 5, dateFrom: '2026-03-01', dateTo: '2026-06-30' },
+    {
+      academicYearId: null,
+      courseId: 3,
+      reasonId: 5,
+      dateFrom: '2026-03-01',
+      dateTo: '2026-06-30',
+    },
     { academicYearId: 7, courseId: 3, reasonId: 5, dateFrom: '2026-03-01', dateTo: '2026-06-30' },
   ];
 
@@ -154,7 +164,12 @@ const shareCases = [
   { name: 'none of five is zero percent', count: 0, total: 5, expected: 0 },
   { name: 'one of three is thirty three percent', count: 1, total: 3, expected: 33 },
   { name: 'two of two are a hundred percent', count: 2, total: 2, expected: 100 },
-  { name: 'the only reason of a single withdrawal is a hundred percent', count: 1, total: 1, expected: 100 },
+  {
+    name: 'the only reason of a single withdrawal is a hundred percent',
+    count: 1,
+    total: 1,
+    expected: 100,
+  },
   { name: 'without withdrawals nothing is a share', count: 0, total: 0, expected: 0 },
   { name: 'a count over a total of zero is not a share', count: 3, total: 0, expected: 0 },
 ];
@@ -221,7 +236,11 @@ const captionCases = [
   {
     name: 'every filter of the panel',
     filters: {
-      academicYearId: 1, courseId: 3, reasonId: 5, dateFrom: '2026-03-01', dateTo: '2026-06-30',
+      academicYearId: 1,
+      courseId: 3,
+      reasonId: 5,
+      dateFrom: '2026-03-01',
+      dateTo: '2026-06-30',
     },
     expected: 'Año Lectivo 2026 · 5° A · Cambio de domicilio · Del 01/03/2026 al 30/06/2026',
   },
@@ -254,10 +273,13 @@ test('the caption is not written when no filter is active', () => {
 
 test('the caption leaves out the reason when the reasons could not be loaded', () => {
   assert.equal(
-    withdrawalStatsCaption({ ...emptyFilters, academicYearId: 1, reasonId: 5 }, {
-      ...captionSources,
-      reasons: null,
-    }),
+    withdrawalStatsCaption(
+      { ...emptyFilters, academicYearId: 1, reasonId: 5 },
+      {
+        ...captionSources,
+        reasons: null,
+      },
+    ),
     'Año Lectivo 2026',
   );
 });
@@ -329,7 +351,10 @@ test('the panel takes the filters, the caption and the refresh token', () => {
 });
 
 test('the address of the statistics comes from the filters', () => {
-  assert.match(panelSource, /readonly url = computed\(\(\) => withdrawalStatsUrl\(this\.filters\(\)\)\)/);
+  assert.match(
+    panelSource,
+    /readonly url = computed\(\(\) => withdrawalStatsUrl\(this\.filters\(\)\)\)/,
+  );
 });
 
 test('the statistics are asked for when the address or the refresh token change, and nothing else', () => {
@@ -377,22 +402,25 @@ test('the summary of the panel waits for the first answer instead of showing zer
 
 test('the rows of the panel keep the order of the answer and show the share of each one', () => {
   assert.match(panelSource, /@for \(row of data\.byReason; track row\.reasonId\)/);
-  assert.match(panelSource, /\{\{row\.reasonName\}\}/);
-  assert.match(panelSource, /\{\{row\.count\}\}/);
-  assert.match(panelSource, /\{\{share\(row\)\}\} %/);
+  assert.match(panelSource, /\{\{\s*row\.reasonName\s*\}\}/);
+  assert.match(panelSource, /\{\{\s*row\.count\s*\}\}/);
+  assert.match(panelSource, /\{\{\s*share\(row\)\s*\}\} %/);
   assert.match(panelSource, /withdrawalReasonShare\(row\.count, this\.stats\(\)\?\.total \?\? 0\)/);
 });
 
 test('the panel opens collapsed on a phone and expanded on a screen', () => {
-  assert.match(panelSource, /readonly expanded = signal\(withdrawalStatsInitiallyExpanded\(window\.innerWidth\)\)/);
+  assert.match(
+    panelSource,
+    /readonly expanded = signal\(withdrawalStatsInitiallyExpanded\(window\.innerWidth\)\)/,
+  );
 });
 
 test('the button of the panel opens and closes the body', () => {
-  assert.match(panelSource, /<button type="button"[^>]*class="stats-toggle"/);
+  assert.match(panelSource, /<button\s+type="button"[^>]*class="stats-toggle"/);
   assert.match(panelSource, /\[attr\.aria-expanded\]="expanded\(\)"/);
   assert.match(panelSource, /\[attr\.aria-controls\]="bodyId"/);
   assert.match(panelSource, /\(click\)="toggle\(\)"/);
-  assert.match(panelSource, /expanded\.update\(v => !v\)/);
+  assert.match(panelSource, /expanded\.update\(\(v\) => !v\)/);
 });
 
 test('the body of the panel only exists while it is open', () => {
@@ -411,7 +439,7 @@ test('the caption of the filters is shown inside the body', () => {
   );
 
   assert.match(body, /@if \(caption\(\); as text\)/);
-  assert.match(body, /\{\{text\}\}/);
+  assert.match(body, /\{\{\s*text\s*\}\}/);
 });
 
 test('the panel does not tell a fixed sentence about the filters', () => {
@@ -447,10 +475,14 @@ test('the panel sits between the filters of the screen and the list', () => {
 });
 
 test('the panel is given the filters without the state of the withdrawal', () => {
-  assert.match(
-    hostSource,
-    /readonly statsFilters = computed<WithdrawalStatsFilters>\(\(\) => \{\s*const \{ status, \.\.\.rest \} = this\.filters\(\);\s*return rest;\s*\}\);/,
+  const statsFilters = hostSource.slice(
+    hostSource.indexOf('readonly statsFilters = computed<WithdrawalStatsFilters>'),
+    hostSource.indexOf(
+      '\n  });',
+      hostSource.indexOf('readonly statsFilters = computed<WithdrawalStatsFilters>'),
+    ),
   );
+  assert.doesNotMatch(statsFilters, /\bstatus\b/);
   assert.match(hostSource, /\[filters\]="statsFilters\(\)"/);
   assert.match(hostSource, /\[caption\]="statsCaption\(\)"/);
   assert.match(hostSource, /\[refreshToken\]="statsRefresh\(\)"/);
@@ -459,24 +491,28 @@ test('the panel is given the filters without the state of the withdrawal', () =>
 test('the caption of the panel names the filters the screen already loaded', () => {
   assert.match(
     hostSource,
-    /readonly statsCaption = computed\(\(\) =>\s*withdrawalStatsCaption\(this\.statsFilters\(\), \{\s*years: this\.academicYearContext\.years\(\),\s*courses: this\.courses\(\),\s*reasons: this\.reasons\(\),\s*\}\)\);/,
+    /readonly statsCaption = computed\(\(\) =>\s*withdrawalStatsCaption\(this\.statsFilters\(\), \{\s*years: this\.academicYearContext\.years\(\),\s*courses: this\.courses\(\),\s*reasons: this\.reasons\(\),\s*\}\),\s*\);/,
   );
 });
 
 test('the counts of the panel are asked for again after a reinstatement', () => {
   const reinstate = hostSource.slice(
     hostSource.indexOf('async reinstate(item: WithdrawalItem): Promise<void>'),
-    hostSource.indexOf('\n  }\n', hostSource.indexOf('async reinstate(item: WithdrawalItem): Promise<void>')),
+    hostSource.indexOf(
+      '\n  }\n',
+      hostSource.indexOf('async reinstate(item: WithdrawalItem): Promise<void>'),
+    ),
   );
 
-  assert.match(reinstate, /this\.statsRefresh\.update\(n => n \+ 1\)/);
+  assert.match(reinstate, /this\.statsRefresh\.update\(\(n\) => n \+ 1\)/);
   assert.equal(
-    (reinstate.match(/this\.statsRefresh\.update\(n => n \+ 1\)/g) ?? []).length,
+    (reinstate.match(/this\.statsRefresh\.update\(\(n\) => n \+ 1\)/g) ?? []).length,
     2,
     'the token moves once after the success and once when the list is reloaded',
   );
   assert.ok(
-    reinstate.indexOf('this.statsRefresh.update(n => n + 1);') < reinstate.indexOf('await this.load();'),
+    reinstate.indexOf('this.statsRefresh.update(n => n + 1);') <
+      reinstate.indexOf('await this.load();'),
     'the panel is refreshed before the list is read again',
   );
 });
@@ -484,7 +520,10 @@ test('the counts of the panel are asked for again after a reinstatement', () => 
 test('changing the visibility of a record does not ask for the counts again', () => {
   const changeVisibility = hostSource.slice(
     hostSource.indexOf('changeVisibility(item: WithdrawalItem): void'),
-    hostSource.indexOf('\n  }\n', hostSource.indexOf('changeVisibility(item: WithdrawalItem): void')),
+    hostSource.indexOf(
+      '\n  }\n',
+      hostSource.indexOf('changeVisibility(item: WithdrawalItem): void'),
+    ),
   );
 
   assert.doesNotMatch(changeVisibility, /statsRefresh/);

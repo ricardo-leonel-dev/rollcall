@@ -65,17 +65,21 @@ const permissionUtil = await import(
 const { loadOwnReadPermission } = permissionUtil;
 
 const adminSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/admin.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/admin.component.ts'),
+  'utf8',
 );
 
 const listSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/shared/components/audit-events-list/audit-events-list.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/shared/components/audit-events-list/audit-events-list.component.ts'),
+  'utf8',
 );
 const panelSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/user-audit-events-panel.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/user-audit-events-panel.component.ts'),
+  'utf8',
 );
 const dialogSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/user-activity-dialog.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/user-activity-dialog.component.ts'),
+  'utf8',
 );
 
 // ----- Helpers -----
@@ -152,7 +156,7 @@ test('an event nobody knows is named as a generic audit event', () => {
 // The rows of a change, read the way the screen draws them: one line per
 // field, with the arrow between the two sides.
 function changeRows(summary) {
-  return summary.changes.map(change => {
+  return summary.changes.map((change) => {
     if (summary.kind === 'created') return `${change.label}: ${change.after}`;
     if (summary.kind === 'deleted') return `${change.label}: ${change.before}`;
     return change.before === null
@@ -174,7 +178,7 @@ const userSnapshot = {
   signatureLabel: 'Firma',
 };
 
-const courseLabels = { courseIds: { '3': '8vo A', '9': '9no B' } };
+const courseLabels = { courseIds: { 3: '8vo A', 9: '9no B' } };
 const moduleLabels = { moduleKeys: { absences: 'Inasistencias' } };
 
 const changeCases = [
@@ -281,8 +285,11 @@ for (const { name, payload, options, expected } of changeCases) {
 }
 
 test('a user event never shows the ids nobody reads', () => {
-  const summary = auditChangeSummary({ before: null, after: { ...userSnapshot } }, { entityType: 'user' });
-  const fields = summary.changes.map(change => change.field);
+  const summary = auditChangeSummary(
+    { before: null, after: { ...userSnapshot } },
+    { entityType: 'user' },
+  );
+  const fields = summary.changes.map((change) => change.field);
   assert.equal(fields.includes('id'), false);
   assert.equal(fields.includes('roleId'), false);
   assert.equal(fields.includes('institutionId'), false);
@@ -297,9 +304,7 @@ test('an event of another record keeps its own name for the active flag', () => 
 });
 
 test('a change of another record is not touched by the options of a user', () => {
-  const summary = auditChangeSummary(
-    { before: { isActive: true }, after: { isActive: false } },
-  );
+  const summary = auditChangeSummary({ before: { isActive: true }, after: { isActive: false } });
   assert.deepEqual(changeRows(summary), ['Matrícula activa: Sí → No']);
   assert.equal(summary.kind, 'updated');
 });
@@ -330,7 +335,7 @@ test('the list of events takes the names of the values it shows', () => {
 test('the list of events says which record the event is about', () => {
   assert.match(
     listSource,
-    /auditChangeSummary\(event\.payload,\s*\{ entityType: event\.entityType, valueLabels: this\.valueLabels\(\) \}\)/,
+    /auditChangeSummary\(event\.payload,\s*\{\s*entityType: event\.entityType,\s*valueLabels: this\.valueLabels\(\),?\s*\}\)/,
   );
 });
 
@@ -361,8 +366,14 @@ const urlCases = [
   },
   {
     name: 'the filters of the activity travel together, in order',
-    url: userActivityUrl(7, { eventType: 'AbsenceRecorded', dateFrom: '2026-12-01', dateTo: '2026-12-07' }, null, 50),
-    expected: '/api/audit-events?actor_user_id=7&limit=50&event_type=AbsenceRecorded&date_from=2026-12-01&date_to=2026-12-07',
+    url: userActivityUrl(
+      7,
+      { eventType: 'AbsenceRecorded', dateFrom: '2026-12-01', dateTo: '2026-12-07' },
+      null,
+      50,
+    ),
+    expected:
+      '/api/audit-events?actor_user_id=7&limit=50&event_type=AbsenceRecorded&date_from=2026-12-01&date_to=2026-12-07',
   },
   {
     name: 'the first page of the changes asks for what was changed on the user',
@@ -376,8 +387,14 @@ const urlCases = [
   },
   {
     name: 'the filters of the changes travel with the user',
-    url: userChangesUrl(7, { eventType: 'UserCoursesChanged', dateFrom: '2026-12-01', dateTo: null }, null, 50),
-    expected: '/api/audit-events?entity_type=user&entity_id=7&limit=50&event_type=UserCoursesChanged&date_from=2026-12-01',
+    url: userChangesUrl(
+      7,
+      { eventType: 'UserCoursesChanged', dateFrom: '2026-12-01', dateTo: null },
+      null,
+      50,
+    ),
+    expected:
+      '/api/audit-events?entity_type=user&entity_id=7&limit=50&event_type=UserCoursesChanged&date_from=2026-12-01',
   },
   {
     name: 'the first page of the accesses asks for what entered the account',
@@ -391,8 +408,14 @@ const urlCases = [
   },
   {
     name: 'the filters of the accesses travel with the user',
-    url: userAccessesUrl(7, { eventType: 'LoginFailed', dateFrom: '2026-12-01', dateTo: '2026-12-07' }, null, 50),
-    expected: '/api/audit-events?entity_type=access&entity_id=7&limit=50&event_type=LoginFailed&date_from=2026-12-01&date_to=2026-12-07',
+    url: userAccessesUrl(
+      7,
+      { eventType: 'LoginFailed', dateFrom: '2026-12-01', dateTo: '2026-12-07' },
+      null,
+      50,
+    ),
+    expected:
+      '/api/audit-events?entity_type=access&entity_id=7&limit=50&event_type=LoginFailed&date_from=2026-12-01&date_to=2026-12-07',
   },
 ];
 
@@ -430,9 +453,18 @@ test('the page of the activity holds fifty events, like the trail of a student',
 
 test('each tab asks for its own list', () => {
   const filters = { eventType: null, dateFrom: null, dateTo: null };
-  assert.equal(userEventsUrl('activity', 7, filters, null, 50), userActivityUrl(7, filters, null, 50));
-  assert.equal(userEventsUrl('changes', 7, filters, null, 50), userChangesUrl(7, filters, null, 50));
-  assert.equal(userEventsUrl('accesses', 7, filters, null, 50), userAccessesUrl(7, filters, null, 50));
+  assert.equal(
+    userEventsUrl('activity', 7, filters, null, 50),
+    userActivityUrl(7, filters, null, 50),
+  );
+  assert.equal(
+    userEventsUrl('changes', 7, filters, null, 50),
+    userChangesUrl(7, filters, null, 50),
+  );
+  assert.equal(
+    userEventsUrl('accesses', 7, filters, null, 50),
+    userAccessesUrl(7, filters, null, 50),
+  );
 });
 
 // ----- The types of event each list offers -----
@@ -470,28 +502,36 @@ test('the accesses of a user are the logins that targeted the account', () => {
 });
 
 test('the list of accesses never offers a blocked attempt', () => {
-  const values = USER_ACCESSES_TYPE_OPTIONS.map(option => option.value);
+  const values = USER_ACCESSES_TYPE_OPTIONS.map((option) => option.value);
   assert.equal(values.includes('LoginRateLimited'), false);
 });
 
 test('the activity of a user is offered by area', () => {
-  assert.deepEqual(USER_ACTIVITY_TYPE_GROUPS.map(group => group.label), [
-    'Faltas',
-    'Justificaciones',
-    'Citaciones',
-    'Matrículas y retiros',
-    'Usuarios',
-    'Datos',
-  ]);
+  assert.deepEqual(
+    USER_ACTIVITY_TYPE_GROUPS.map((group) => group.label),
+    ['Faltas', 'Justificaciones', 'Citaciones', 'Matrículas y retiros', 'Usuarios', 'Datos'],
+  );
 });
 
 test('the areas of the activity hold the events that belong to them', () => {
   const members = Object.fromEntries(
-    USER_ACTIVITY_TYPE_GROUPS.map(group => [group.label, group.options.map(option => option.value)]),
+    USER_ACTIVITY_TYPE_GROUPS.map((group) => [
+      group.label,
+      group.options.map((option) => option.value),
+    ]),
   );
   assert.deepEqual(members['Faltas'], ['AbsenceRecorded', 'AbsenceUpdated', 'AbsenceDeleted']);
-  assert.deepEqual(members['Justificaciones'], ['JustificationCreated', 'JustificationUpdated', 'JustificationDeleted']);
-  assert.deepEqual(members['Citaciones'], ['CitationCreated', 'CitationUpdated', 'CitationClosed', 'CitationDeleted']);
+  assert.deepEqual(members['Justificaciones'], [
+    'JustificationCreated',
+    'JustificationUpdated',
+    'JustificationDeleted',
+  ]);
+  assert.deepEqual(members['Citaciones'], [
+    'CitationCreated',
+    'CitationUpdated',
+    'CitationClosed',
+    'CitationDeleted',
+  ]);
   assert.deepEqual(members['Matrículas y retiros'], [
     'EnrollmentCreated',
     'EnrollmentUpdated',
@@ -505,11 +545,13 @@ test('the areas of the activity hold the events that belong to them', () => {
 });
 
 test('the activity of a user never offers an access', () => {
-  const values = USER_ACTIVITY_TYPE_GROUPS.flatMap(group => group.options.map(option => option.value));
+  const values = USER_ACTIVITY_TYPE_GROUPS.flatMap((group) =>
+    group.options.map((option) => option.value),
+  );
   assert.equal(values.includes('LoginSucceeded'), false);
   assert.equal(values.includes('LoginFailed'), false);
   assert.equal(values.includes('LoginRateLimited'), false);
-  const groups = USER_ACTIVITY_TYPE_GROUPS.map(group => group.label);
+  const groups = USER_ACTIVITY_TYPE_GROUPS.map((group) => group.label);
   assert.equal(groups.includes('Accesos'), false);
 });
 
@@ -517,11 +559,15 @@ test('every offered event is named the way the screen names it', () => {
   const options = [
     ...USER_CHANGES_TYPE_OPTIONS,
     ...USER_ACCESSES_TYPE_OPTIONS,
-    ...USER_ACTIVITY_TYPE_GROUPS.flatMap(group => group.options),
+    ...USER_ACTIVITY_TYPE_GROUPS.flatMap((group) => group.options),
   ];
   for (const option of options) {
     if (option.value === null) continue;
-    assert.equal(option.label, auditEventLabel(option.value), `${option.value} is named as it is shown`);
+    assert.equal(
+      option.label,
+      auditEventLabel(option.value),
+      `${option.value} is named as it is shown`,
+    );
   }
 });
 
@@ -639,7 +685,8 @@ test('the modules of a user are said by their name', () => {
 // ----- What an access says -----
 
 // The rows of an access, read as the screen shows them.
-const accessRows = event => auditAccessDetails(event).map(detail => `${detail.label}: ${detail.value}`);
+const accessRows = (event) =>
+  auditAccessDetails(event).map((detail) => `${detail.label}: ${detail.value}`);
 
 // An event of the trail, with the fields the access details read.
 const accessEvent = (over = {}) => ({
@@ -656,9 +703,11 @@ const accessEvent = (over = {}) => ({
 });
 
 test('a refused attempt says who was tried, why, and where it came from', () => {
-  const rows = accessRows(accessEvent({
-    payload: { username: 'jperez', reason: 'wrong_password', ip: '10.0.0.5', userAgent: 'UA' },
-  }));
+  const rows = accessRows(
+    accessEvent({
+      payload: { username: 'jperez', reason: 'wrong_password', ip: '10.0.0.5', userAgent: 'UA' },
+    }),
+  );
   assert.deepEqual(rows, [
     'Usuario: jperez',
     'Motivo: Contraseña incorrecta',
@@ -668,24 +717,24 @@ test('a refused attempt says who was tried, why, and where it came from', () => 
 });
 
 test('a refused attempt of a disabled account says so', () => {
-  const rows = accessRows(accessEvent({
-    payload: { username: 'jperez', reason: 'inactive_user', ip: '10.0.0.5', userAgent: 'UA' },
-  }));
+  const rows = accessRows(
+    accessEvent({
+      payload: { username: 'jperez', reason: 'inactive_user', ip: '10.0.0.5', userAgent: 'UA' },
+    }),
+  );
   assert.equal(rows[1], 'Motivo: Usuario inactivo');
 });
 
 test('a successful login says who entered and where from, without a reason', () => {
-  const rows = accessRows(accessEvent({
-    eventType: 'LoginSucceeded',
-    actorUserId: 7,
-    actorUsername: 'jperez',
-    payload: { ip: '10.0.0.5', userAgent: 'UA' },
-  }));
-  assert.deepEqual(rows, [
-    'Usuario: jperez',
-    'IP: 10.0.0.5',
-    'Navegador: UA',
-  ]);
+  const rows = accessRows(
+    accessEvent({
+      eventType: 'LoginSucceeded',
+      actorUserId: 7,
+      actorUsername: 'jperez',
+      payload: { ip: '10.0.0.5', userAgent: 'UA' },
+    }),
+  );
+  assert.deepEqual(rows, ['Usuario: jperez', 'IP: 10.0.0.5', 'Navegador: UA']);
 });
 
 test('an access that failed has no actor in the list', () => {
@@ -726,7 +775,10 @@ test('a range that goes backwards stops the request and empties the list', () =>
   assert.ok(rangeAt < requestAt, 'the range is checked before the request');
   assert.match(load, /this\.events\.set\(\[\]\)/);
   assert.match(load, /this\.nextBeforeId\.set\(null\)/);
-  assert.match(panelSource, /rangeError = computed\(\(\) => platformDateRangeError\(this\.filters\(\)\)\)/);
+  assert.match(
+    panelSource,
+    /rangeError = computed\(\(\) => platformDateRangeError\(this\.filters\(\)\)\)/,
+  );
 });
 
 test('the panel drops the answers of a list that is no longer on the screen', () => {
@@ -768,9 +820,9 @@ test('the dialog of the activity of a user is a dialog of the administration', (
 });
 
 test('the dialog says who the activity is about', () => {
-  assert.match(dialogSource, /\{\{data\.user\.fullName \|\| data\.user\.username\}\}/);
-  assert.match(dialogSource, /@\{\{data\.user\.username\}\}/);
-  assert.match(dialogSource, /\{\{data\.user\.roleName\}\}/);
+  assert.match(dialogSource, /\{\{\s*data\.user\.fullName\s*\|\|\s*data\.user\.username\s*\}\}/);
+  assert.match(dialogSource, /@\{\{\s*data\.user\.username\s*\}\}/);
+  assert.match(dialogSource, /\{\{\s*data\.user\.roleName\s*\}\}/);
 });
 
 test('the three lists come in order', () => {
@@ -810,12 +862,27 @@ test('the dialog hands the names of the courses and the modules to the lists', (
 
 // ----- Who may see the activity of a user -----
 
-const auditPermission = { resource: 'audit-events', canRead: true, canCreate: false, canUpdate: false, canDelete: false };
-const otherPermission = { resource: 'students', canRead: true, canCreate: false, canUpdate: false, canDelete: false };
+const auditPermission = {
+  resource: 'audit-events',
+  canRead: true,
+  canCreate: false,
+  canUpdate: false,
+  canDelete: false,
+};
+const otherPermission = {
+  resource: 'students',
+  canRead: true,
+  canCreate: false,
+  canUpdate: false,
+  canDelete: false,
+};
 
 test('the superadmin may see the activity without asking for its permissions', async () => {
   let asked = 0;
-  const get = async () => { asked++; return []; };
+  const get = async () => {
+    asked++;
+    return [];
+  };
   assert.equal(await loadOwnReadPermission(get, 'audit-events', true), true);
   assert.equal(asked, 0, 'the superadmin does not ask');
 });
@@ -836,7 +903,9 @@ test('a role without the audit at all does not see it', async () => {
 });
 
 test('a failed request about the permissions leaves the activity hidden', async () => {
-  const get = async () => { throw new Error('the backend is down'); };
+  const get = async () => {
+    throw new Error('the backend is down');
+  };
   assert.equal(await loadOwnReadPermission(get, 'audit-events', false), false);
 });
 
@@ -853,15 +922,23 @@ test('the button of the activity is in the table and in the cards', () => {
   assert.equal(buttons.length, 2, 'the button is in the desktop table and in the mobile cards');
   const guards = adminSource.match(/@if \(canSeeUserActivity\(\)\)/g) || [];
   assert.equal(guards.length, 2, 'both buttons ask for the permission');
-  assert.match(adminSource, /title="Ver actividad" \[attr\.aria-label\]="'Ver actividad de ' \+ \(u\.fullName \|\| u\.username\)" \(click\)="openActivityDialog\(u\)"/);
+  assert.match(
+    adminSource,
+    /title="Ver actividad"\s*\[attr\.aria-label\]="'Ver actividad de ' \+ \(u\.fullName \|\| u\.username\)"\s*\(click\)="openActivityDialog\(u\)"/,
+  );
 });
 
 test('the button of the activity is shown to every user, the superadmin too', () => {
-  const row = adminSource.slice(adminSource.indexOf('title="Ver actividad"'));
   const guard = adminSource.indexOf("@if (u.roleName !== 'superadmin')");
   assert.ok(guard !== -1, 'the superadmin has no other actions');
-  assert.ok(adminSource.indexOf('title="Ver actividad"') < adminSource.indexOf("@if (u.roleName !== 'superadmin')", adminSource.indexOf('title="Ver actividad"')),
-    'the button of the activity comes before the actions that the superadmin does not have');
+  assert.ok(
+    adminSource.indexOf('title="Ver actividad"') <
+      adminSource.indexOf(
+        "@if (u.roleName !== 'superadmin')",
+        adminSource.indexOf('title="Ver actividad"'),
+      ),
+    'the button of the activity comes before the actions that the superadmin does not have',
+  );
 });
 
 test('the dialog of the activity is opened with the user and the names of its courses', () => {
@@ -875,9 +952,18 @@ test('the dialog of the activity is opened with the user and the names of its co
 test('the dialog tells the three lists apart', () => {
   // Three references of the same type would all point at the first panel:
   // each one needs its own name.
-  assert.match(dialogSource, /viewChild\.required<UserAuditEventsPanelComponent>\('activityPanel'\)/);
-  assert.match(dialogSource, /viewChild\.required<UserAuditEventsPanelComponent>\('changesPanel'\)/);
-  assert.match(dialogSource, /viewChild\.required<UserAuditEventsPanelComponent>\('accessesPanel'\)/);
+  assert.match(
+    dialogSource,
+    /viewChild\.required<UserAuditEventsPanelComponent>\('activityPanel'\)/,
+  );
+  assert.match(
+    dialogSource,
+    /viewChild\.required<UserAuditEventsPanelComponent>\('changesPanel'\)/,
+  );
+  assert.match(
+    dialogSource,
+    /viewChild\.required<UserAuditEventsPanelComponent>\('accessesPanel'\)/,
+  );
   assert.match(dialogSource, /#activityPanel/);
   assert.match(dialogSource, /#changesPanel/);
   assert.match(dialogSource, /#accessesPanel/);

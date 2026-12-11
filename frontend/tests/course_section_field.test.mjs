@@ -31,14 +31,14 @@ const SRC_ROOT = resolve(FE_ROOT, 'src');
 
 // ----- Sources (read at test time so drift fails the test) -----
 
-const modelsSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/core/models/index.ts'), 'utf8',
-);
+const modelsSource = readFileSync(resolve(FE_ROOT, 'src/app/core/models/index.ts'), 'utf8');
 const courseDialogSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/course-dialog.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/course-dialog.component.ts'),
+  'utf8',
 );
 const adminSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/admin/admin.component.ts'), 'utf8',
+  resolve(FE_ROOT, 'src/app/features/admin/admin.component.ts'),
+  'utf8',
 );
 
 // ----- Helpers for the "no leftover identifier" sweep over src/ -----
@@ -116,7 +116,7 @@ test('the Course model exposes the section field and no longer the old one', () 
 test('the course dialog binds its input to section and keeps the Spanish label', () => {
   assert.match(
     courseDialogSource,
-    /<input matInput \[\(ngModel\)\]="section" placeholder="Ej: A">/,
+    /<input\s+matInput\s+\[\(ngModel\)\]="section"\s+placeholder="Ej: A"\s*\/?>/,
     'the parallel input must bind to the section field',
   );
   assert.match(
@@ -148,11 +148,7 @@ test('the course dialog sends section in the create/update payload', () => {
   const payload = courseDialogSource.match(/const payload = \{([^}]*)\};/);
   assert.ok(payload, 'the dialog must build a course payload');
 
-  assert.match(
-    payload[1],
-    /section:\s*this\.section/,
-    'the payload must carry the section field',
-  );
+  assert.match(payload[1], /section:\s*this\.section/, 'the payload must carry the section field');
   assert.equal(
     /\bparalelo\b/.test(payload[1]),
     false,
@@ -167,20 +163,16 @@ test('the course dialog sends section in the create/update payload', () => {
 test('the admin course table shows the section value in the desktop cell', () => {
   assert.match(
     adminSource,
-    /<td>\{\{c\.section \|\| '—'\}\}<\/td>/,
+    /<td>\s*\{\{\s*c\.section\s*\|\|\s*'—'\s*\}\}\s*<\/td>/,
     'the desktop table cell must read c.section',
   );
-  assert.match(
-    adminSource,
-    /<th>Paralelo<\/th>/,
-    'the table header stays in Spanish',
-  );
+  assert.match(adminSource, /<th>Paralelo<\/th>/, 'the table header stays in Spanish');
 });
 
 test('the admin course table shows the section value in the mobile row', () => {
   assert.match(
     adminSource,
-    /\{\{c\.section \? 'Paralelo ' \+ c\.section : ''\}\}/,
+    /\{\{\s*c\.section\s*\?\s*'Paralelo '\s*\+\s*c\.section\s*:\s*''\s*\}\}/,
     'the mobile row subtitle must read c.section and keep the Spanish prefix',
   );
   assert.equal(

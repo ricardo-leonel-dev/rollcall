@@ -1,0 +1,28 @@
+# Dependencies and build output
+node_modules/
+dist/
+.angular/
+coverage/
+playwright-report/
+test-results/
+
+# Lockfiles and local databases
+pnpm-lock.yaml
+harness.db
+
+# Harness-owned artifacts (never edited in place)
+.claude/
+AGENTS.md
+CLAUDE.md
+docs/specs.md
+harness/
+lean/
+progress/
+state/
+
+# Specs are human-authored documents still under review; the Markdown
+# formatter would rewrite the template examples quoted inside them.
+specs/
+
+# Logs
+*.log

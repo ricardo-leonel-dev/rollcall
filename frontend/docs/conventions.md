@@ -17,29 +17,53 @@ optional: it applies to a brand-new screen and a small restyle alike.
   `noImplicitReturns`, `noFallthroughCasesInSwitch` (see `tsconfig.json`).
   Target/module `ES2022`. Angular 22, standalone components, zoneless change
   detection.
-- **Formatter/linter:** none configured (no ESLint/Prettier config or
-  dependency in this project as of this writing). There is no automated
-  format check — match the surrounding file's style by hand (2-space indent,
-  single quotes, trailing commas in multiline literals). If you add a
-  linter/formatter later, update this section and `docs/verification.md`
-  with the exact command.
-- **Line length / formatting rules:** no enforced limit; existing files keep
-  route tables and import lists on one line when it stays readable (see
-  `app.routes.ts`), otherwise wrap.
+- **Formatter/linter:** Prettier and angular-eslint are configured. Run
+  `pnpm format` to format the repo and `pnpm lint` to lint it; `pnpm
+format:check` and `pnpm lint:fix` are the non-writing and fixing
+  variants. Prettier runs with **single quotes**, **semicolons**,
+  **`printWidth: 100`** and **`trailingComma: "all"`** — the layout of a
+  file is the formatter's decision, not a matter of taste, so format before
+  handing a change over instead of aligning code by hand. ESLint runs the
+  TypeScript rules (`typescript-eslint` recommended + stylistic) and the
+  Angular template rules (`angular-eslint` recommended + accessibility).
+  The inline `template:` blocks are linted too, so `pnpm lint` covers the
+  markup of every component and not only its TypeScript.
+- **Warn-level rules:** three rules are set to `warn` instead of `error` on
+  purpose. They stay visible in the output — they are not silenced — but
+  they do not fail `pnpm lint`:
+  - `@angular-eslint/template/click-events-have-key-events` and
+    `@angular-eslint/template/interactive-supports-focus` — the table rows
+    and cards that answer a click are not focusable and have no keyboard
+    event yet. The screen-by-screen redesign rewrites these templates with
+    real buttons, so the debt is tracked here until then.
+  - `@typescript-eslint/no-explicit-any` — the error handling still catches
+    `catch (err: any)` (35 sites). Typing that path properly is a follow-up
+    of its own, not part of the lint setup.
+- **Line length / formatting rules:** Prettier's `printWidth: 100` is the
+  limit; it breaks long import lists, route tables and expressions on its
+  own. A structure that reads better on one line is not a reason to fight
+  the formatter — move it to a constant instead.
+- **What the formatter skips:** `.prettierignore` leaves out the build and
+  dependency output (`node_modules/`, `dist/`, `.angular/`,
+  `playwright-report/`, `test-results/`, `coverage/`), the lockfile, the
+  harness-owned local artifacts (`harness/`, `lean/`, `progress/`,
+  `state/`, `.claude/`) and `specs/` — the specs are human-authored
+  documents still under review, and the Markdown formatter would rewrite
+  the template examples quoted inside them.
 
 ## Names
 
-| Construct | Convention | Example |
-|---|---|---|
-| Component class | `PascalCase` + `Component` suffix | `AbsencesComponent`, `AbsenceDialogComponent` |
-| Component file | `kebab-case.component.ts`, inline template+styles, no `.html`/`.css` siblings | `absences.component.ts` |
-| Service class | `PascalCase` + `Service` suffix, `providedIn: 'root'` | `NotificationService` |
-| Guard | `camelCase` + `Guard` suffix, `CanActivateFn` | `authGuard`, `moduleGuard` |
-| Interceptor | `camelCase` + `Interceptor` suffix, `HttpInterceptorFn` | `authInterceptor`, `errorInterceptor` |
-| Model interface | `PascalCase`, declared in `core/models/index.ts` | `Student`, `Enrollment`, `Absence` |
+| Construct                   | Convention                                                                            | Example                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Component class             | `PascalCase` + `Component` suffix                                                     | `AbsencesComponent`, `AbsenceDialogComponent`                               |
+| Component file              | `kebab-case.component.ts`, inline template+styles, no `.html`/`.css` siblings         | `absences.component.ts`                                                     |
+| Service class               | `PascalCase` + `Service` suffix, `providedIn: 'root'`                                 | `NotificationService`                                                       |
+| Guard                       | `camelCase` + `Guard` suffix, `CanActivateFn`                                         | `authGuard`, `moduleGuard`                                                  |
+| Interceptor                 | `camelCase` + `Interceptor` suffix, `HttpInterceptorFn`                               | `authInterceptor`, `errorInterceptor`                                       |
+| Model interface             | `PascalCase`, declared in `core/models/index.ts`                                      | `Student`, `Enrollment`, `Absence`                                          |
 | Private signal-backed field | `_camelCase`, exposed via a public `readonly` of the same name without the underscore | `private _token = signal(...)`, `readonly token = this._token.asReadonly()` |
-| Utility function | `camelCase`, grouped in `shared/utils/<domain>.util.ts` | `dateToDateString` in `date.util.ts` |
-| Constant lookup table | `SCREAMING_SNAKE_CASE` or `PascalCase` `Record<...>`, module-level `const` | `DEFAULT_NOTIFICATION_TEMPLATE`, `DEFAULT_DURATION` |
+| Utility function            | `camelCase`, grouped in `shared/utils/<domain>.util.ts`                               | `dateToDateString` in `date.util.ts`                                        |
+| Constant lookup table       | `SCREAMING_SNAKE_CASE` or `PascalCase` `Record<...>`, module-level `const`            | `DEFAULT_NOTIFICATION_TEMPLATE`, `DEFAULT_DURATION`                         |
 
 ## File Structure
 
@@ -129,7 +153,7 @@ agents reference when restyling a similar surface.
 ## Comments
 
 By default, comments are **not** written. They are only allowed when they
-explain a non-obvious *why* (a documented workaround, a subtle invariant).
+explain a non-obvious _why_ (a documented workaround, a subtle invariant).
 Well-named identifiers should do the rest. This codebase already follows that
 — see the multi-line rationale comments in `nginx.conf` and the
 `activeInstitution`/`moduleKeys` comments in `auth.service.ts` as the bar for

@@ -27,8 +27,6 @@ const deleteConflictUtil = await import(
 );
 
 const {
-  ACADEMIC_YEAR_DELETE_CONFIRM_MESSAGE,
-  COURSE_DELETE_CONFIRM_MESSAGE,
   DELETE_CONFLICT_STATUS,
   GENERIC_DELETE_ERROR,
   RELOAD_AFTER_DELETE_ERROR,
@@ -48,7 +46,7 @@ const ENROLLMENT_MESSAGE =
 const OWNER_MESSAGE =
   'Alguna de sus matrículas tiene faltas, atrasos, justificaciones, citaciones o un retiro registrados: no se puede borrar, retire esas matrículas';
 
-const conflictOn = (target, id) => {
+const conflictOn = (target, _id) => {
   const message = target === 'enrollment' ? ENROLLMENT_MESSAGE : OWNER_MESSAGE;
   return { status: DELETE_CONFLICT_STATUS, error: { error: message } };
 };
@@ -138,14 +136,16 @@ test('only a refusal is read as a refusal', () => {
 // tests/academic_year_course_delete_superadmin_ui.test.mjs; here stays the
 // student, whose rule did not change.
 
-const CONFIRM_TEXTS = [
-  ['el estudiante', STUDENT_DELETE_CONFIRM_MESSAGE],
-];
+const CONFIRM_TEXTS = [['el estudiante', STUDENT_DELETE_CONFIRM_MESSAGE]];
 
 test('no confirmation text promises that the records of the others go away', () => {
   for (const [what, text] of CONFIRM_TEXTS) {
     assert.doesNotMatch(text, /También se eliminarán/, `${what} no promises a cascade`);
-    assert.doesNotMatch(text, /faltas y justificaciones asociadas/, `${what} no promises a cascade`);
+    assert.doesNotMatch(
+      text,
+      /faltas y justificaciones asociadas/,
+      `${what} no promises a cascade`,
+    );
     assert.doesNotMatch(text, /se eliminan sus matrículas/, `${what} no promises a cascade`);
   }
 });
@@ -153,7 +153,11 @@ test('no confirmation text promises that the records of the others go away', () 
 test('the confirmation of the student states the rule of the new delete', () => {
   for (const [what, text] of CONFIRM_TEXTS) {
     assert.match(text, /Solo se elimina si/, `${what} states when it can be deleted`);
-    assert.match(text, /faltas, atrasos, justificaciones, citaciones o un retiro registrado/, `${what} names the records`);
+    assert.match(
+      text,
+      /faltas, atrasos, justificaciones, citaciones o un retiro registrado/,
+      `${what} names the records`,
+    );
     assert.match(text, /no se puede deshacer/, `${what} warns that it cannot be undone`);
   }
 });
@@ -178,7 +182,10 @@ test('the old texts that promised the cascade are gone', () => {
 // ----- The delete of the student -----
 
 const deleteStudent = readMethod(managementSource, 'deleteStudent(e: Enrollment): void');
-const handleDeleteFailure = readMethod(managementSource, 'private handleDeleteFailure(e: Enrollment, err: unknown): void');
+const handleDeleteFailure = readMethod(
+  managementSource,
+  'private handleDeleteFailure(e: Enrollment, err: unknown): void',
+);
 
 test('the delete of the student asks the backend for that student', () => {
   assert.match(deleteStudent, /this\.http\.delete\(deleteTargetUrl\('student', e\.studentId\)\)/);
@@ -204,7 +211,10 @@ test('the way out of a refused delete is offered only to whoever may withdraw', 
 });
 
 test('the menus of the rows keep the way out next to the delete', () => {
-  assert.match(managementSource, /@if \(withdrawalFlags\(\)\.canCreate\) \{\s*<button mat-menu-item \(click\)="openWithdraw\(e\)">/);
+  assert.match(
+    managementSource,
+    /@if \(withdrawalFlags\(\)\.canCreate\) \{\s*<button mat-menu-item \(click\)="openWithdraw\(e\)">/,
+  );
 });
 
 // ----- The delete of the course and of the academic year -----
@@ -243,8 +253,12 @@ test('a delete that fails is reported as a delete that failed', async () => {
   let reloaded = false;
 
   await deleteThenReload({
-    remove: async () => { throw refusal; },
-    reload: async () => { reloaded = true; },
+    remove: async () => {
+      throw refusal;
+    },
+    reload: async () => {
+      reloaded = true;
+    },
     notify,
     successMessage: 'Eliminado',
     onDeleteFailure: (error) => calls.push({ kind: 'deleteFailure', error }),
@@ -260,7 +274,9 @@ test('a delete that works announces the success and reloads the list', async () 
 
   await deleteThenReload({
     remove: async () => undefined,
-    reload: async () => { reloaded = true; },
+    reload: async () => {
+      reloaded = true;
+    },
     notify,
     successMessage: 'Eliminado',
     onDeleteFailure: () => calls.push({ kind: 'deleteFailure' }),
@@ -275,7 +291,9 @@ test('a reload that fails after a successful delete is not a failed delete', asy
 
   await deleteThenReload({
     remove: async () => undefined,
-    reload: async () => { throw new Error('network down'); },
+    reload: async () => {
+      throw new Error('network down');
+    },
     notify,
     successMessage: 'Eliminado',
     onDeleteFailure: () => calls.push({ kind: 'deleteFailure' }),
@@ -305,7 +323,11 @@ test('the three deletes go through the flow that tells the delete and the reload
     ['el año lectivo', deleteYear],
   ]) {
     assert.match(method, /await deleteThenReload\(\{/, `${what} uses the shared flow`);
-    assert.match(method, /remove: \(\) => firstValueFrom\(this\.http\.delete\(/, `${what} deletes through the backend`);
+    assert.match(
+      method,
+      /remove: \(\) => firstValueFrom\(this\.http\.delete\(/,
+      `${what} deletes through the backend`,
+    );
     assert.match(method, /onDeleteFailure:/, `${what} tells a failed delete apart`);
   }
 });

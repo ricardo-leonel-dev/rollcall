@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, Inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -22,26 +22,36 @@ export interface AbsenceRangeDialogResult {
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatDatepickerModule],
+  imports: [
+    FormsModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatButtonModule,
+    MatIconModule,
+    MatDatepickerModule,
+  ],
   template: `
-    <h2 mat-dialog-title>{{data.type === 'F' ? 'Agregar falta' : 'Agregar atraso'}}</h2>
+    <h2 mat-dialog-title>{{ data.type === 'F' ? 'Agregar falta' : 'Agregar atraso' }}</h2>
     <div mat-dialog-content>
-      <div style="font-size:13px;color:var(--muted-strong);margin-bottom:16px">{{data.fullName}}</div>
+      <div style="font-size:13px;color:var(--muted-strong);margin-bottom:16px">
+        {{ data.fullName }}
+      </div>
       <mat-form-field appearance="outline" style="width:100%;margin-bottom:8px">
         <mat-label>Desde</mat-label>
-        <input matInput [matDatepicker]="pickerFrom" [(ngModel)]="dateFrom">
+        <input matInput [matDatepicker]="pickerFrom" [(ngModel)]="dateFrom" />
         <mat-datepicker-toggle matIconSuffix [for]="pickerFrom"></mat-datepicker-toggle>
         <mat-datepicker #pickerFrom></mat-datepicker>
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%;margin-bottom:8px">
         <mat-label>Hasta</mat-label>
-        <input matInput [matDatepicker]="pickerTo" [(ngModel)]="dateTo">
+        <input matInput [matDatepicker]="pickerTo" [(ngModel)]="dateTo" />
         <mat-datepicker-toggle matIconSuffix [for]="pickerTo"></mat-datepicker-toggle>
         <mat-datepicker #pickerTo></mat-datepicker>
       </mat-form-field>
       <mat-form-field appearance="outline" style="width:100%">
         <mat-label>Motivo (opcional)</mat-label>
-        <input matInput [(ngModel)]="notes">
+        <input matInput [(ngModel)]="notes" />
       </mat-form-field>
     </div>
     <mat-dialog-actions align="end">
@@ -53,14 +63,16 @@ export interface AbsenceRangeDialogResult {
   `,
 })
 export class AbsenceRangeDialogComponent {
+  private readonly dialogRef = inject(
+    MatDialogRef<AbsenceRangeDialogComponent, AbsenceRangeDialogResult>,
+  );
+  readonly data = inject<AbsenceRangeDialogData>(MAT_DIALOG_DATA);
+
   dateFrom: Date | null;
   dateTo: Date | null;
   notes = '';
 
-  constructor(
-    public dialogRef: MatDialogRef<AbsenceRangeDialogComponent, AbsenceRangeDialogResult>,
-    @Inject(MAT_DIALOG_DATA) public data: AbsenceRangeDialogData,
-  ) {
+  constructor() {
     const today = new Date();
     this.dateFrom = today;
     this.dateTo = today;

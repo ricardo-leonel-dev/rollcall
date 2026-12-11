@@ -126,8 +126,22 @@ const MOCK_USER = {
   avatarUrl: null,
   title: null,
   signatureLabel: null,
-  institution: { id: 1, name: 'Test Institution', primaryColor: '#6366f1', secondaryColor: '#8b5cf6' },
-  moduleKeys: ['admin', 'absences', 'students', 'enrollments', 'dashboard', 'calendar', 'justifications', 'citations'],
+  institution: {
+    id: 1,
+    name: 'Test Institution',
+    primaryColor: '#6366f1',
+    secondaryColor: '#8b5cf6',
+  },
+  moduleKeys: [
+    'admin',
+    'absences',
+    'students',
+    'enrollments',
+    'dashboard',
+    'calendar',
+    'justifications',
+    'citations',
+  ],
 };
 
 // feature 41 fixture: this year's quarters are NOT contiguous — there's a
@@ -151,24 +165,105 @@ const MOCK_YEARS = [
 ];
 
 const MOCK_QUARTERS = [
-  { id: 1, academicYearId: 1, name: 'T1', sequenceNumber: 1, startDate: '2026-01-05', endDate: '2026-03-20', description: null },
-  { id: 2, academicYearId: 1, name: 'T2', sequenceNumber: 2, startDate: '2026-04-15', endDate: '2026-09-30', description: null },
-  { id: 3, academicYearId: 1, name: 'T3', sequenceNumber: 3, startDate: '2026-10-01', endDate: '2026-12-15', description: null },
+  {
+    id: 1,
+    academicYearId: 1,
+    name: 'T1',
+    sequenceNumber: 1,
+    startDate: '2026-01-05',
+    endDate: '2026-03-20',
+    description: null,
+  },
+  {
+    id: 2,
+    academicYearId: 1,
+    name: 'T2',
+    sequenceNumber: 2,
+    startDate: '2026-04-15',
+    endDate: '2026-09-30',
+    description: null,
+  },
+  {
+    id: 3,
+    academicYearId: 1,
+    name: 'T3',
+    sequenceNumber: 3,
+    startDate: '2026-10-01',
+    endDate: '2026-12-15',
+    description: null,
+  },
 ];
 
 const MOCK_CITATION_REASONS = [
-  { id: 1, institutionId: 1, name: 'Atrasos reiterados', severity: 'low', description: 'Tres o más atrasos en el mismo trimestre.', isActive: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
-  { id: 2, institutionId: 1, name: 'Faltas injustificadas', severity: 'medium', description: null, isActive: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
-  { id: 3, institutionId: 1, name: 'Agresión a un compañero', severity: 'high', description: 'Requiere presencia del representante el mismo día.', isActive: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
+  {
+    id: 1,
+    institutionId: 1,
+    name: 'Atrasos reiterados',
+    severity: 'low',
+    description: 'Tres o más atrasos en el mismo trimestre.',
+    isActive: true,
+    createdAt: '2026-01-10T12:00:00.000Z',
+    updatedAt: '2026-01-10T12:00:00.000Z',
+    deletedAt: null,
+  },
+  {
+    id: 2,
+    institutionId: 1,
+    name: 'Faltas injustificadas',
+    severity: 'medium',
+    description: null,
+    isActive: true,
+    createdAt: '2026-01-10T12:00:00.000Z',
+    updatedAt: '2026-01-10T12:00:00.000Z',
+    deletedAt: null,
+  },
+  {
+    id: 3,
+    institutionId: 1,
+    name: 'Agresión a un compañero',
+    severity: 'high',
+    description: 'Requiere presencia del representante el mismo día.',
+    isActive: true,
+    createdAt: '2026-01-10T12:00:00.000Z',
+    updatedAt: '2026-01-10T12:00:00.000Z',
+    deletedAt: null,
+  },
 ];
 
 // Withdrawal reasons fixture: one row with a description and one without, so
 // the capture shows both the description cell and its "—" fallback. The
 // empty state is captured with VISUAL_EMPTY_WITHDRAWAL_REASONS=1.
 const MOCK_WITHDRAWAL_REASONS = [
-  { id: 1, institutionId: 1, name: 'Cambio de domicilio', description: 'La familia se mudó de ciudad.', isActive: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
-  { id: 2, institutionId: 1, name: 'Otro', description: null, isActive: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
-  { id: 3, institutionId: 1, name: 'Motivo anterior', description: null, isActive: false, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z', deletedAt: null },
+  {
+    id: 1,
+    institutionId: 1,
+    name: 'Cambio de domicilio',
+    description: 'La familia se mudó de ciudad.',
+    isActive: true,
+    createdAt: '2026-01-10T12:00:00.000Z',
+    updatedAt: '2026-01-10T12:00:00.000Z',
+    deletedAt: null,
+  },
+  {
+    id: 2,
+    institutionId: 1,
+    name: 'Otro',
+    description: null,
+    isActive: true,
+    createdAt: '2026-01-10T12:00:00.000Z',
+    updatedAt: '2026-01-10T12:00:00.000Z',
+    deletedAt: null,
+  },
+  {
+    id: 3,
+    institutionId: 1,
+    name: 'Motivo anterior',
+    description: null,
+    isActive: false,
+    createdAt: '2026-01-10T12:00:00.000Z',
+    updatedAt: '2026-01-10T12:00:00.000Z',
+    deletedAt: null,
+  },
 ];
 
 // Roster fixture for the students screen: two students of 5° A, so the
@@ -176,18 +271,54 @@ const MOCK_WITHDRAWAL_REASONS = [
 // keeps as they are stored.
 const MOCK_ENROLLMENTS = [
   {
-    enrollmentId: 101, academicYearId: 1, academicYear: 'Año Lectivo 2026', courseId: 1, course: '5° A',
-    teacher: null, studentId: 11, rosterNumber: 1, idNumber: '0750110011', fullName: 'Ana Torres',
-    gender: 'F', birthDate: '2013-04-11', age: 13, isEnrolled: true, studentPhone: null, studentEmail: null,
-    guardianId: 21, guardianName: 'María Torres', guardianPhone: '+593991234567',
-    whatsappLink: 'https://wa.me/593991234567', guardianEmail: null, guardianIdNumber: null, isActive: true,
+    enrollmentId: 101,
+    academicYearId: 1,
+    academicYear: 'Año Lectivo 2026',
+    courseId: 1,
+    course: '5° A',
+    teacher: null,
+    studentId: 11,
+    rosterNumber: 1,
+    idNumber: '0750110011',
+    fullName: 'Ana Torres',
+    gender: 'F',
+    birthDate: '2013-04-11',
+    age: 13,
+    isEnrolled: true,
+    studentPhone: null,
+    studentEmail: null,
+    guardianId: 21,
+    guardianName: 'María Torres',
+    guardianPhone: '+593991234567',
+    whatsappLink: 'https://wa.me/593991234567',
+    guardianEmail: null,
+    guardianIdNumber: null,
+    isActive: true,
   },
   {
-    enrollmentId: 102, academicYearId: 1, academicYear: 'Año Lectivo 2026', courseId: 1, course: '5° A',
-    teacher: null, studentId: 12, rosterNumber: 2, idNumber: '0750110022', fullName: 'Luis Pérez',
-    gender: 'M', birthDate: '2012-09-02', age: 14, isEnrolled: true, studentPhone: null, studentEmail: null,
-    guardianId: 22, guardianName: 'Carlos Pérez', guardianPhone: '+593992345678',
-    whatsappLink: 'https://wa.me/593992345678', guardianEmail: null, guardianIdNumber: null, isActive: true,
+    enrollmentId: 102,
+    academicYearId: 1,
+    academicYear: 'Año Lectivo 2026',
+    courseId: 1,
+    course: '5° A',
+    teacher: null,
+    studentId: 12,
+    rosterNumber: 2,
+    idNumber: '0750110022',
+    fullName: 'Luis Pérez',
+    gender: 'M',
+    birthDate: '2012-09-02',
+    age: 14,
+    isEnrolled: true,
+    studentPhone: null,
+    studentEmail: null,
+    guardianId: 22,
+    guardianName: 'Carlos Pérez',
+    guardianPhone: '+593992345678',
+    whatsappLink: 'https://wa.me/593992345678',
+    guardianEmail: null,
+    guardianIdNumber: null,
+    isActive: true,
   },
 ];
 
@@ -196,28 +327,47 @@ const MOCK_ENROLLMENTS = [
 // pills and the muted name of a reincorporated student).
 const MOCK_WITHDRAWALS = [
   {
-    id: 11, enrollmentId: 101, studentId: 21, studentName: 'Ana Torres', idNumber: '0750110011',
-    courseId: 1, courseName: '5° A', academicYearId: 1, academicYear: 'Año Lectivo 2026',
-    withdrawalDate: '2026-05-10', reason: { id: 1, name: 'Cambio de domicilio' },
-    notes: 'La familia se mudó de ciudad.', statsVisibility: 'until_withdrawal',
-    withdrawnAt: '2026-05-10T14:00:00.000Z', withdrawnBy: { id: 1, fullName: 'Visual Smoke' },
-    revertedAt: null, revertedBy: null,
+    id: 11,
+    enrollmentId: 101,
+    studentId: 21,
+    studentName: 'Ana Torres',
+    idNumber: '0750110011',
+    courseId: 1,
+    courseName: '5° A',
+    academicYearId: 1,
+    academicYear: 'Año Lectivo 2026',
+    withdrawalDate: '2026-05-10',
+    reason: { id: 1, name: 'Cambio de domicilio' },
+    notes: 'La familia se mudó de ciudad.',
+    statsVisibility: 'until_withdrawal',
+    withdrawnAt: '2026-05-10T14:00:00.000Z',
+    withdrawnBy: { id: 1, fullName: 'Visual Smoke' },
+    revertedAt: null,
+    revertedBy: null,
   },
   {
-    id: 12, enrollmentId: 102, studentId: 22, studentName: 'Luis Pérez', idNumber: '0750110022',
-    courseId: 2, courseName: '5° B', academicYearId: 1, academicYear: 'Año Lectivo 2026',
-    withdrawalDate: '2026-04-02', reason: { id: 2, name: 'Otro' },
-    notes: null, statsVisibility: 'whole_year',
-    withdrawnAt: '2026-04-02T14:00:00.000Z', withdrawnBy: { id: 1, fullName: 'Visual Smoke' },
-    revertedAt: '2026-06-01T15:30:00.000Z', revertedBy: { id: 1, fullName: 'Visual Smoke' },
+    id: 12,
+    enrollmentId: 102,
+    studentId: 22,
+    studentName: 'Luis Pérez',
+    idNumber: '0750110022',
+    courseId: 2,
+    courseName: '5° B',
+    academicYearId: 1,
+    academicYear: 'Año Lectivo 2026',
+    withdrawalDate: '2026-04-02',
+    reason: { id: 2, name: 'Otro' },
+    notes: null,
+    statsVisibility: 'whole_year',
+    withdrawnAt: '2026-04-02T14:00:00.000Z',
+    withdrawnBy: { id: 1, fullName: 'Visual Smoke' },
+    revertedAt: '2026-06-01T15:30:00.000Z',
+    revertedBy: { id: 1, fullName: 'Visual Smoke' },
   },
 ];
 
 // The record of the withdrawals of one student, drawn as a ledger.
-const MOCK_WITHDRAWAL_RECORD = [
-  MOCK_WITHDRAWALS[1],
-  MOCK_WITHDRAWALS[0],
-];
+const MOCK_WITHDRAWAL_RECORD = [MOCK_WITHDRAWALS[1], MOCK_WITHDRAWALS[0]];
 
 // The counts of the panel of the withdrawals: six reasons, so the panel has
 // to fill its two columns row by row, and two of them without withdrawals.
@@ -235,10 +385,21 @@ const MOCK_WITHDRAWAL_STATS = {
 
 const MOCK_STUDENT_HISTORY_SUMMARY = {
   enrollment: {
-    enrollmentId: 101, studentName: 'Ana Torres', idNumber: '0750110011', rosterNumber: 1,
-    courseId: 1, courseName: '5° A', academicYearId: 1, academicYear: 'Año Lectivo 2026',
+    enrollmentId: 101,
+    studentName: 'Ana Torres',
+    idNumber: '0750110011',
+    rosterNumber: 1,
+    courseId: 1,
+    courseName: '5° A',
+    academicYearId: 1,
+    academicYear: 'Año Lectivo 2026',
   },
-  absences: { total: 1, items: [{ id: 1, date: '2026-05-01', createdAt: '2026-05-01T08:00:00.000Z', isJustified: false }] },
+  absences: {
+    total: 1,
+    items: [
+      { id: 1, date: '2026-05-01', createdAt: '2026-05-01T08:00:00.000Z', isJustified: false },
+    ],
+  },
   tardies: { total: 0, items: [] },
   justifications: { total: 0, items: [] },
   citations: { total: 0, items: [] },
@@ -246,9 +407,34 @@ const MOCK_STUDENT_HISTORY_SUMMARY = {
 
 // The timeline of the history, with a citation among the other events.
 const MOCK_STUDENT_HISTORY_TIMELINE = [
-  { type: 'enrollment', recordedAt: '2026-01-10T08:00:00.000Z', occurredAt: '2026-01-10', title: 'Matrícula', description: 'El estudiante fue matriculado en el curso.', createdByName: 'Visual Smoke', origin: null },
-  { type: 'absence', recordedAt: '2026-05-01T08:00:00.000Z', occurredAt: '2026-05-01', title: 'Falta', description: 'Falta registrada en el curso.', createdByName: 'Visual Smoke', origin: null },
-  { type: 'citation', recordedAt: '2026-05-05T10:30:00.000Z', occurredAt: '2026-05-05', title: 'Citación', description: 'Citación al representante el 15 de octubre de 2026 a las 10:30. Motivos: Conducta', createdByName: 'Visual Smoke', origin: null },
+  {
+    type: 'enrollment',
+    recordedAt: '2026-01-10T08:00:00.000Z',
+    occurredAt: '2026-01-10',
+    title: 'Matrícula',
+    description: 'El estudiante fue matriculado en el curso.',
+    createdByName: 'Visual Smoke',
+    origin: null,
+  },
+  {
+    type: 'absence',
+    recordedAt: '2026-05-01T08:00:00.000Z',
+    occurredAt: '2026-05-01',
+    title: 'Falta',
+    description: 'Falta registrada en el curso.',
+    createdByName: 'Visual Smoke',
+    origin: null,
+  },
+  {
+    type: 'citation',
+    recordedAt: '2026-05-05T10:30:00.000Z',
+    occurredAt: '2026-05-05',
+    title: 'Citación',
+    description:
+      'Citación al representante el 15 de octubre de 2026 a las 10:30. Motivos: Conducta',
+    createdByName: 'Visual Smoke',
+    origin: null,
+  },
 ];
 
 // The audit trail of one enrollment: a reversion that carries a moment in
@@ -257,26 +443,52 @@ const MOCK_STUDENT_HISTORY_TIMELINE = [
 // older, so the trail can be read backwards with the cursor of the last page.
 const MOCK_AUDIT_EVENTS = [
   {
-    id: 503, eventType: 'StudentReinstated', entityType: 'student_withdrawal', entityId: 11,
-    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    id: 503,
+    eventType: 'StudentReinstated',
+    entityType: 'student_withdrawal',
+    entityId: 11,
+    actorUserId: 1,
+    actorUsername: 'visual-smoke',
+    actorName: 'Visual Smoke',
     payload: {
       before: { id: 11, enrollmentId: 101, withdrawalDate: '2026-05-10', revertedAt: null },
-      after: { id: 11, enrollmentId: 101, withdrawalDate: '2026-05-10', revertedAt: '2026-06-01T15:30:00.000Z' },
+      after: {
+        id: 11,
+        enrollmentId: 101,
+        withdrawalDate: '2026-05-10',
+        revertedAt: '2026-06-01T15:30:00.000Z',
+      },
     },
     occurredAt: '2026-06-01T15:30:00.000Z',
   },
   {
-    id: 502, eventType: 'JustificationCreated', entityType: 'justification', entityId: 21,
-    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    id: 502,
+    eventType: 'JustificationCreated',
+    entityType: 'justification',
+    entityId: 21,
+    actorUserId: 1,
+    actorUsername: 'visual-smoke',
+    actorName: 'Visual Smoke',
     payload: {
       before: null,
-      after: { id: 21, enrollmentId: 101, reason: 'Cita del tutor', notifiedBy: 'Visual Smoke', absenceIds: [11] },
+      after: {
+        id: 21,
+        enrollmentId: 101,
+        reason: 'Cita del tutor',
+        notifiedBy: 'Visual Smoke',
+        absenceIds: [11],
+      },
     },
     occurredAt: '2026-05-02T10:30:00.000Z',
   },
   {
-    id: 501, eventType: 'AbsenceUpdated', entityType: 'absence', entityId: 11,
-    actorUserId: 3, actorUsername: 'mferna', actorName: 'María Fernández',
+    id: 501,
+    eventType: 'AbsenceUpdated',
+    entityType: 'absence',
+    entityId: 11,
+    actorUserId: 3,
+    actorUsername: 'mferna',
+    actorName: 'María Fernández',
     payload: {
       before: { id: 11, enrollmentId: 101, date: '2026-05-01', type: 'falta', notes: null },
       after: { id: 11, enrollmentId: 101, date: '2026-05-01', type: 'atraso', notes: null },
@@ -287,11 +499,25 @@ const MOCK_AUDIT_EVENTS = [
 
 const MOCK_AUDIT_EVENTS_OLDER = [
   {
-    id: 500, eventType: 'EnrollmentCreated', entityType: 'enrollment', entityId: 101,
-    actorUserId: 1, actorUsername: 'visual-smoke', actorName: 'Visual Smoke',
+    id: 500,
+    eventType: 'EnrollmentCreated',
+    entityType: 'enrollment',
+    entityId: 101,
+    actorUserId: 1,
+    actorUsername: 'visual-smoke',
+    actorName: 'Visual Smoke',
     payload: {
       before: null,
-      after: { id: 101, studentId: 22, courseId: 1, academicYearId: 1, guardianId: null, studentPhone: null, studentEmail: null, isActive: true },
+      after: {
+        id: 101,
+        studentId: 22,
+        courseId: 1,
+        academicYearId: 1,
+        guardianId: null,
+        studentPhone: null,
+        studentEmail: null,
+        isActive: true,
+      },
     },
     occurredAt: '2026-01-10T08:00:00.000Z',
   },
@@ -301,22 +527,42 @@ async function mockApi(context, options = {}) {
   await context.route('**/api/**', async (route) => {
     const url = route.request().url();
     if (url.includes('/api/auth/login')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: 'fake-visual-smoke-jwt', user: MOCK_USER }) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ token: 'fake-visual-smoke-jwt', user: MOCK_USER }),
+      });
     }
     if (url.includes('/api/auth/me')) {
       // Matches the actual endpoint shape (Me payload, no envelope) so the
       // ProfileComponent's `get<Me>('/api/auth/me')` renders with fullName,
       // email, avatarUrl, etc. populated in the visual smoke.
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_USER) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_USER),
+      });
     }
     if (url.includes('/api/academic-years') && !url.includes('/api/academic-years/')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_YEARS) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_YEARS),
+      });
     }
     if (url.includes('/api/quarters')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_QUARTERS) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_QUARTERS),
+      });
     }
     if (url.includes('/api/users')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
     }
     if (url.includes('/api/roles/permissions/')) {
       // feature 34 fixture: a small permissions matrix for the role selected
@@ -325,54 +571,135 @@ async function mockApi(context, options = {}) {
       // backend's role_permissions schema so the eyebrow + table render
       // together.
       const rows = [
-        { resource: 'absences',       canRead: true,  canCreate: true,  canUpdate: true,  canDelete: false },
-        { resource: 'students',        canRead: true,  canCreate: true,  canUpdate: true,  canDelete: false },
-        { resource: 'justifications',  canRead: true,  canCreate: true,  canUpdate: true,  canDelete: true  },
-        { resource: 'withdrawal-reasons', canRead: true, canCreate: true, canUpdate: true, canDelete: true },
+        { resource: 'absences', canRead: true, canCreate: true, canUpdate: true, canDelete: false },
+        { resource: 'students', canRead: true, canCreate: true, canUpdate: true, canDelete: false },
+        {
+          resource: 'justifications',
+          canRead: true,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: true,
+        },
+        {
+          resource: 'withdrawal-reasons',
+          canRead: true,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: true,
+        },
       ];
       if (FEATURE === 'student_withdraw_action') {
-        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: false });
+        rows.push({
+          resource: 'student-withdrawals',
+          canRead: true,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: false,
+        });
       }
       if (FEATURE === 'withdrawn_students_view') {
-        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: true });
+        rows.push({
+          resource: 'student-withdrawals',
+          canRead: true,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: true,
+        });
       }
       if (FEATURE === 'withdrawal_stats_panel') {
-        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: true });
+        rows.push({
+          resource: 'student-withdrawals',
+          canRead: true,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: true,
+        });
       }
       if (AUDIT_TAB_FEATURES.includes(FEATURE)) {
-        rows.push({ resource: 'student-withdrawals', canRead: true, canCreate: true, canUpdate: true, canDelete: true });
+        rows.push({
+          resource: 'student-withdrawals',
+          canRead: true,
+          canCreate: true,
+          canUpdate: true,
+          canDelete: true,
+        });
         // The audit trail is a resource of its own: without the permission to
         // read it the tab stays away, and the rest of the dialog is the same.
         if (!options.auditDenied) {
-          rows.push({ resource: 'audit-events', canRead: true, canCreate: false, canUpdate: false, canDelete: false });
+          rows.push({
+            resource: 'audit-events',
+            canRead: true,
+            canCreate: false,
+            canUpdate: false,
+            canDelete: false,
+          });
         }
       }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(rows),
+      });
     }
     if (url.includes('/api/roles')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { id: 1, name: 'admin', description: 'Administrador', institutionId: 1, permissions: null },
-      ]) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            id: 1,
+            name: 'admin',
+            description: 'Administrador',
+            institutionId: 1,
+            permissions: null,
+          },
+        ]),
+      });
     }
     if (url.includes('/api/citation-reasons')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_CITATION_REASONS) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_CITATION_REASONS),
+      });
     }
     if (url.includes('/api/withdrawal-reasons')) {
-      const empty = options.emptyReasons === true || process.env.VISUAL_EMPTY_WITHDRAWAL_REASONS === '1';
+      const empty =
+        options.emptyReasons === true || process.env.VISUAL_EMPTY_WITHDRAWAL_REASONS === '1';
       const reasons = empty ? [] : MOCK_WITHDRAWAL_REASONS;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reasons) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(reasons),
+      });
     }
     if (url.includes('/api/enrollments')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_ENROLLMENTS) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_ENROLLMENTS),
+      });
     }
     if (url.includes('/api/student-withdrawals/students/')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_WITHDRAWAL_RECORD) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_WITHDRAWAL_RECORD),
+      });
     }
     if (url.includes('/api/student-history/') && url.includes('/summary')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_STUDENT_HISTORY_SUMMARY) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_STUDENT_HISTORY_SUMMARY),
+      });
     }
     if (url.includes('/api/student-history/') && url.includes('/timeline')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_STUDENT_HISTORY_TIMELINE) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_STUDENT_HISTORY_TIMELINE),
+      });
     }
     if (url.includes('/api/audit-events')) {
       // The trail is read backwards: the first page carries the cursor of
@@ -381,7 +708,11 @@ async function mockApi(context, options = {}) {
       // refuses are captured with the auditEmpty / auditError options.
       const failed = options.auditError === true || process.env.VISUAL_AUDIT_ERROR === '1';
       if (failed) {
-        return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Error interno al cargar la auditoría' }) });
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Error interno al cargar la auditoría' }),
+        });
       }
       const empty = options.auditEmpty === true || process.env.VISUAL_EMPTY_AUDIT_EVENTS === '1';
       const page = empty
@@ -389,38 +720,66 @@ async function mockApi(context, options = {}) {
         : url.includes('before_id')
           ? { items: MOCK_AUDIT_EVENTS_OLDER, nextBeforeId: null }
           : { items: MOCK_AUDIT_EVENTS, nextBeforeId: 501 };
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(page) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(page),
+      });
     }
     if (url.includes('/api/student-withdrawals/stats')) {
       // The counts of the panel of the withdrawals. The empty and the refused
       // answers are captured with VISUAL_EMPTY_WITHDRAWAL_STATS=1 and
       // VISUAL_WITHDRAWAL_STATS_ERROR=1.
-      const empty = options.statsEmpty === true || process.env.VISUAL_EMPTY_WITHDRAWAL_STATS === '1';
-      const failed = options.statsError === true || process.env.VISUAL_WITHDRAWAL_STATS_ERROR === '1';
+      const empty =
+        options.statsEmpty === true || process.env.VISUAL_EMPTY_WITHDRAWAL_STATS === '1';
+      const failed =
+        options.statsError === true || process.env.VISUAL_WITHDRAWAL_STATS_ERROR === '1';
       if (failed) {
-        return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Sin permiso de read en student-withdrawals' }) });
+        return route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Sin permiso de read en student-withdrawals' }),
+        });
       }
       const body = empty ? { total: 0, byReason: [] } : MOCK_WITHDRAWAL_STATS;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      });
     }
     if (url.includes('/api/student-withdrawals')) {
-      const failed = options.withdrawalsError === true || process.env.VISUAL_WITHDRAWALS_ERROR === '1';
+      const failed =
+        options.withdrawalsError === true || process.env.VISUAL_WITHDRAWALS_ERROR === '1';
       if (failed) {
-        return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Sin permiso de read en student-withdrawals' }) });
+        return route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Sin permiso de read en student-withdrawals' }),
+        });
       }
-      const empty = options.emptyWithdrawals === true || process.env.VISUAL_EMPTY_WITHDRAWALS === '1';
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(empty ? [] : MOCK_WITHDRAWALS) });
+      const empty =
+        options.emptyWithdrawals === true || process.env.VISUAL_EMPTY_WITHDRAWALS === '1';
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(empty ? [] : MOCK_WITHDRAWALS),
+      });
     }
     if (url.includes('/api/courses')) {
       // feature 34 fixture: three courses (5° A, 5° B, 6° A) so the folio's
       // plural grammar ("3 cursos") is exercised. The previous single-row
       // fixture only covered the singular path; with 3 rows the visual
       // smoke can catch a regression that drops the pluralized noun.
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { id: 1, name: '5° A', grade: '5°', paralelo: 'A', shift: 'morning' },
-        { id: 2, name: '5° B', grade: '5°', paralelo: 'B', shift: 'morning' },
-        { id: 3, name: '6° A', grade: '6°', paralelo: 'A', shift: 'afternoon' },
-      ]) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 1, name: '5° A', grade: '5°', paralelo: 'A', shift: 'morning' },
+          { id: 2, name: '5° B', grade: '5°', paralelo: 'B', shift: 'morning' },
+          { id: 3, name: '6° A', grade: '6°', paralelo: 'A', shift: 'afternoon' },
+        ]),
+      });
     }
     if (url.includes('/api/citations')) {
       const fixture = [
@@ -433,8 +792,32 @@ async function mockApi(context, options = {}) {
           guardianPhone: '+593991234567',
           whatsappLink: 'https://wa.me/593991234567',
           citations: [
-            { id: 1, date: '2026-05-10', time: '08:30', guardianId: 11, status: 'pending', observations: 'Atrasos reiterados en el trimestre.', closedAt: null, closedByUserId: null, createdByUserId: 1, createdAt: '2026-05-10T09:00:00.000Z', reasonIds: [1] },
-            { id: 2, date: '2026-04-22', time: '08:00', guardianId: 11, status: 'closed', observations: 'Asistencia confirmada.', closedAt: '2026-04-23T10:00:00.000Z', closedByUserId: 1, createdByUserId: 1, createdAt: '2026-04-22T09:00:00.000Z', reasonIds: [2] },
+            {
+              id: 1,
+              date: '2026-05-10',
+              time: '08:30',
+              guardianId: 11,
+              status: 'pending',
+              observations: 'Atrasos reiterados en el trimestre.',
+              closedAt: null,
+              closedByUserId: null,
+              createdByUserId: 1,
+              createdAt: '2026-05-10T09:00:00.000Z',
+              reasonIds: [1],
+            },
+            {
+              id: 2,
+              date: '2026-04-22',
+              time: '08:00',
+              guardianId: 11,
+              status: 'closed',
+              observations: 'Asistencia confirmada.',
+              closedAt: '2026-04-23T10:00:00.000Z',
+              closedByUserId: 1,
+              createdByUserId: 1,
+              createdAt: '2026-04-22T09:00:00.000Z',
+              reasonIds: [2],
+            },
           ],
         },
         {
@@ -446,7 +829,19 @@ async function mockApi(context, options = {}) {
           guardianPhone: '+593992345678',
           whatsappLink: 'https://wa.me/593992345678',
           citations: [
-            { id: 3, date: '2026-06-01', time: '07:45', guardianId: 12, status: 'pending', observations: null, closedAt: null, closedByUserId: null, createdByUserId: 1, createdAt: '2026-06-01T08:00:00.000Z', reasonIds: [3] },
+            {
+              id: 3,
+              date: '2026-06-01',
+              time: '07:45',
+              guardianId: 12,
+              status: 'pending',
+              observations: null,
+              closedAt: null,
+              closedByUserId: null,
+              createdByUserId: 1,
+              createdAt: '2026-06-01T08:00:00.000Z',
+              reasonIds: [3],
+            },
           ],
         },
         {
@@ -460,7 +855,11 @@ async function mockApi(context, options = {}) {
           citations: [],
         },
       ];
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(fixture),
+      });
     }
     if (url.includes('/api/institutions')) {
       // feature 33 fixture: each institution carries the stats the backend
@@ -469,20 +868,56 @@ async function mockApi(context, options = {}) {
       // vs "N estudiantes") and the dot separators, instead of rendering
       // one trivial row. logoUrl intentionally omitted on the second one
       // so the initials-fallback seal is also exercised.
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { id: 1, name: 'Unidad Educativa San Martín', logoUrl: null, primaryColor: '#6366f1', secondaryColor: '#8b5cf6', isActive: true, stats: { students: 248, courses: 12, users: 34 } },
-        { id: 2, name: 'Colegio Andino',           logoUrl: null, primaryColor: '#0ea5e9', secondaryColor: '#22d3ee', isActive: true, stats: { students: 1,   courses: 1,  users: 1 } },
-      ]) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            id: 1,
+            name: 'Unidad Educativa San Martín',
+            logoUrl: null,
+            primaryColor: '#6366f1',
+            secondaryColor: '#8b5cf6',
+            isActive: true,
+            stats: { students: 248, courses: 12, users: 34 },
+          },
+          {
+            id: 2,
+            name: 'Colegio Andino',
+            logoUrl: null,
+            primaryColor: '#0ea5e9',
+            secondaryColor: '#22d3ee',
+            isActive: true,
+            stats: { students: 1, courses: 1, users: 1 },
+          },
+        ]),
+      });
     }
     if (url.includes('/api/notification-templates')) {
       // ProfileComponent fetches this in ngOnInit to load the WhatsApp template.
       // Returning an array (not `{}`) so the component's `.find()` doesn't throw.
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { actionKey: 'absences', template: 'Estimado representante, le informamos que {{nombre}} registró {{tipo}} el día {{fecha}} en el curso {{curso}}. Por favor comuníquese con la institución para más información.' },
-        { actionKey: 'citations', template: 'Estimado apoderado, se ha registrado una citación para {{nombre}} el {{fecha}}. Por favor confirmar asistencia.' },
-      ]) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            actionKey: 'absences',
+            template:
+              'Estimado representante, le informamos que {{nombre}} registró {{tipo}} el día {{fecha}} en el curso {{curso}}. Por favor comuníquese con la institución para más información.',
+          },
+          {
+            actionKey: 'citations',
+            template:
+              'Estimado apoderado, se ha registrado una citación para {{nombre}} el {{fecha}}. Por favor confirmar asistencia.',
+          },
+        ]),
+      });
     }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({}),
+    });
   });
 }
 
@@ -493,7 +928,7 @@ async function injectAuth(page) {
       localStorage.setItem('user', JSON.stringify(user));
       sessionStorage.setItem('token', 'fake-visual-smoke-jwt');
       sessionStorage.setItem('user', JSON.stringify(user));
-    } catch (e) {
+    } catch {
       // ignore
     }
   }, MOCK_USER);
@@ -513,7 +948,8 @@ async function extractDom(page) {
     // this is a behavioral check (real coordinates), not a visual read of
     // the screenshot.
     function clippingAncestor(el) {
-      if (!el) return { clipped: null, ancestorSelector: null, elementRect: null, ancestorRect: null };
+      if (!el)
+        return { clipped: null, ancestorSelector: null, elementRect: null, ancestorRect: null };
       const elRect = el.getBoundingClientRect().toJSON();
       let node = el.parentElement;
       while (node && node !== document.body) {
@@ -529,7 +965,9 @@ async function extractDom(page) {
           if (!contained) {
             return {
               clipped: true,
-              ancestorSelector: node.className ? `.${String(node.className).trim().split(/\s+/).join('.')}` : node.tagName,
+              ancestorSelector: node.className
+                ? `.${String(node.className).trim().split(/\s+/).join('.')}`
+                : node.tagName,
               elementRect: elRect,
               ancestorRect: ancRect,
             };
@@ -558,12 +996,17 @@ async function extractDom(page) {
     const timelineHoyLabelClipping = clippingAncestor(timelineHoyLabelEl);
     const timelineHoyClipping = clippingAncestor(timelineHoyEl);
     const timelineHoyRect = timelineHoyEl ? timelineHoyEl.getBoundingClientRect().toJSON() : null;
-    const timelineHoyAlignment = (t2Segment && timelineHoyRect) ? {
-      hoyLeft: timelineHoyRect.left,
-      t2Left: t2Segment.rect.left,
-      t2Right: t2Segment.rect.right,
-      hoyWithinT2: timelineHoyRect.left >= t2Segment.rect.left - 0.5 && timelineHoyRect.left <= t2Segment.rect.right + 0.5,
-    } : null;
+    const timelineHoyAlignment =
+      t2Segment && timelineHoyRect
+        ? {
+            hoyLeft: timelineHoyRect.left,
+            t2Left: t2Segment.rect.left,
+            t2Right: t2Segment.rect.right,
+            hoyWithinT2:
+              timelineHoyRect.left >= t2Segment.rect.left - 0.5 &&
+              timelineHoyRect.left <= t2Segment.rect.right + 0.5,
+          }
+        : null;
     const chips = sel('.period-chip').map((chip) => {
       const ordinal = chip.querySelector('.period-chip-ordinal');
       const name = chip.querySelector('.period-chip-name');
@@ -576,17 +1019,40 @@ async function extractDom(page) {
         borderLeft: cs.borderLeft,
         borderRadius: cs.borderRadius,
         padding: cs.padding,
-        ordinalFont: ordinal ? { weight: getComputedStyle(ordinal).fontWeight, size: getComputedStyle(ordinal).fontSize, color: getComputedStyle(ordinal).color, family: getComputedStyle(ordinal).fontFamily } : null,
-        nameFont: name ? { weight: getComputedStyle(name).fontWeight, size: getComputedStyle(name).fontSize, color: getComputedStyle(name).color } : null,
-        rangeFont: range ? { weight: getComputedStyle(range).fontWeight, size: getComputedStyle(range).fontSize, color: getComputedStyle(range).color } : null,
+        ordinalFont: ordinal
+          ? {
+              weight: getComputedStyle(ordinal).fontWeight,
+              size: getComputedStyle(ordinal).fontSize,
+              color: getComputedStyle(ordinal).color,
+              family: getComputedStyle(ordinal).fontFamily,
+            }
+          : null,
+        nameFont: name
+          ? {
+              weight: getComputedStyle(name).fontWeight,
+              size: getComputedStyle(name).fontSize,
+              color: getComputedStyle(name).color,
+            }
+          : null,
+        rangeFont: range
+          ? {
+              weight: getComputedStyle(range).fontWeight,
+              size: getComputedStyle(range).fontSize,
+              color: getComputedStyle(range).color,
+            }
+          : null,
       };
     });
     const quartersStyle = quartersEl ? getComputedStyle(quartersEl) : null;
     const adminRowStyle = adminRowEl ? getComputedStyle(adminRowEl) : null;
     const pills = sel('.pill').map((p) => p.textContent.replace(/\s+/g, ' ').trim());
     const sectionLabels = sel('.section-label').map((s) => s.textContent.trim());
-    const dialogDates = sel('.history-row-date').map((d) => d.textContent.replace(/\s+/g, ' ').trim());
-    const pendingBannerItems = sel('.pending-banner-list li').map((li) => li.textContent.replace(/\s+/g, ' ').trim());
+    const dialogDates = sel('.history-row-date').map((d) =>
+      d.textContent.replace(/\s+/g, ' ').trim(),
+    );
+    const pendingBannerItems = sel('.pending-banner-list li').map((li) =>
+      li.textContent.replace(/\s+/g, ' ').trim(),
+    );
     // feature 30 selectors — Cuaderno Users tab folio + seals + scope lines.
     const folioEl = document.querySelector('.users-folio');
     const folioFileteInkEl = document.querySelector('.users-folio .filete-ink');
@@ -595,15 +1061,18 @@ async function extractDom(page) {
     const folioNumberEl = document.querySelector('.users-folio-text b');
     const sealEls = sel('.admin-row .seal, table .seal, .users-folio ~ * .seal');
     const userRowEls = sel('.admin-row.user-row');
-    const scopeLineEls = sel('.admin-row .user-scope, table .user-scope, .users-folio ~ * .user-scope');
+    const scopeLineEls = sel(
+      '.admin-row .user-scope, table .user-scope, .users-folio ~ * .user-scope',
+    );
     // Fallback: scope lines are inline-styled in admin.component.ts (no
     // dedicated class), so the selector above may miss them. Match by
     // text content as a backup so the assertion always runs.
-    const inlineScopeEls = Array.from(document.querySelectorAll('.admin-row div, table tbody td div'))
-      .filter((d) => {
-        const t = (d.textContent || '').trim();
-        return /^(Todos los cursos|1 curso asignado|\d+ cursos asignados)$/.test(t);
-      });
+    const inlineScopeEls = Array.from(
+      document.querySelectorAll('.admin-row div, table tbody td div'),
+    ).filter((d) => {
+      const t = (d.textContent || '').trim();
+      return /^(Todos los cursos|1 curso asignado|\d+ cursos asignados)$/.test(t);
+    });
     const allScopeEls = scopeLineEls.length ? scopeLineEls : inlineScopeEls;
     const allSealEls = sealEls.length ? sealEls : sel('.seal');
     const original = {
@@ -620,10 +1089,12 @@ async function extractDom(page) {
       activeYearText: (() => {
         const quarters = document.querySelector('.admin-row .admin-row-quarters');
         const row = quarters?.closest('.admin-row');
-        const nameDiv = row ? Array.from(row.querySelectorAll('div')).find(d => {
-          const m = (d.getAttribute('style') || '').match(/font-weight\s*:\s*600/);
-          return !!m;
-        }) : null;
+        const nameDiv = row
+          ? Array.from(row.querySelectorAll('div')).find((d) => {
+              const m = (d.getAttribute('style') || '').match(/font-weight\s*:\s*600/);
+              return !!m;
+            })
+          : null;
         return nameDiv?.textContent?.trim() ?? null;
       })(),
       pills,
@@ -634,26 +1105,36 @@ async function extractDom(page) {
       timelineTrackRect: timelineTrackEl ? timelineTrackEl.getBoundingClientRect().toJSON() : null,
       timelineSegments,
       timelineHoyRect,
-      timelineHoyLabelRect: timelineHoyLabelEl ? timelineHoyLabelEl.getBoundingClientRect().toJSON() : null,
+      timelineHoyLabelRect: timelineHoyLabelEl
+        ? timelineHoyLabelEl.getBoundingClientRect().toJSON()
+        : null,
       timelineHoyLabelClipping,
       timelineHoyClipping,
       timelineHoyAlignment,
       // feature 30 assertions — Cuaderno Users tab behavior.
-      usersFolio: folioEl ? {
-        present: true,
-        text: folioTextEl?.textContent.replace(/\s+/g, ' ').trim() ?? null,
-        numberText: folioNumberEl?.textContent?.trim() ?? null,
-        numberIsBold: folioNumberEl ? getComputedStyle(folioNumberEl).fontWeight === '800' : null,
-        fileteInk: folioFileteInkEl ? {
-          height: getComputedStyle(folioFileteInkEl).height,
-          background: getComputedStyle(folioFileteInkEl).backgroundColor,
-          opacity: getComputedStyle(folioFileteInkEl).opacity,
-        } : null,
-        fileteBorder: folioFileteBorderEl ? {
-          height: getComputedStyle(folioFileteBorderEl).height,
-          background: getComputedStyle(folioFileteBorderEl).backgroundColor,
-        } : null,
-      } : { present: false },
+      usersFolio: folioEl
+        ? {
+            present: true,
+            text: folioTextEl?.textContent.replace(/\s+/g, ' ').trim() ?? null,
+            numberText: folioNumberEl?.textContent?.trim() ?? null,
+            numberIsBold: folioNumberEl
+              ? getComputedStyle(folioNumberEl).fontWeight === '800'
+              : null,
+            fileteInk: folioFileteInkEl
+              ? {
+                  height: getComputedStyle(folioFileteInkEl).height,
+                  background: getComputedStyle(folioFileteInkEl).backgroundColor,
+                  opacity: getComputedStyle(folioFileteInkEl).opacity,
+                }
+              : null,
+            fileteBorder: folioFileteBorderEl
+              ? {
+                  height: getComputedStyle(folioFileteBorderEl).height,
+                  background: getComputedStyle(folioFileteBorderEl).backgroundColor,
+                }
+              : null,
+          }
+        : { present: false },
       userSeals: allSealEls.map((s) => {
         const cs = getComputedStyle(s);
         return {
@@ -664,22 +1145,31 @@ async function extractDom(page) {
         };
       }),
       userSealCount: allSealEls.length,
-      userSealsAllCircular: allSealEls.length > 0 && allSealEls.every((s) => getComputedStyle(s).borderRadius === '50%'),
+      userSealsAllCircular:
+        allSealEls.length > 0 &&
+        allSealEls.every((s) => getComputedStyle(s).borderRadius === '50%'),
       userScopeLines: allScopeEls.map((d) => {
         const b = d.querySelector('b');
         return {
           text: (d.textContent || '').replace(/\s+/g, ' ').trim(),
-          numberIsBold: b ? getComputedStyle(b).fontWeight === '700' || getComputedStyle(b).fontWeight === '800' : null,
+          numberIsBold: b
+            ? getComputedStyle(b).fontWeight === '700' || getComputedStyle(b).fontWeight === '800'
+            : null,
           matchesAllCourses: /^Todos los cursos$/.test((d.textContent || '').trim()),
-          matchesCounted: /^(1 curso asignado|\d+ cursos asignados)$/.test((d.textContent || '').trim()) && !/^1 cursos asignados$/.test((d.textContent || '').trim()),
+          matchesCounted:
+            /^(1 curso asignado|\d+ cursos asignados)$/.test((d.textContent || '').trim()) &&
+            !/^1 cursos asignados$/.test((d.textContent || '').trim()),
         };
       }),
-      userCardLayout: userRowEls.length > 0 ? {
-        count: userRowEls.length,
-        flexDirection: getComputedStyle(userRowEls[0]).flexDirection,
-        isHorizontal: getComputedStyle(userRowEls[0]).flexDirection === 'row',
-        isVertical: getComputedStyle(userRowEls[0]).flexDirection === 'column',
-      } : { count: 0 },
+      userCardLayout:
+        userRowEls.length > 0
+          ? {
+              count: userRowEls.length,
+              flexDirection: getComputedStyle(userRowEls[0]).flexDirection,
+              isHorizontal: getComputedStyle(userRowEls[0]).flexDirection === 'row',
+              isVertical: getComputedStyle(userRowEls[0]).flexDirection === 'column',
+            }
+          : { count: 0 },
       // Layout presence: on desktop the table is visible and cards are
       // hidden; on mobile cards are visible and the table is hidden.
       layoutMode: (() => {
@@ -703,38 +1193,52 @@ async function extractDom(page) {
         const el = document.querySelector('.chapter-eyebrow');
         if (!el) return { present: false };
         const roman = el.querySelector('.chapter-roman')?.textContent?.trim() ?? null;
-        const sub   = el.querySelector('.chapter-sub')?.textContent?.trim() ?? null;
-        const sep   = el.querySelector('.chapter-sep')?.textContent?.trim() ?? null;
-        return { present: true, roman, sub, separator: sep, full: el.textContent.replace(/\s+/g, ' ').trim() };
+        const sub = el.querySelector('.chapter-sub')?.textContent?.trim() ?? null;
+        const sep = el.querySelector('.chapter-sep')?.textContent?.trim() ?? null;
+        return {
+          present: true,
+          roman,
+          sub,
+          separator: sep,
+          full: el.textContent.replace(/\s+/g, ' ').trim(),
+        };
       })(),
       institutionTitle: document.querySelector('.chapter-title')?.textContent?.trim() ?? null,
-      institutionFiletePresent: !!document.querySelector('.chapter-filete .filete-ink') && !!document.querySelector('.chapter-filete .filete-border'),
+      institutionFiletePresent:
+        !!document.querySelector('.chapter-filete .filete-ink') &&
+        !!document.querySelector('.chapter-filete .filete-border'),
       institutionRowCount: document.querySelectorAll('.admin-row.inst-row').length,
-      institutionStatsLines: Array.from(document.querySelectorAll('.admin-row.inst-row .inst-stats')).map((el) => {
+      institutionStatsLines: Array.from(
+        document.querySelectorAll('.admin-row.inst-row .inst-stats'),
+      ).map((el) => {
         const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
         const boldEls = Array.from(el.querySelectorAll('b'));
         return {
           text,
           boldCount: boldEls.length,
-          boldValuesAllBold: boldEls.length === 3 && boldEls.every((b) => {
-            const fw = getComputedStyle(b).fontWeight;
-            return fw === '700' || fw === '800';
-          }),
+          boldValuesAllBold:
+            boldEls.length === 3 &&
+            boldEls.every((b) => {
+              const fw = getComputedStyle(b).fontWeight;
+              return fw === '700' || fw === '800';
+            }),
           // Grammar: must never be "1 estudiantes" / "1 cursos" / "1 usuarios".
           matchesSingularForOne: /(^|\D)1\s+(estudiante|curso|usuario)(\s|$)/.test(text),
-          matchesPluralForMany:  /(^|\D)[0-9]{2,}\s+(estudiantes|cursos|usuarios)(\s|$)/.test(text),
+          matchesPluralForMany: /(^|\D)[0-9]{2,}\s+(estudiantes|cursos|usuarios)(\s|$)/.test(text),
           // Three counts, two separators.
           separatorCount: (text.match(/·/g) || []).length,
         };
       }),
-      institutionSeals: Array.from(document.querySelectorAll('.admin-row.inst-row .seal')).map((s) => {
-        const cs = getComputedStyle(s);
-        return {
-          borderRadius: cs.borderRadius,
-          isCircular: cs.borderRadius === '50%',
-          hasDoubleRing: cs.borderTopWidth === '2px' && cs.outlineStyle === 'solid',
-        };
-      }),
+      institutionSeals: Array.from(document.querySelectorAll('.admin-row.inst-row .seal')).map(
+        (s) => {
+          const cs = getComputedStyle(s);
+          return {
+            borderRadius: cs.borderRadius,
+            isCircular: cs.borderRadius === '50%',
+            hasDoubleRing: cs.borderTopWidth === '2px' && cs.outlineStyle === 'solid',
+          };
+        },
+      ),
       institutionSealsAllCircular: (() => {
         const seals = Array.from(document.querySelectorAll('.admin-row.inst-row .seal'));
         return seals.length > 0 && seals.every((s) => getComputedStyle(s).borderRadius === '50%');
@@ -751,7 +1255,9 @@ async function extractDom(page) {
           hasDivider: !!row.querySelector('.inst-card-divider'),
         };
       })(),
-      institutionFolioAbsent: !document.querySelector('.inst-folio, .institutions-folio, [class*="inst"][class*="folio"]'),
+      institutionFolioAbsent: !document.querySelector(
+        '.inst-folio, .institutions-folio, [class*="inst"][class*="folio"]',
+      ),
     };
     // feature 34 assertions — Cuaderno admin tabs II/IV/V/VI (roster is
     // VII and institutions VIII since the withdrawal reasons tab took
@@ -775,15 +1281,19 @@ async function extractDom(page) {
         text: fullText,
         numberText: number?.textContent?.trim() ?? null,
         numberIsBold: number ? getComputedStyle(number).fontWeight === '800' : null,
-        fileteInk: ink ? {
-          height: getComputedStyle(ink).height,
-          background: getComputedStyle(ink).backgroundColor,
-          opacity: getComputedStyle(ink).opacity,
-        } : null,
-        fileteBorder: border ? {
-          height: getComputedStyle(border).height,
-          background: getComputedStyle(border).backgroundColor,
-        } : null,
+        fileteInk: ink
+          ? {
+              height: getComputedStyle(ink).height,
+              background: getComputedStyle(ink).backgroundColor,
+              opacity: getComputedStyle(ink).opacity,
+            }
+          : null,
+        fileteBorder: border
+          ? {
+              height: getComputedStyle(border).height,
+              background: getComputedStyle(border).backgroundColor,
+            }
+          : null,
       };
     };
     const coursesFolio = folioSnapshot('.courses-folio');
@@ -799,7 +1309,7 @@ async function extractDom(page) {
       return {
         present: true,
         roman: el.querySelector('.chapter-roman')?.textContent?.trim() ?? null,
-        sub:   el.querySelector('.chapter-sub')?.textContent?.trim() ?? null,
+        sub: el.querySelector('.chapter-sub')?.textContent?.trim() ?? null,
         separator: el.querySelector('.chapter-sep')?.textContent?.trim() ?? null,
         full: el.textContent.replace(/\s+/g, ' ').trim(),
       };
@@ -812,7 +1322,8 @@ async function extractDom(page) {
     const coursesTitle = document.querySelector('.chapter-title')?.textContent?.trim() ?? null;
     const coursesFiletePresent = chapterFilete.ink && chapterFilete.border;
     const coursesFolioPresent = coursesFolio.present;
-    const coursesFolioCount = coursesFolio.numberText !== null ? Number(coursesFolio.numberText) : null;
+    const coursesFolioCount =
+      coursesFolio.numberText !== null ? Number(coursesFolio.numberText) : null;
     const coursesFolioGrammar = (() => {
       const t = coursesFolio.text;
       if (!t) return { matches: null };
@@ -822,10 +1333,12 @@ async function extractDom(page) {
       };
     })();
     const citationReasonsEyebrow = eyebrowInfo;
-    const citationReasonsTitle = document.querySelector('.chapter-title')?.textContent?.trim() ?? null;
+    const citationReasonsTitle =
+      document.querySelector('.chapter-title')?.textContent?.trim() ?? null;
     const citationReasonsFiletePresent = chapterFilete.ink && chapterFilete.border;
     const citationReasonsFolioPresent = citationReasonsFolio.present;
-    const citationReasonsFolioCount = citationReasonsFolio.numberText !== null ? Number(citationReasonsFolio.numberText) : null;
+    const citationReasonsFolioCount =
+      citationReasonsFolio.numberText !== null ? Number(citationReasonsFolio.numberText) : null;
     const citationReasonsFolioGrammar = (() => {
       const t = citationReasonsFolio.text;
       if (!t) return { matches: null };
@@ -843,20 +1356,26 @@ async function extractDom(page) {
     // the "—" fallback for a reason without description) and the empty state.
     const withdrawalReasonsFolio = folioSnapshot('.withdrawal-reasons-folio');
     const withdrawalReasonsEyebrow = eyebrowInfo;
-    const withdrawalReasonsTitle = document.querySelector('.chapter-title')?.textContent?.trim() ?? null;
+    const withdrawalReasonsTitle =
+      document.querySelector('.chapter-title')?.textContent?.trim() ?? null;
     const withdrawalReasonsFiletePresent = chapterFilete.ink && chapterFilete.border;
-    const withdrawalReasonsRows = Array.from(document.querySelectorAll('.data-table tbody tr')).map((tr) => {
-      const cells = Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent || '').replace(/\s+/g, ' ').trim());
-      return {
-        name: cells[0] ?? null,
-        description: cells[1] ?? null,
-        hasEdit: !!tr.querySelector('button[aria-label="Editar motivo"]'),
-        hasDelete: !!tr.querySelector('button[aria-label="Eliminar motivo"]'),
-      };
-    });
+    const withdrawalReasonsRows = Array.from(document.querySelectorAll('.data-table tbody tr')).map(
+      (tr) => {
+        const cells = Array.from(tr.querySelectorAll('td')).map((td) =>
+          (td.textContent || '').replace(/\s+/g, ' ').trim(),
+        );
+        return {
+          name: cells[0] ?? null,
+          description: cells[1] ?? null,
+          hasEdit: !!tr.querySelector('button[aria-label="Editar motivo"]'),
+          hasDelete: !!tr.querySelector('button[aria-label="Eliminar motivo"]'),
+        };
+      },
+    );
     const withdrawalReasonsEmptyState = (() => {
-      const p = Array.from(document.querySelectorAll('.tab-content p'))
-        .find(el => /No hay motivos de retiro registrados\./.test(el.textContent || ''));
+      const p = Array.from(document.querySelectorAll('.tab-content p')).find((el) =>
+        /No hay motivos de retiro registrados\./.test(el.textContent || ''),
+      );
       if (!p) return { present: false };
       const cs = getComputedStyle(p);
       return {
@@ -876,7 +1395,11 @@ async function extractDom(page) {
     // .badge-J (NOT replaced by a folio class). The fixture has all three
     // severities so this asserts the page-level severity-badges invariant.
     const severityBadgeClassPreserved = (() => {
-      const badges = Array.from(document.querySelectorAll('.admin-row .badge-F, .admin-row .badge-AT, .admin-row .badge-J, table .badge-F, table .badge-AT, table .badge-J'));
+      const badges = Array.from(
+        document.querySelectorAll(
+          '.admin-row .badge-F, .admin-row .badge-AT, .admin-row .badge-J, table .badge-F, table .badge-AT, table .badge-J',
+        ),
+      );
       const hasF = badges.some((b) => b.classList.contains('badge-F'));
       const hasAT = badges.some((b) => b.classList.contains('badge-AT'));
       const hasJ = badges.some((b) => b.classList.contains('badge-J'));
@@ -954,8 +1477,13 @@ async function captureStudentWithdrawAction(browser, page, outDir) {
   const isMobile = Number(VW) < 768;
 
   const openRoster = async (target) => {
-    await target.goto(`${BASE_URL}/students/manage`, { waitUntil: 'domcontentloaded', timeout: 20000 });
-    const courseSelect = target.locator('mat-form-field:has(mat-label:text-is("Curso")) mat-select').first();
+    await target.goto(`${BASE_URL}/students/manage`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 20000,
+    });
+    const courseSelect = target
+      .locator('mat-form-field:has(mat-label:text-is("Curso")) mat-select')
+      .first();
     await courseSelect.waitFor({ state: 'visible', timeout: 15000 });
     await courseSelect.click();
     await target.locator('mat-option', { hasText: '5° A' }).first().click();
@@ -964,13 +1492,15 @@ async function captureStudentWithdrawAction(browser, page, outDir) {
     await firstRow(target).waitFor({ state: 'visible', timeout: 15000 });
   };
 
-  const firstRow = (target) => isMobile
-    ? target.locator('.md\\:hidden .card').first()
-    : target.locator('table.data-table tbody tr').first();
+  const firstRow = (target) =>
+    isMobile
+      ? target.locator('.md\\:hidden .card').first()
+      : target.locator('table.data-table tbody tr').first();
 
-  const menuTrigger = (target) => isMobile
-    ? target.locator('.md\\:hidden .card').first().locator('button').last()
-    : target.locator('table.data-table tbody tr').first().locator('td:last-child button');
+  const menuTrigger = (target) =>
+    isMobile
+      ? target.locator('.md\\:hidden .card').first().locator('button').last()
+      : target.locator('table.data-table tbody tr').first().locator('td:last-child button');
 
   const openRowMenu = async (target) => {
     await menuTrigger(target).click();
@@ -988,8 +1518,9 @@ async function captureStudentWithdrawAction(browser, page, outDir) {
 
   // 1. the row menu of a student, with the Retirar item.
   await openRowMenu(page);
-  report.menuItems = (await page.locator('.mat-mdc-menu-item').allTextContents())
-    .map(t => t.replace(/\s+/g, ' ').trim());
+  report.menuItems = (await page.locator('.mat-mdc-menu-item').allTextContents()).map((t) =>
+    t.replace(/\s+/g, ' ').trim(),
+  );
   await shot(page, 'menu');
 
   // 2. the dialog in its default state.
@@ -999,15 +1530,19 @@ async function captureStudentWithdrawAction(browser, page, outDir) {
     title: (await dialog.locator('h2[mat-dialog-title]').textContent()).trim(),
     student: (await dialog.locator('.who-name').textContent()).trim(),
     course: (await dialog.locator('.who-course').textContent()).replace(/\s+/g, ' ').trim(),
-    fields: (await dialog.locator('mat-label').allTextContents()).map(t => t.trim()),
+    fields: (await dialog.locator('mat-label').allTextContents()).map((t) => t.trim()),
     date: await dialog.locator('input[matinput]').first().inputValue(),
     counter: (await dialog.locator('.notes-counter').textContent()).trim(),
-    visibilityOptions: await dialog.locator('.visibility-row').evaluateAll(rows => rows.map(row => ({
-      label: row.querySelector('.option-label')?.textContent.trim() ?? null,
-      help: row.querySelector('.option-help')?.textContent.trim() ?? null,
-      selected: row.classList.contains('selected'),
-    }))),
-    notices: (await dialog.locator('.pending-banner').allTextContents()).map(t => t.replace(/\s+/g, ' ').trim()),
+    visibilityOptions: await dialog.locator('.visibility-row').evaluateAll((rows) =>
+      rows.map((row) => ({
+        label: row.querySelector('.option-label')?.textContent.trim() ?? null,
+        help: row.querySelector('.option-help')?.textContent.trim() ?? null,
+        selected: row.classList.contains('selected'),
+      })),
+    ),
+    notices: (await dialog.locator('.pending-banner').allTextContents()).map((t) =>
+      t.replace(/\s+/g, ' ').trim(),
+    ),
   };
   await shot(page, 'dialog');
 
@@ -1045,9 +1580,11 @@ async function captureStudentWithdrawAction(browser, page, outDir) {
   await emptyPage.locator('.mat-mdc-menu-item', { hasText: 'Retirar' }).first().click();
   const emptyDialog = await openWithdrawDialog(emptyPage);
   report.emptyCatalogNotice = (await emptyDialog.locator('.pending-banner').textContent())
-    .replace(/\s+/g, ' ').trim();
+    .replace(/\s+/g, ' ')
+    .trim();
   report.emptyCatalogRetirarDisabled = await emptyDialog
-    .locator('mat-dialog-actions button', { hasText: 'Retirar' }).isDisabled();
+    .locator('mat-dialog-actions button', { hasText: 'Retirar' })
+    .isDisabled();
   await shot(emptyPage, 'no_reasons');
   await emptyContext.close();
 
@@ -1070,16 +1607,21 @@ async function captureWithdrawnStudentsView(browser, page, outDir) {
   // so the row and its menu live in a different place.
   const isMobile = Number(VW) < 768;
 
-  const firstRow = (target) => isMobile
-    ? target.locator('.md\\:hidden .card').first()
-    : target.locator('table.data-table tbody tr').first();
+  const firstRow = (target) =>
+    isMobile
+      ? target.locator('.md\\:hidden .card').first()
+      : target.locator('table.data-table tbody tr').first();
 
-  const menuTrigger = (target) => isMobile
-    ? target.locator('.md\\:hidden .card').first().locator('button').last()
-    : target.locator('table.data-table tbody tr').first().locator('td:last-child button');
+  const menuTrigger = (target) =>
+    isMobile
+      ? target.locator('.md\\:hidden .card').first().locator('button').last()
+      : target.locator('table.data-table tbody tr').first().locator('td:last-child button');
 
   const openList = async (target) => {
-    await target.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await target.goto(`${BASE_URL}/students/withdrawn`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 20000,
+    });
     await firstRow(target).waitFor({ state: 'visible', timeout: 15000 });
   };
 
@@ -1092,16 +1634,27 @@ async function captureWithdrawnStudentsView(browser, page, outDir) {
 
   // 1. the list, with an active and a reincorporated withdrawal.
   report.header = (await page.locator('.page-title').textContent()).trim();
-  report.eyebrow = (await page.locator('.chapter-eyebrow').textContent()).replace(/\s+/g, ' ').trim();
-  report.counter = (await page.locator('.filter-bar div', { hasText: /retiro/ }).first().textContent()).replace(/\s+/g, ' ').trim();
-  report.rows = (await page.locator('table.data-table tbody tr').allTextContents())
-    .map(t => t.replace(/\s+/g, ' ').trim());
+  report.eyebrow = (await page.locator('.chapter-eyebrow').textContent())
+    .replace(/\s+/g, ' ')
+    .trim();
+  report.counter = (
+    await page
+      .locator('.filter-bar div', { hasText: /retiro/ })
+      .first()
+      .textContent()
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+  report.rows = (await page.locator('table.data-table tbody tr').allTextContents()).map((t) =>
+    t.replace(/\s+/g, ' ').trim(),
+  );
   await shot(page, 'list');
 
   // 2. the row menu.
   await openRowMenu(page);
-  report.menuItems = (await page.locator('.mat-mdc-menu-item .mat-mdc-menu-item-text').allTextContents())
-    .map(t => t.replace(/\s+/g, ' ').trim());
+  report.menuItems = (
+    await page.locator('.mat-mdc-menu-item .mat-mdc-menu-item-text').allTextContents()
+  ).map((t) => t.replace(/\s+/g, ' ').trim());
   await shot(page, 'menu');
 
   // 3. the record of the withdrawals of the student, drawn as a ledger.
@@ -1111,11 +1664,15 @@ async function captureWithdrawnStudentsView(browser, page, outDir) {
   await wait(500);
   report.record = {
     title: (await record.locator('h2[mat-dialog-title]').textContent()).trim(),
-    entries: await record.locator('.entry').evaluateAll(rows => rows.map(row => ({
-      text: row.textContent.replace(/\s+/g, ' ').trim(),
-      stamp: row.querySelector('.stamp')?.textContent.trim() ?? null,
-      stampColor: row.querySelector('.stamp') ? getComputedStyle(row.querySelector('.stamp')).color : null,
-    }))),
+    entries: await record.locator('.entry').evaluateAll((rows) =>
+      rows.map((row) => ({
+        text: row.textContent.replace(/\s+/g, ' ').trim(),
+        stamp: row.querySelector('.stamp')?.textContent.trim() ?? null,
+        stampColor: row.querySelector('.stamp')
+          ? getComputedStyle(row.querySelector('.stamp')).color
+          : null,
+      })),
+    ),
   };
   await shot(page, 'record');
   await page.keyboard.press('Escape');
@@ -1124,16 +1681,22 @@ async function captureWithdrawnStudentsView(browser, page, outDir) {
   // 4. the visibility of the records.
   await openRowMenu(page);
   await page.locator('.mat-mdc-menu-item', { hasText: 'Cambiar visibilidad' }).first().click();
-  const visibility = page.locator('mat-dialog-container').filter({ hasText: 'Visibilidad en reportes' });
+  const visibility = page
+    .locator('mat-dialog-container')
+    .filter({ hasText: 'Visibilidad en reportes' });
   await visibility.waitFor({ state: 'visible', timeout: 10000 });
   await wait(400);
   report.visibility = {
     title: (await visibility.locator('h2[mat-dialog-title]').textContent()).trim(),
-    options: await visibility.locator('.visibility-row').evaluateAll(rows => rows.map(row => ({
-      label: row.querySelector('.option-label')?.textContent.trim() ?? null,
-      selected: row.classList.contains('selected'),
-    }))),
-    guardarDisabled: await visibility.locator('mat-dialog-actions button', { hasText: 'Guardar' }).isDisabled(),
+    options: await visibility.locator('.visibility-row').evaluateAll((rows) =>
+      rows.map((row) => ({
+        label: row.querySelector('.option-label')?.textContent.trim() ?? null,
+        selected: row.classList.contains('selected'),
+      })),
+    ),
+    guardarDisabled: await visibility
+      .locator('mat-dialog-actions button', { hasText: 'Guardar' })
+      .isDisabled(),
   };
   await shot(page, 'visibility');
   await page.keyboard.press('Escape');
@@ -1149,7 +1712,9 @@ async function captureWithdrawnStudentsView(browser, page, outDir) {
   report.timeline = {
     events: await history.locator('.timeline-title').allTextContents(),
     descriptions: await history.locator('.timeline-desc').allTextContents(),
-    nodeClasses: await history.locator('.timeline-node').evaluateAll(nodes => nodes.map(n => n.className)),
+    nodeClasses: await history
+      .locator('.timeline-node')
+      .evaluateAll((nodes) => nodes.map((n) => n.className)),
   };
   await shot(page, 'history');
   await page.keyboard.press('Escape');
@@ -1167,17 +1732,31 @@ async function captureWithdrawnStudentsView(browser, page, outDir) {
     return { context, target };
   };
 
-  const { context: emptyContext, target: emptyPage } = await stateContext({ emptyWithdrawals: true });
-  await emptyPage.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  const { context: emptyContext, target: emptyPage } = await stateContext({
+    emptyWithdrawals: true,
+  });
+  await emptyPage.goto(`${BASE_URL}/students/withdrawn`, {
+    waitUntil: 'domcontentloaded',
+    timeout: 20000,
+  });
   await emptyPage.locator('.empty-state').first().waitFor({ state: 'visible', timeout: 15000 });
-  report.emptyState = (await emptyPage.locator('.empty-state').first().textContent()).replace(/\s+/g, ' ').trim();
+  report.emptyState = (await emptyPage.locator('.empty-state').first().textContent())
+    .replace(/\s+/g, ' ')
+    .trim();
   await shot(emptyPage, 'empty');
   await emptyContext.close();
 
-  const { context: errorContext, target: errorPage } = await stateContext({ withdrawalsError: true });
-  await errorPage.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  const { context: errorContext, target: errorPage } = await stateContext({
+    withdrawalsError: true,
+  });
+  await errorPage.goto(`${BASE_URL}/students/withdrawn`, {
+    waitUntil: 'domcontentloaded',
+    timeout: 20000,
+  });
   await errorPage.locator('.empty-state').first().waitFor({ state: 'visible', timeout: 15000 });
-  report.errorState = (await errorPage.locator('.empty-state').first().textContent()).replace(/\s+/g, ' ').trim();
+  report.errorState = (await errorPage.locator('.empty-state').first().textContent())
+    .replace(/\s+/g, ' ')
+    .trim();
   await shot(errorPage, 'error');
   await errorContext.close();
 
@@ -1204,15 +1783,21 @@ async function captureWithdrawalStatsPanel(browser, page, outDir) {
   // On a phone the filters take the whole screen, so the panel is brought
   // into view before every capture.
   const showPanel = async (target) => {
-    await target.locator('section[aria-labelledby]', {
-      has: target.getByRole('button', { name: 'Retiros vigentes por motivo' }),
-    }).scrollIntoViewIfNeeded();
+    await target
+      .locator('section[aria-labelledby]', {
+        has: target.getByRole('button', { name: 'Retiros vigentes por motivo' }),
+      })
+      .scrollIntoViewIfNeeded();
     await wait(300);
   };
 
-  const filterSelect = (target, label) => target.locator('mat-form-field', {
-    has: target.locator(`mat-label:text-is("${label}")`),
-  }).locator('mat-select').first();
+  const filterSelect = (target, label) =>
+    target
+      .locator('mat-form-field', {
+        has: target.locator(`mat-label:text-is("${label}")`),
+      })
+      .locator('mat-select')
+      .first();
 
   const pickOption = async (target, label, optionText) => {
     await filterSelect(target, label).click();
@@ -1223,7 +1808,10 @@ async function captureWithdrawalStatsPanel(browser, page, outDir) {
   };
 
   const open = async (target) => {
-    await target.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await target.goto(`${BASE_URL}/students/withdrawn`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 20000,
+    });
     await toggle.waitFor({ state: 'visible', timeout: 15000 });
     await wait(700);
   };
@@ -1267,14 +1855,22 @@ async function captureWithdrawalStatsPanel(browser, page, outDir) {
   const { context: emptyContext, target: emptyPage } = await stateContext({ statsEmpty: true });
   await open(emptyPage);
   await showPanel(emptyPage);
-  report.emptyState = await text(emptyPage.locator('section[aria-labelledby]', { has: emptyPage.getByRole('button', { name: 'Retiros vigentes por motivo' }) }));
+  report.emptyState = await text(
+    emptyPage.locator('section[aria-labelledby]', {
+      has: emptyPage.getByRole('button', { name: 'Retiros vigentes por motivo' }),
+    }),
+  );
   await shot(emptyPage, 'empty');
   await emptyContext.close();
 
   const { context: errorContext, target: errorPage } = await stateContext({ statsError: true });
   await open(errorPage);
   await showPanel(errorPage);
-  report.errorState = await text(errorPage.locator('section[aria-labelledby]', { has: errorPage.getByRole('button', { name: 'Retiros vigentes por motivo' }) }));
+  report.errorState = await text(
+    errorPage.locator('section[aria-labelledby]', {
+      has: errorPage.getByRole('button', { name: 'Retiros vigentes por motivo' }),
+    }),
+  );
   await shot(errorPage, 'error');
   await errorContext.close();
 
@@ -1294,13 +1890,24 @@ async function captureStudentHistoryAuditTab(browser, page, outDir) {
   };
 
   const tabLabels = async (dialog) =>
-    (await dialog.locator('.mat-mdc-tab .mdc-tab__text-label').allTextContents())
-      .map(t => t.replace(/\s+/g, ' ').trim());
+    (await dialog.locator('.mat-mdc-tab .mdc-tab__text-label').allTextContents()).map((t) =>
+      t.replace(/\s+/g, ' ').trim(),
+    );
 
   const openHistoryDialog = async (target) => {
-    await target.goto(`${BASE_URL}/students/withdrawn`, { waitUntil: 'domcontentloaded', timeout: 20000 });
-    await target.locator('table.data-table tbody tr').first().waitFor({ state: 'visible', timeout: 15000 });
-    await target.locator('table.data-table tbody tr').first().locator('td:last-child button').click();
+    await target.goto(`${BASE_URL}/students/withdrawn`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 20000,
+    });
+    await target
+      .locator('table.data-table tbody tr')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15000 });
+    await target
+      .locator('table.data-table tbody tr')
+      .first()
+      .locator('td:last-child button')
+      .click();
     await target.locator('.mat-mdc-menu-panel').waitFor({ state: 'visible', timeout: 10000 });
     await target.locator('.mat-mdc-menu-item', { hasText: 'Ver historial' }).first().click();
     const dialog = target.locator('mat-dialog-container').filter({ hasText: 'Ana Torres' });
@@ -1320,14 +1927,24 @@ async function captureStudentHistoryAuditTab(browser, page, outDir) {
   report.events = await dialog.locator('.audit-title').allTextContents();
   report.when = await dialog.locator('.audit-when').allTextContents();
   report.actors = await dialog.locator('.audit-actor').allTextContents();
-  report.changes = (await dialog.locator('.audit-change').allTextContents())
-    .map(t => t.replace(/\s+/g, ' ').trim());
-  report.nodeClasses = await dialog.locator('.audit-node').evaluateAll(nodes => nodes.map(n => n.className));
-  report.changeLayout = await dialog.locator('.audit-change').first().evaluate(el => ({
-    display: getComputedStyle(el).display,
-    gap: getComputedStyle(el).gap,
-    kids: [...el.children].map(k => ({ cls: k.className, left: Math.round(k.getBoundingClientRect().left), width: Math.round(k.getBoundingClientRect().width) })),
-  }));
+  report.changes = (await dialog.locator('.audit-change').allTextContents()).map((t) =>
+    t.replace(/\s+/g, ' ').trim(),
+  );
+  report.nodeClasses = await dialog
+    .locator('.audit-node')
+    .evaluateAll((nodes) => nodes.map((n) => n.className));
+  report.changeLayout = await dialog
+    .locator('.audit-change')
+    .first()
+    .evaluate((el) => ({
+      display: getComputedStyle(el).display,
+      gap: getComputedStyle(el).gap,
+      kids: [...el.children].map((k) => ({
+        cls: k.className,
+        left: Math.round(k.getBoundingClientRect().left),
+        width: Math.round(k.getBoundingClientRect().width),
+      })),
+    }));
   report.loadMoreVisible = (await dialog.locator('.audit-more button').count()) > 0;
   await shot(page, 'audit');
 
@@ -1351,7 +1968,8 @@ async function captureStudentHistoryAuditTab(browser, page, outDir) {
   const deniedDialog = await openHistoryDialog(deniedPage);
   await wait(800);
   report.tabsWithoutPermission = await tabLabels(deniedDialog);
-  report.auditTabHidden = (await deniedDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).count()) === 0;
+  report.auditTabHidden =
+    (await deniedDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).count()) === 0;
   await shot(deniedPage, 'audit-denied');
   await deniedContext.close();
 
@@ -1373,8 +1991,11 @@ async function captureStudentHistoryAuditTab(browser, page, outDir) {
   await wait(800);
   await emptyDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).click();
   await wait(800);
-  report.emptyState = (await emptyDialog.locator('app-audit-events-list .empty-state').textContent())
-    .replace(/\s+/g, ' ').trim();
+  report.emptyState = (
+    await emptyDialog.locator('app-audit-events-list .empty-state').textContent()
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
   report.emptyRowCount = await emptyDialog.locator('app-audit-events-list .audit-row').count();
   await shot(emptyPage, 'audit-empty');
   await emptyContext.close();
@@ -1384,10 +2005,15 @@ async function captureStudentHistoryAuditTab(browser, page, outDir) {
   await wait(800);
   await errorDialog.locator('.mat-mdc-tab', { hasText: 'Auditoría' }).click();
   await wait(800);
-  report.errorState = (await errorDialog.locator('app-audit-events-list .audit-error-text').textContent())
-    .replace(/\s+/g, ' ').trim();
-  report.retryVisible = (await errorDialog
-    .locator('app-audit-events-list .audit-error button', { hasText: 'Reintentar' }).count()) > 0;
+  report.errorState = (
+    await errorDialog.locator('app-audit-events-list .audit-error-text').textContent()
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+  report.retryVisible =
+    (await errorDialog
+      .locator('app-audit-events-list .audit-error button', { hasText: 'Reintentar' })
+      .count()) > 0;
   report.errorRowCount = await errorDialog.locator('app-audit-events-list .audit-row').count();
   await shot(errorPage, 'audit-error');
   await errorContext.close();
@@ -1404,7 +2030,13 @@ async function main() {
       viewport: { width: Number(VW), height: Number(VH) },
       // The service worker caches two API paths of its own; blocking it keeps
       // the mocked API in charge of every request the page makes.
-      serviceWorkers: FEATURE === 'student_withdraw_action' || FEATURE === 'withdrawn_students_view' || FEATURE === 'withdrawal_stats_panel' || AUDIT_TAB_FEATURES.includes(FEATURE) ? 'block' : 'allow',
+      serviceWorkers:
+        FEATURE === 'student_withdraw_action' ||
+        FEATURE === 'withdrawn_students_view' ||
+        FEATURE === 'withdrawal_stats_panel' ||
+        AUDIT_TAB_FEATURES.includes(FEATURE)
+          ? 'block'
+          : 'allow',
     });
     await mockApi(context);
     const page = await context.newPage();
@@ -1453,41 +2085,65 @@ async function main() {
       return;
     }
     // The admin page's activeTab is bound to ?tab= queryParam (default 'users').
-// Navigate directly to the years tab so we don't depend on the sidebar nav.
-await page.goto(`${BASE_URL}${process.env.VISUAL_PATH || '/admin?tab=years'}`, { waitUntil: 'domcontentloaded', timeout: 15000 });
-// The admin page renders the years list. Wait for the row to be visible.
-await page.waitForSelector('.admin-row, .admin-row-quarters, .inline-quarters-summary', { timeout: 10000 }).catch(() => null);
-// Give the SPA another tick to render chips after the quarters fetch resolves.
-await wait(1500);
-// Optional: open a dialog (or any overlay) before shooting, so features whose
-// UI lives behind a click can be captured too. Unset by default — the shot is
-// byte-identical to before when VISUAL_CLICK isn't provided. VISUAL_CLICK_2
-// (and VISUAL_WAIT_MS_2) chain a second click after the first when an open
-// overlay needs to be resolved (e.g. clicking a mat-option to confirm a
-// selection opened by VISUAL_CLICK).
-if (process.env.VISUAL_CLICK) {
-  await page.click(process.env.VISUAL_CLICK, { timeout: 10000 });
-  await wait(Number(process.env.VISUAL_WAIT_MS) || 1000);
-}
-if (process.env.VISUAL_CLICK_2) {
-  await wait(500);
-  await page.click(process.env.VISUAL_CLICK_2, { timeout: 10000 });
-  await wait(Number(process.env.VISUAL_WAIT_MS_2) || 1500);
-}
-if (process.env.VISUAL_CLICK_3) {
-  await wait(500);
-  await page.click(process.env.VISUAL_CLICK_3, { timeout: 10000 });
-  await wait(Number(process.env.VISUAL_WAIT_MS_3) || 1500);
-}
-if (process.env.VISUAL_CLICK_4) {
-  await wait(500);
-  await page.click(process.env.VISUAL_CLICK_4, { timeout: 10000 });
-  await wait(Number(process.env.VISUAL_WAIT_MS_4) || 1500);
-}
+    // Navigate directly to the years tab so we don't depend on the sidebar nav.
+    await page.goto(`${BASE_URL}${process.env.VISUAL_PATH || '/admin?tab=years'}`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 15000,
+    });
+    // The admin page renders the years list. Wait for the row to be visible.
+    await page
+      .waitForSelector('.admin-row, .admin-row-quarters, .inline-quarters-summary', {
+        timeout: 10000,
+      })
+      .catch(() => null);
+    // Give the SPA another tick to render chips after the quarters fetch resolves.
+    await wait(1500);
+    // Optional: open a dialog (or any overlay) before shooting, so features whose
+    // UI lives behind a click can be captured too. Unset by default — the shot is
+    // byte-identical to before when VISUAL_CLICK isn't provided. VISUAL_CLICK_2
+    // (and VISUAL_WAIT_MS_2) chain a second click after the first when an open
+    // overlay needs to be resolved (e.g. clicking a mat-option to confirm a
+    // selection opened by VISUAL_CLICK).
+    if (process.env.VISUAL_CLICK) {
+      await page.click(process.env.VISUAL_CLICK, { timeout: 10000 });
+      await wait(Number(process.env.VISUAL_WAIT_MS) || 1000);
+    }
+    if (process.env.VISUAL_CLICK_2) {
+      await wait(500);
+      await page.click(process.env.VISUAL_CLICK_2, { timeout: 10000 });
+      await wait(Number(process.env.VISUAL_WAIT_MS_2) || 1500);
+    }
+    if (process.env.VISUAL_CLICK_3) {
+      await wait(500);
+      await page.click(process.env.VISUAL_CLICK_3, { timeout: 10000 });
+      await wait(Number(process.env.VISUAL_WAIT_MS_3) || 1500);
+    }
+    if (process.env.VISUAL_CLICK_4) {
+      await wait(500);
+      await page.click(process.env.VISUAL_CLICK_4, { timeout: 10000 });
+      await wait(Number(process.env.VISUAL_WAIT_MS_4) || 1500);
+    }
     const info = await extractDom(page);
     await page.screenshot({ path: SCREENSHOT_PATH, fullPage: false });
-    writeFileSync(REPORT_PATH, JSON.stringify({ ...info, screenshot: SCREENSHOT_PATH, viewport: { width: Number(VW), height: Number(VH) } }, null, 2));
-    console.log(JSON.stringify({ ok: true, screenshot: SCREENSHOT_PATH, report: REPORT_PATH, ...info }, null, 2));
+    writeFileSync(
+      REPORT_PATH,
+      JSON.stringify(
+        {
+          ...info,
+          screenshot: SCREENSHOT_PATH,
+          viewport: { width: Number(VW), height: Number(VH) },
+        },
+        null,
+        2,
+      ),
+    );
+    console.log(
+      JSON.stringify(
+        { ok: true, screenshot: SCREENSHOT_PATH, report: REPORT_PATH, ...info },
+        null,
+        2,
+      ),
+    );
   } finally {
     if (browser) await browser.close();
     if (!NO_SERVER) await stopServer();

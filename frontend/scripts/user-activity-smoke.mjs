@@ -30,7 +30,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, extname, join, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 
@@ -42,11 +42,6 @@ const DIST_DIR = join(ROOT, 'dist', 'frontend', 'browser');
 const PORT = Number(process.env.SMOKE_PORT || 4382);
 const BACKEND = process.env.SMOKE_BACKEND || 'http://localhost:3000';
 const BASE_URL = `http://localhost:${PORT}`;
-
-const STAMP = String(Date.now()).slice(-6);
-const DISPOSABLE_USERNAME = `smoke_act_${STAMP}`;
-const DISPOSABLE_PASSWORD = 'Temporal2026!';
-const DISPOSABLE_ROLE_NAME = `smoke_rol_${STAMP}`;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -73,7 +68,9 @@ const teardown = [];
 
 function addCase(entry) {
   cases.push(entry);
-  console.log(`[${entry.pass ? 'PASS' : 'FAIL'}] ${entry.case}${entry.detail ? ' :: ' + entry.detail : ''}`);
+  console.log(
+    `[${entry.pass ? 'PASS' : 'FAIL'}] ${entry.case}${entry.detail ? ' :: ' + entry.detail : ''}`,
+  );
   if (!entry.pass) {
     console.log(`        esperado: ${entry.expected}`);
     console.log(`        real:     ${entry.actual}`);
@@ -145,13 +142,18 @@ function readSuperadminPassword() {
   if (override) return override;
   const seedPath = resolve(ROOT, '..', 'backend', 'src', 'seed.ts');
   if (!existsSync(seedPath)) {
-    throw new Error(`No se encuentra el seed del backend en ${seedPath} — usa SMOKE_SUPERADMIN_PASSWORD.`);
+    throw new Error(
+      `No se encuentra el seed del backend en ${seedPath} — usa SMOKE_SUPERADMIN_PASSWORD.`,
+    );
   }
   const seed = readFileSync(seedPath, 'utf8');
   const usernameAt = seed.indexOf("username: 'superadmin'");
   const hashes = [...seed.matchAll(/bcrypt\.hash\(\s*['"]([^'"]+)['"]/g)];
-  const own = hashes.filter(m => usernameAt === -1 || m.index < usernameAt).pop();
-  if (!own) throw new Error('No se encontró la contraseña del superadmin en el seed — usa SMOKE_SUPERADMIN_PASSWORD.');
+  const own = hashes.filter((m) => usernameAt === -1 || m.index < usernameAt).pop();
+  if (!own)
+    throw new Error(
+      'No se encontró la contraseña del superadmin en el seed — usa SMOKE_SUPERADMIN_PASSWORD.',
+    );
   return own[1];
 }
 
@@ -162,7 +164,13 @@ let server = null;
 function proxyToBackend(req, res, url) {
   const target = new URL(BACKEND);
   const headers = {};
-  for (const name of ['authorization', 'x-institution-id', 'content-type', 'content-length', 'accept']) {
+  for (const name of [
+    'authorization',
+    'x-institution-id',
+    'content-type',
+    'content-length',
+    'accept',
+  ]) {
     const value = req.headers[name];
     if (value !== undefined) headers[name] = value;
   }
@@ -242,14 +250,15 @@ function stopServer() {
 async function apiFetch(path, { method = 'GET', token, institutionId, body } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (institutionId !== undefined && institutionId !== null) headers['X-Institution-Id'] = String(institutionId);
+  if (institutionId !== undefined && institutionId !== null)
+    headers['X-Institution-Id'] = String(institutionId);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  let payload = null;
+  let payload;
   try {
     payload = await res.json();
   } catch {
@@ -262,10 +271,9 @@ async function apiFetch(path, { method = 'GET', token, institutionId, body } = {
 
 async function login(page, username, password) {
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });
-  const answer = page.waitForResponse(
-    res => res.url().includes('/api/auth/login'),
-    { timeout: 30000 },
-  ).catch(() => null);
+  const answer = page
+    .waitForResponse((res) => res.url().includes('/api/auth/login'), { timeout: 30000 })
+    .catch(() => null);
   await page.locator('input[name="username"]').fill(username);
   await page.locator('input[name="password"]').fill(password);
   await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
@@ -273,7 +281,9 @@ async function login(page, username, password) {
   if (res) {
     const body = await res.json().catch(() => null);
     const reason = body?.error ?? body?.message ?? '';
-    console.log(`LOGIN ${username}: ${res.request().method()} ${res.url()} -> ${res.status()} ${typeof reason === 'string' ? reason : JSON.stringify(reason)}`);
+    console.log(
+      `LOGIN ${username}: ${res.request().method()} ${res.url()} -> ${res.status()} ${typeof reason === 'string' ? reason : JSON.stringify(reason)}`,
+    );
   }
   await page.waitForTimeout(2500);
 }
@@ -284,7 +294,9 @@ async function logout(page) {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(600);
   }
-  const button = page.locator('button.logout-btn', { has: page.locator('mat-icon:text-is("logout")') });
+  const button = page.locator('button.logout-btn', {
+    has: page.locator('mat-icon:text-is("logout")'),
+  });
   if (!(await button.count())) return; // there was no session to close
   await button.first().click();
   await page.waitForTimeout(1200);
@@ -292,21 +304,26 @@ async function logout(page) {
 
 async function openUsersTab(page) {
   await page.goto(`${BASE_URL}/admin?tab=users`, { waitUntil: 'domcontentloaded' });
-  await page.locator('table.data-table tbody tr').first().waitFor({ state: 'visible', timeout: 30000 });
+  await page
+    .locator('table.data-table tbody tr')
+    .first()
+    .waitFor({ state: 'visible', timeout: 30000 });
   await page.waitForTimeout(600);
 }
 
 // The rows of the users table, read as data.
 async function listUsers(page) {
-  return page.$$eval('table.data-table tbody tr', rows => rows.map(row => {
-    const cells = row.querySelectorAll('td');
-    const account = (cells[2]?.innerText ?? '').split('\n');
-    return {
-      username: (account[0] ?? '').replace('@', '').trim(),
-      role: (account[1] ?? '').trim(),
-      hasActivityButton: !!row.querySelector('button[title="Ver actividad"]'),
-    };
-  }));
+  return page.$$eval('table.data-table tbody tr', (rows) =>
+    rows.map((row) => {
+      const cells = row.querySelectorAll('td');
+      const account = (cells[2]?.innerText ?? '').split('\n');
+      return {
+        username: (account[0] ?? '').replace('@', '').trim(),
+        role: (account[1] ?? '').trim(),
+        hasActivityButton: !!row.querySelector('button[title="Ver actividad"]'),
+      };
+    }),
+  );
 }
 
 // The dialog of the previous account is closed before the next one opens:
@@ -320,10 +337,13 @@ async function closeDialog(page) {
 async function openActivityOf(page, username) {
   await closeDialog(page);
   const users = await listUsers(page);
-  const index = users.findIndex(u => u.username === username);
+  const index = users.findIndex((u) => u.username === username);
   if (index < 0) throw new Error(`El usuario ${username} no está en la tabla.`);
-  await page.locator('table.data-table tbody tr').nth(index)
-    .locator('button[title="Ver actividad"]').click();
+  await page
+    .locator('table.data-table tbody tr')
+    .nth(index)
+    .locator('button[title="Ver actividad"]')
+    .click();
   await page.waitForSelector('mat-dialog-container', { timeout: 15000 });
   await page.waitForTimeout(1200);
 }
@@ -337,30 +357,34 @@ async function selectEventType(page, label) {
 
 // The rows of the list of the panel, read as data.
 async function panelRows(page) {
-  return page.$$eval('app-user-audit-events-panel .audit-row', rows => rows.map(row => ({
-    title: row.querySelector('.audit-title')?.textContent?.trim() ?? '',
-    actor: row.querySelector('.audit-actor span')?.textContent?.trim() ?? '',
-    changes: [...row.querySelectorAll('.audit-change')].map(li => li.innerText.replace(/\s+/g, ' ').trim()),
-    access: [...row.querySelectorAll('.audit-access dt')].map((dt, i) => {
-      const dd = row.querySelectorAll('.audit-access dd')[i];
-      return `${dt.textContent.trim()}: ${dd?.textContent.trim() ?? ''}`;
-    }),
-  })));
+  return page.$$eval('app-user-audit-events-panel .audit-row', (rows) =>
+    rows.map((row) => ({
+      title: row.querySelector('.audit-title')?.textContent?.trim() ?? '',
+      actor: row.querySelector('.audit-actor span')?.textContent?.trim() ?? '',
+      changes: [...row.querySelectorAll('.audit-change')].map((li) =>
+        li.innerText.replace(/\s+/g, ' ').trim(),
+      ),
+      access: [...row.querySelectorAll('.audit-access dt')].map((dt, i) => {
+        const dd = row.querySelectorAll('.audit-access dd')[i];
+        return `${dt.textContent.trim()}: ${dd?.textContent.trim() ?? ''}`;
+      }),
+    })),
+  );
 }
 
 // ---------- the run ----------
 
 let browser = null;
-let superadminToken = null;
-let institutionId = null;
-let disposableUserId = null;
-let disposableRoleId = null;
+let superadminToken;
+let institutionId;
 const auditRequests = [];
 let shotIndex = 0;
 
 async function shot(page, name) {
   shotIndex += 1;
-  await page.screenshot({ path: join(OUT_DIR, `${String(shotIndex).padStart(2, '0')}-${name}.png`) });
+  await page.screenshot({
+    path: join(OUT_DIR, `${String(shotIndex).padStart(2, '0')}-${name}.png`),
+  });
 }
 
 const superadminPassword = readSuperadminPassword();
@@ -372,9 +396,12 @@ console.log(`Servidor del build en ${BASE_URL} (API → ${BACKEND})`);
 
 try {
   browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, serviceWorkers: 'block' });
+  const context = await browser.newContext({
+    viewport: { width: 1360, height: 900 },
+    serviceWorkers: 'block',
+  });
   const page = await context.newPage();
-  page.on('request', req => {
+  page.on('request', (req) => {
     if (req.url().includes('/api/audit-events')) auditRequests.push(req.url());
   });
 
@@ -386,7 +413,9 @@ try {
   if (!superadminToken) {
     const error = await page.locator('.error-box').allTextContents();
     await shot(page, 'login-failed');
-    throw new Error(`El login del superadmin no devolvió un token (${page.url()}): ${error.join(' | ')}`);
+    throw new Error(
+      `El login del superadmin no devolvió un token (${page.url()}): ${error.join(' | ')}`,
+    );
   }
   await shot(page, 'login');
 
@@ -394,12 +423,12 @@ try {
   // The smoke changes no account and no role: it reads the trail of the
   // accounts that are already there.
   const institutions = await apiFetch('/api/institutions', { token: superadminToken });
-  const active = (institutions.body || []).find(i => i.isActive);
+  const active = (institutions.body || []).find((i) => i.isActive);
   if (!active) throw new Error('No hay una institución activa en la base de desarrollo.');
   institutionId = active.id;
 
   const allUsers = await apiFetch('/api/users', { token: superadminToken, institutionId });
-  const idsByUsername = new Map((allUsers.body || []).map(u => [u.username, u.id]));
+  const idsByUsername = new Map((allUsers.body || []).map((u) => [u.username, u.id]));
 
   // --- what the trail of the institution holds about the accounts ---
   const userEvents = await apiFetch('/api/audit-events?entity_type=user&limit=5', {
@@ -407,7 +436,7 @@ try {
     institutionId,
   });
   console.log(
-    `EVENTOS DE CUENTA: ${userEvents.status} ${(userEvents.body?.items ?? []).map(i => i.eventType).join(', ')}`,
+    `EVENTOS DE CUENTA: ${userEvents.status} ${(userEvents.body?.items ?? []).map((i) => i.eventType).join(', ')}`,
   );
 
   // --- the button is on every row of the administration ---
@@ -416,10 +445,10 @@ try {
   await shot(page, 'users');
 
   await runCase('a1-el-boton-esta-en-cada-fila', async () => {
-    const pass = users.length > 0 && users.every(u => u.hasActivityButton);
+    const pass = users.length > 0 && users.every((u) => u.hasActivityButton);
     return {
       expected: 'el botón "Ver actividad" en cada fila de la tabla de usuarios',
-      actual: `${users.filter(u => u.hasActivityButton).length} de ${users.length} filas`,
+      actual: `${users.filter((u) => u.hasActivityButton).length} de ${users.length} filas`,
       pass,
     };
   });
@@ -440,7 +469,7 @@ try {
     // The activity of a user is filtered by its type, and the accesses are
     // not among the types the list offers: the account of the smoke looks
     // for one that has an event of the domain.
-    const domain = items.find(i => !i.eventType.startsWith('Login'));
+    const domain = items.find((i) => !i.eventType.startsWith('Login'));
     if (domain && !actorUser) {
       actorUser = { ...candidate, userId, domain: true };
     } else if (items.length > 0 && !actorUser) {
@@ -465,8 +494,12 @@ try {
   await shot(page, 'activity');
 
   await runCase('b1-el-dialogo-dice-de-quien-es', async () => {
-    const name = (await page.locator('mat-dialog-container .dlg-name').textContent() ?? '').trim();
-    const meta = (await page.locator('mat-dialog-container .dlg-meta').textContent() ?? '').trim();
+    const name = (
+      (await page.locator('mat-dialog-container .dlg-name').textContent()) ?? ''
+    ).trim();
+    const meta = (
+      (await page.locator('mat-dialog-container .dlg-meta').textContent()) ?? ''
+    ).trim();
     const pass = name.length > 0 && meta.includes('@');
     return {
       expected: 'el nombre del usuario, su @usuario y su rol en la cabecera',
@@ -477,10 +510,11 @@ try {
 
   await runCase('b2-las-tres-listas-vienen-en-orden', async () => {
     const tabs = await page.locator('mat-dialog-container [role="tab"]').allTextContents();
-    const pass = tabs.length === 3
-      && tabs[0].includes('Actividad')
-      && tabs[1].includes('Cambios')
-      && tabs[2].includes('Accesos');
+    const pass =
+      tabs.length === 3 &&
+      tabs[0].includes('Actividad') &&
+      tabs[1].includes('Cambios') &&
+      tabs[2].includes('Accesos');
     return {
       expected: 'Actividad, Cambios y Accesos, en ese orden',
       actual: tabs.join(' / '),
@@ -490,11 +524,11 @@ try {
 
   await runCase('b3-la-actividad-pide-los-eventos-del-usuario', async () => {
     const rows = await panelRows(page);
-    const asked = auditRequests.some(u => u.includes('actor_user_id='));
-    const pass = asked && rows.length > 0 && rows.every(r => r.actor !== '');
+    const asked = auditRequests.some((u) => u.includes('actor_user_id='));
+    const pass = asked && rows.length > 0 && rows.every((r) => r.actor !== '');
     return {
       expected: 'los eventos del usuario, todos con el usuario como actor',
-      actual: `${asked ? 'sí' : 'no'} lo pidió; ${rows.length} eventos; actores: ${[...new Set(rows.map(r => r.actor))].join(', ')} (${actorUser.username})`,
+      actual: `${asked ? 'sí' : 'no'} lo pidió; ${rows.length} eventos; actores: ${[...new Set(rows.map((r) => r.actor))].join(', ')} (${actorUser.username})`,
       pass,
     };
   });
@@ -502,9 +536,12 @@ try {
   const activityRows = await panelRows(page);
   // The accesses are not among the types of event the list of activity
   // offers, so the filter is tried with a type the list can show.
-  const activityType = activityRows.map(r => r.title).find(t => !t.startsWith('Inicio de sesión')) ?? '';
+  const activityType =
+    activityRows.map((r) => r.title).find((t) => !t.startsWith('Inicio de sesión')) ?? '';
   if (!activityType) {
-    console.log('La actividad de esta cuenta solo tiene accesos: el filtro por tipo no se puede probar con ella.');
+    console.log(
+      'La actividad de esta cuenta solo tiene accesos: el filtro por tipo no se puede probar con ella.',
+    );
   } else {
     await selectEventType(page, activityType);
   }
@@ -512,15 +549,17 @@ try {
   if (activityType) {
     await runCase('b4-un-tipo-de-evento-deja-solo-ese-tipo', async () => {
       const rows = await panelRows(page);
-      const pass = rows.length > 0 && rows.every(r => r.title === activityType);
+      const pass = rows.length > 0 && rows.every((r) => r.title === activityType);
       return {
         expected: `solo los eventos de tipo "${activityType}"`,
-        actual: rows.map(r => r.title).join(', ') || '(lista vacía)',
+        actual: rows.map((r) => r.title).join(', ') || '(lista vacía)',
         pass,
       };
     });
   } else {
-    console.log('La cuenta leída solo tiene accesos: el filtro por tipo se prueba en la lista de cambios (c3).');
+    console.log(
+      'La cuenta leída solo tiene accesos: el filtro por tipo se prueba en la lista de cambios (c3).',
+    );
   }
 
   // --- the changes of the account ---
@@ -531,24 +570,39 @@ try {
   await shot(page, 'changes');
 
   await runCase('c1-los-cambios-se-piden-por-la-cuenta', async () => {
-    const asked = auditRequests.some(u => u.includes('entity_type=user') && u.includes('entity_id='));
+    const asked = auditRequests.some(
+      (u) => u.includes('entity_type=user') && u.includes('entity_id='),
+    );
     const rows = await panelRows(page);
     const pass = asked && rows.length > 0;
     return {
       expected: 'los eventos de la cuenta (entity_type=user, entity_id=...)',
-      actual: `${asked ? 'sí' : 'no'} lo pidió; ${rows.map(r => r.title).join(', ') || '(lista vacía)'}; pedidos: ${auditRequests.join(' | ') || '(ninguno)'}`,
+      actual: `${asked ? 'sí' : 'no'} lo pidió; ${rows.map((r) => r.title).join(', ') || '(lista vacía)'}; pedidos: ${auditRequests.join(' | ') || '(ninguno)'}`,
       pass,
     };
   });
 
   await runCase('c2-los-cambios-de-la-cuenta-se-dicen-con-los-nombres-de-la-escuela', async () => {
     const rows = await panelRows(page);
-    const labels = ['Usuario', 'Nombre', 'Correo', 'Rol', 'Usuario activo', 'Título', 'Firma', 'Cursos', 'Módulos', 'Plantilla'];
-    const said = rows.flatMap(r => r.changes.map(c => labels.find(label => c.startsWith(label)) ?? ''));
+    const labels = [
+      'Usuario',
+      'Nombre',
+      'Correo',
+      'Rol',
+      'Usuario activo',
+      'Título',
+      'Firma',
+      'Cursos',
+      'Módulos',
+      'Plantilla',
+    ];
+    const said = rows.flatMap((r) =>
+      r.changes.map((c) => labels.find((label) => c.startsWith(label)) ?? ''),
+    );
     const pass = said.filter(Boolean).length > 0;
     return {
       expected: `una fila con los nombres de la escuela (${labels.join(', ')})`,
-      actual: rows.flatMap(r => r.changes).join(' | ') || '(sin cambios)',
+      actual: rows.flatMap((r) => r.changes).join(' | ') || '(sin cambios)',
       pass,
     };
   });
@@ -560,10 +614,10 @@ try {
   await shot(page, 'changes-filtered');
   await runCase('c3-un-tipo-de-evento-deja-solo-ese-tipo', async () => {
     const rows = await panelRows(page);
-    const pass = rows.length > 0 && rows.every(r => r.title === changeType);
+    const pass = rows.length > 0 && rows.every((r) => r.title === changeType);
     return {
       expected: `solo los eventos de tipo "${changeType}"`,
-      actual: rows.map(r => r.title).join(', ') || '(lista vacía)',
+      actual: rows.map((r) => r.title).join(', ') || '(lista vacía)',
       pass,
     };
   });
@@ -582,7 +636,9 @@ try {
   await shot(page, 'accesses');
 
   await runCase('d1-los-accesos-se-piden-por-la-cuenta', async () => {
-    const asked = auditRequests.some(u => u.includes('entity_type=access') && u.includes('entity_id='));
+    const asked = auditRequests.some(
+      (u) => u.includes('entity_type=access') && u.includes('entity_id='),
+    );
     return {
       expected: 'los accesos de la cuenta (entity_type=access, entity_id=...)',
       actual: auditRequests.join(' | ') || '(no lo pidió)',
@@ -592,12 +648,14 @@ try {
 
   await runCase('d2-el-intento-rechazado-se-dice-con-su-motivo', async () => {
     const rows = await panelRows(page);
-    const refused = rows.filter(r => r.access.some(a => a.includes('Contraseña incorrecta')));
-    const withIp = refused.some(r => r.access.some(a => a.startsWith('IP:') && !a.endsWith('IP: —')));
+    const refused = rows.filter((r) => r.access.some((a) => a.includes('Contraseña incorrecta')));
+    const withIp = refused.some((r) =>
+      r.access.some((a) => a.startsWith('IP:') && !a.endsWith('IP: —')),
+    );
     const pass = refused.length > 0 && withIp;
     return {
       expected: 'el intento rechazado con "Motivo: Contraseña incorrecta" y su dirección',
-      actual: rows.flatMap(r => r.access).join(' | ') || '(lista vacía)',
+      actual: rows.flatMap((r) => r.access).join(' | ') || '(lista vacía)',
       pass,
     };
   });
@@ -606,10 +664,12 @@ try {
   await shot(page, 'accesses-filtered');
   await runCase('d3-filtrar-por-un-acceso-exitoso-esconde-el-rechazado', async () => {
     const rows = await panelRows(page);
-    const pass = rows.length > 0 && !rows.some(r => r.access.some(a => a.includes('Contraseña incorrecta')));
+    const pass =
+      rows.length > 0 &&
+      !rows.some((r) => r.access.some((a) => a.includes('Contraseña incorrecta')));
     return {
       expected: 'una lista con accesos exitosos y ningún intento rechazado',
-      actual: rows.flatMap(r => r.access).join(' | ') || '(lista vacía)',
+      actual: rows.flatMap((r) => r.access).join(' | ') || '(lista vacía)',
       pass,
     };
   });
@@ -622,12 +682,12 @@ try {
   const rolesWithoutAudit = [];
   for (const role of roles.body ?? []) {
     const perms = await apiFetch(`/api/roles/permissions/${role.id}`, { token: superadminToken });
-    const audit = (perms.body ?? []).find(p => p.resource === 'audit-events');
+    const audit = (perms.body ?? []).find((p) => p.resource === 'audit-events');
     if (!audit?.canRead) rolesWithoutAudit.push(role.name);
   }
   console.log(`ROLES SIN AUDITORÍA: ${rolesWithoutAudit.join(', ') || '(ninguno)'}`);
 
-  const leftover = (allUsers.body ?? []).find(u => /^zz-smoke-rector-\d+$/.test(u.username));
+  const leftover = (allUsers.body ?? []).find((u) => /^zz-smoke-rector-\d+$/.test(u.username));
   const leftoverPassword = leftover ? `Smoke-${leftover.username.split('-').pop()}-aB3` : null;
 
   if (leftover && leftoverPassword) {
@@ -637,12 +697,15 @@ try {
     await shot(page, 'audit-permission');
 
     // The own permissions of the caller, read by the browser.
-    const ownPermissions = () => page.evaluate(async () => {
-      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
-      const res = await fetch('/api/permissions/me', { headers: { Authorization: `Bearer ${token}` } });
-      const rows = await res.json();
-      return rows.find(r => r.resource === 'audit-events') ?? null;
-    });
+    const ownPermissions = () =>
+      page.evaluate(async () => {
+        const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+        const res = await fetch('/api/permissions/me', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const rows = await res.json();
+        return rows.find((r) => r.resource === 'audit-events') ?? null;
+      });
 
     await runCase('e1-el-boton-esta-para-un-rol-que-si-puede-leer-la-auditoria', async () => {
       const buttons = await page.locator('button[title="Ver actividad"]').count();
@@ -657,13 +720,21 @@ try {
     });
 
     // The backend answers without the audit: the button is not drawn.
-    await page.route('**/api/permissions/me', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify([
-        { resource: 'students', canRead: true, canCreate: false, canUpdate: false, canDelete: false },
-      ]),
-    }));
+    await page.route('**/api/permissions/me', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            resource: 'students',
+            canRead: true,
+            canCreate: false,
+            canUpdate: false,
+            canDelete: false,
+          },
+        ]),
+      }),
+    );
     await openUsersTab(page);
     await shot(page, 'no-audit-permission');
 
@@ -680,11 +751,13 @@ try {
     await page.unroute('**/api/permissions/me');
 
     // The request of the permissions fails: the button is not drawn either.
-    await page.route('**/api/permissions/me', route => route.fulfill({
-      status: 500,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: 'fallo' }),
-    }));
+    await page.route('**/api/permissions/me', (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'fallo' }),
+      }),
+    );
     await openUsersTab(page);
 
     await runCase('e3-el-boton-no-esta-cuando-la-pregunta-por-los-permisos-falla', async () => {
@@ -699,7 +772,9 @@ try {
     });
     await page.unroute('**/api/permissions/me');
   } else {
-    console.log('No hay una cuenta descartable con la que entrar: los casos e1–e3 no se pueden comprobar.');
+    console.log(
+      'No hay una cuenta descartable con la que entrar: los casos e1–e3 no se pueden comprobar.',
+    );
   }
 } finally {
   for (const undo of teardown.reverse()) {
@@ -715,6 +790,6 @@ try {
 
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(JSON_PATH, JSON.stringify({ cases }, null, 2));
-const passed = cases.filter(c => c.pass).length;
+const passed = cases.filter((c) => c.pass).length;
 console.log(`\n${passed}/${cases.length} casos pasaron — ${JSON_PATH}`);
 process.exit(passed === cases.length ? 0 : 1);

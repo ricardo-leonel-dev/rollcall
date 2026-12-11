@@ -13,11 +13,18 @@ export const INSTITUTION = {
 };
 
 export const ALL_MODULES = [
-  'dashboard', 'absences', 'calendar', 'justifications', 'students',
-  'enrollments', 'admin', 'citations', 'student-report',
+  'dashboard',
+  'absences',
+  'calendar',
+  'justifications',
+  'students',
+  'enrollments',
+  'admin',
+  'citations',
+  'student-report',
 ];
 
-export type MockUser = {
+export interface MockUser {
   id: number;
   username: string;
   fullName: string;
@@ -30,7 +37,7 @@ export type MockUser = {
   signatureLabel: string | null;
   institution: typeof INSTITUTION | null;
   moduleKeys: string[] | null;
-};
+}
 
 export const ADMIN: MockUser = {
   id: 1,
@@ -48,21 +55,82 @@ export const ADMIN: MockUser = {
 };
 
 export const ACADEMIC_YEARS = [
-  { id: 1, name: 'Año Lectivo 2026', startDate: '2026-01-01', endDate: '2026-12-20', isActive: true, institutionId: 1 },
+  {
+    id: 1,
+    name: 'Año Lectivo 2026',
+    startDate: '2026-01-01',
+    endDate: '2026-12-20',
+    isActive: true,
+    institutionId: 1,
+  },
 ];
 
 export const QUARTERS = [
-  { id: 1, academicYearId: 1, name: 'T1', sequenceNumber: 1, startDate: '2026-01-05', endDate: '2026-03-20', description: null },
-  { id: 2, academicYearId: 1, name: 'T2', sequenceNumber: 2, startDate: '2026-04-15', endDate: '2026-09-30', description: null },
-  { id: 3, academicYearId: 1, name: 'T3', sequenceNumber: 3, startDate: '2026-10-01', endDate: '2026-12-15', description: null },
+  {
+    id: 1,
+    academicYearId: 1,
+    name: 'T1',
+    sequenceNumber: 1,
+    startDate: '2026-01-05',
+    endDate: '2026-03-20',
+    description: null,
+  },
+  {
+    id: 2,
+    academicYearId: 1,
+    name: 'T2',
+    sequenceNumber: 2,
+    startDate: '2026-04-15',
+    endDate: '2026-09-30',
+    description: null,
+  },
+  {
+    id: 3,
+    academicYearId: 1,
+    name: 'T3',
+    sequenceNumber: 3,
+    startDate: '2026-10-01',
+    endDate: '2026-12-15',
+    description: null,
+  },
 ];
 
 export const PERMISSIONS_ALL = [
-  'absences', 'students', 'enrollments', 'justifications', 'citations', 'courses',
-  'academic-years', 'users', 'roles', 'withdrawal-reasons', 'student-withdrawals', 'audit-events',
-].map((resource) => ({ resource, canRead: true, canCreate: true, canUpdate: true, canDelete: true }));
+  'absences',
+  'students',
+  'enrollments',
+  'justifications',
+  'citations',
+  'courses',
+  'academic-years',
+  'users',
+  'roles',
+  'withdrawal-reasons',
+  'student-withdrawals',
+  'audit-events',
+].map((resource) => ({
+  resource,
+  canRead: true,
+  canCreate: true,
+  canUpdate: true,
+  canDelete: true,
+}));
 
 export const COURSES = [
-  { id: 1, name: '5° A', fullName: 'Quinto de Básica A', section: 'A', shift: 'Matutina', isActive: true },
-  { id: 2, name: '5° B', fullName: 'Quinto de Básica B', section: 'B', shift: 'Matutina', isActive: true },
+  {
+    id: 1,
+    name: '5° A',
+    fullName: 'Quinto de Básica A',
+    section: 'A',
+    shift: 'Matutina',
+    isActive: true,
+  },
+  {
+    id: 2,
+    name: '5° B',
+    fullName: 'Quinto de Básica B',
+    section: 'B',
+    shift: 'Matutina',
+    isActive: true,
+  },
 ];

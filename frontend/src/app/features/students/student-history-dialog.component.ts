@@ -7,8 +7,13 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import {
-  AuditEventItem, AuditEventPage, EffectivePermission, Enrollment, StudentHistorySummary,
-  StudentHistorySummaryItem, StudentJustificationSummaryItem, TimelineEvent,
+  AuditEventItem,
+  AuditEventPage,
+  EffectivePermission,
+  Enrollment,
+  StudentHistorySummary,
+  StudentHistorySummaryItem,
+  TimelineEvent,
 } from '../../core/models/index';
 import { auditEventsUrl } from '../../shared/utils/audit-event.util';
 import { loadOwnReadPermission } from '../../shared/utils/permission.util';
@@ -28,8 +33,10 @@ export interface StudentHistoryDialogData {
 }
 
 // The dialog only reads these six fields of the student.
-export type StudentHistoryEnrollmentRef =
-  Pick<Enrollment, 'enrollmentId' | 'courseId' | 'fullName' | 'course' | 'academicYear' | 'idNumber'>;
+export type StudentHistoryEnrollmentRef = Pick<
+  Enrollment,
+  'enrollmentId' | 'courseId' | 'fullName' | 'course' | 'academicYear' | 'idNumber'
+>;
 
 const HISTORY_TAB_INDEX = 5;
 // The audit trail comes after the history of the student, so the tabs that
@@ -40,56 +47,157 @@ const AUDIT_PAGE_SIZE = 50;
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatDialogModule, MatTabsModule, MatButtonModule, MatIconModule, TimelineComponent, ComingSoonComponent, AuditEventsListComponent],
-  styles: [`
-    :host { display: block; position: relative; }
-    .dlg-header { display: flex; align-items: center; gap: 14px; padding: 4px 36px 16px 0; }
-    .dlg-avatar {
-      width: 52px; height: 52px; border-radius: 14px; flex-shrink: 0;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: white; display: flex; align-items: center; justify-content: center;
-      font-family: 'Nunito', sans-serif; font-size: 20px; font-weight: 600;
-    }
-    .dlg-name { font-family: 'Nunito', sans-serif; font-size: 17px; font-weight: 600; color: var(--ink); }
-    .dlg-meta { font-size: 12px; color: var(--muted-strong); margin-top: 2px; }
-    .tab-content { padding: 20px 4px; }
-    .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    @media (max-width: 640px) { .summary-grid { grid-template-columns: 1fr; } }
-    .summary-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-    .summary-icon {
-      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .summary-total { font-family: 'Nunito', sans-serif; font-size: 20px; font-weight: 700; color: var(--ink); }
-    .summary-label { font-size: 12px; color: var(--muted-strong); font-weight: 600; }
-    .summary-item {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 6px; border-radius: 8px; cursor: pointer; transition: background .12s ease;
-    }
-    .summary-item:hover { background: var(--paper-deep); }
-    .summary-item--static { cursor: default; }
-    .summary-item--static:hover { background: transparent; }
-    .summary-item-text { font-size: 13px; color: var(--ink-soft); }
-    .summary-item-sub { font-size: 11px; color: var(--muted); }
-    .summary-empty { font-size: 13px; color: var(--muted); padding: 6px; }
-  `],
+  imports: [
+    MatDialogModule,
+    MatTabsModule,
+    MatButtonModule,
+    MatIconModule,
+    TimelineComponent,
+    ComingSoonComponent,
+    AuditEventsListComponent,
+  ],
+  styles: [
+    `
+      :host {
+        display: block;
+        position: relative;
+      }
+      .dlg-header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 4px 36px 16px 0;
+      }
+      .dlg-avatar {
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        flex-shrink: 0;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: 'Nunito', sans-serif;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .dlg-name {
+        font-family: 'Nunito', sans-serif;
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .dlg-meta {
+        font-size: 12px;
+        color: var(--muted-strong);
+        margin-top: 2px;
+      }
+      .tab-content {
+        padding: 20px 4px;
+      }
+      .summary-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      @media (max-width: 640px) {
+        .summary-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .summary-card-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .summary-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .summary-total {
+        font-family: 'Nunito', sans-serif;
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .summary-label {
+        font-size: 12px;
+        color: var(--muted-strong);
+        font-weight: 600;
+      }
+      .summary-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 6px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.12s ease;
+      }
+      .summary-item:hover {
+        background: var(--paper-deep);
+      }
+      .summary-item--static {
+        cursor: default;
+      }
+      .summary-item--static:hover {
+        background: transparent;
+      }
+      .summary-item-text {
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+      .summary-item-sub {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .summary-empty {
+        font-size: 13px;
+        color: var(--muted);
+        padding: 6px;
+      }
+    `,
+  ],
   template: `
-    <button mat-icon-button [mat-dialog-close]="undefined" style="position:absolute;top:8px;right:8px;color:var(--muted-strong);z-index:1"><mat-icon>close</mat-icon></button>
+    <button
+      mat-icon-button
+      [mat-dialog-close]="undefined"
+      style="position:absolute;top:8px;right:8px;color:var(--muted-strong);z-index:1"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
     <mat-dialog-content style="max-height:80vh">
       <div class="dlg-header">
-        <div class="dlg-avatar">{{data.enrollment.fullName?.[0] ?? '?'}}</div>
+        <div class="dlg-avatar">{{ data.enrollment.fullName?.[0] ?? '?' }}</div>
         <div>
-          <div class="dlg-name">{{data.enrollment.fullName}}</div>
-          <div class="dlg-meta">{{data.enrollment.course}} · {{data.enrollment.academicYear}} @if (data.enrollment.idNumber) { · {{data.enrollment.idNumber}} }</div>
+          <div class="dlg-name">{{ data.enrollment.fullName }}</div>
+          <div class="dlg-meta">
+            {{ data.enrollment.course }} · {{ data.enrollment.academicYear }}
+            @if (data.enrollment.idNumber) {
+              · {{ data.enrollment.idNumber }}
+            }
+          </div>
         </div>
       </div>
 
-      <mat-tab-group [(selectedIndex)]="selectedTabIndex" (selectedTabChange)="onTabChange($event.index)"
-                     style="background:var(--paper);border-radius:16px;border:1px solid var(--border);overflow:hidden">
-
+      <mat-tab-group
+        [(selectedIndex)]="selectedTabIndex"
+        (selectedTabChange)="onTabChange($event.index)"
+        style="background:var(--paper);border-radius:16px;border:1px solid var(--border);overflow:hidden"
+      >
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">manage_search</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >manage_search</mat-icon
+            >
             Inspectoría
           </ng-template>
           <div class="tab-content">
@@ -99,9 +207,11 @@ const AUDIT_PAGE_SIZE = 50;
               <div class="summary-grid">
                 <div class="card">
                   <div class="summary-card-head">
-                    <div class="summary-icon" style="background:#fee2e2"><mat-icon style="color:#b91c1c">event_busy</mat-icon></div>
+                    <div class="summary-icon" style="background:#fee2e2">
+                      <mat-icon style="color:#b91c1c">event_busy</mat-icon>
+                    </div>
                     <div>
-                      <div class="summary-total">{{s.absences.total}}</div>
+                      <div class="summary-total">{{ s.absences.total }}</div>
                       <div class="summary-label">Resumen de faltas</div>
                     </div>
                   </div>
@@ -109,13 +219,21 @@ const AUDIT_PAGE_SIZE = 50;
                     <div class="summary-empty">Sin faltas registradas</div>
                   } @else {
                     @for (item of s.absences.items; track item.id) {
-                      <div class="summary-item" [class.summary-item--static]="data.readOnly" (click)="goToAbsence(item)">
+                      <div
+                        class="summary-item"
+                        [class.summary-item--static]="data.readOnly"
+                        (click)="goToAbsence(item)"
+                      >
                         <div>
-                          <div class="summary-item-text">Falta del {{formatDate(item.date)}}</div>
-                          <div class="summary-item-sub">{{item.isJustified ? 'Justificada' : 'Sin justificar'}}</div>
+                          <div class="summary-item-text">Falta del {{ formatDate(item.date) }}</div>
+                          <div class="summary-item-sub">
+                            {{ item.isJustified ? 'Justificada' : 'Sin justificar' }}
+                          </div>
                         </div>
                         @if (!data.readOnly) {
-                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                            >chevron_right</mat-icon
+                          >
                         }
                       </div>
                     }
@@ -124,9 +242,11 @@ const AUDIT_PAGE_SIZE = 50;
 
                 <div class="card">
                   <div class="summary-card-head">
-                    <div class="summary-icon" style="background:#fef3c7"><mat-icon style="color:#92400e">schedule</mat-icon></div>
+                    <div class="summary-icon" style="background:#fef3c7">
+                      <mat-icon style="color:#92400e">schedule</mat-icon>
+                    </div>
                     <div>
-                      <div class="summary-total">{{s.tardies.total}}</div>
+                      <div class="summary-total">{{ s.tardies.total }}</div>
                       <div class="summary-label">Resumen de atrasos</div>
                     </div>
                   </div>
@@ -134,13 +254,23 @@ const AUDIT_PAGE_SIZE = 50;
                     <div class="summary-empty">Sin atrasos registrados</div>
                   } @else {
                     @for (item of s.tardies.items; track item.id) {
-                      <div class="summary-item" [class.summary-item--static]="data.readOnly" (click)="goToAbsence(item)">
+                      <div
+                        class="summary-item"
+                        [class.summary-item--static]="data.readOnly"
+                        (click)="goToAbsence(item)"
+                      >
                         <div>
-                          <div class="summary-item-text">Atraso del {{formatDate(item.date)}}</div>
-                          <div class="summary-item-sub">{{item.isJustified ? 'Justificado' : 'Sin justificar'}}</div>
+                          <div class="summary-item-text">
+                            Atraso del {{ formatDate(item.date) }}
+                          </div>
+                          <div class="summary-item-sub">
+                            {{ item.isJustified ? 'Justificado' : 'Sin justificar' }}
+                          </div>
                         </div>
                         @if (!data.readOnly) {
-                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                            >chevron_right</mat-icon
+                          >
                         }
                       </div>
                     }
@@ -149,9 +279,11 @@ const AUDIT_PAGE_SIZE = 50;
 
                 <div class="card">
                   <div class="summary-card-head">
-                    <div class="summary-icon" style="background:#d1fae5"><mat-icon style="color:#15803d">fact_check</mat-icon></div>
+                    <div class="summary-icon" style="background:#d1fae5">
+                      <mat-icon style="color:#15803d">fact_check</mat-icon>
+                    </div>
                     <div>
-                      <div class="summary-total">{{s.justifications.total}}</div>
+                      <div class="summary-total">{{ s.justifications.total }}</div>
                       <div class="summary-label">Resumen de justificaciones</div>
                     </div>
                   </div>
@@ -159,13 +291,21 @@ const AUDIT_PAGE_SIZE = 50;
                     <div class="summary-empty">Sin justificaciones registradas</div>
                   } @else {
                     @for (item of s.justifications.items; track item.id) {
-                      <div class="summary-item" [class.summary-item--static]="data.readOnly" (click)="goToJustification()">
+                      <div
+                        class="summary-item"
+                        [class.summary-item--static]="data.readOnly"
+                        (click)="goToJustification()"
+                      >
                         <div>
-                          <div class="summary-item-text">{{item.reason}}</div>
-                          <div class="summary-item-sub">Cubre: {{item.absenceDates.map(formatDate).join(', ')}}</div>
+                          <div class="summary-item-text">{{ item.reason }}</div>
+                          <div class="summary-item-sub">
+                            Cubre: {{ item.absenceDates.map(formatDate).join(', ') }}
+                          </div>
                         </div>
                         @if (!data.readOnly) {
-                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px">chevron_right</mat-icon>
+                          <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                            >chevron_right</mat-icon
+                          >
                         }
                       </div>
                     }
@@ -182,7 +322,9 @@ const AUDIT_PAGE_SIZE = 50;
 
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">school</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >school</mat-icon
+            >
             Maestro
           </ng-template>
           <app-coming-soon title="Información de maestro" />
@@ -190,7 +332,9 @@ const AUDIT_PAGE_SIZE = 50;
 
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">supervisor_account</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >supervisor_account</mat-icon
+            >
             Tutor(a)
           </ng-template>
           <app-coming-soon title="Información de tutor(a)" />
@@ -198,7 +342,9 @@ const AUDIT_PAGE_SIZE = 50;
 
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">medical_services</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >medical_services</mat-icon
+            >
             Enfermería
           </ng-template>
           <app-coming-soon title="Información de enfermería" />
@@ -206,7 +352,9 @@ const AUDIT_PAGE_SIZE = 50;
 
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">psychology</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >psychology</mat-icon
+            >
             DECE
           </ng-template>
           <app-coming-soon title="Información de DECE" />
@@ -214,7 +362,9 @@ const AUDIT_PAGE_SIZE = 50;
 
         <mat-tab>
           <ng-template mat-tab-label>
-            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">history</mat-icon>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >history</mat-icon
+            >
             Histórica
           </ng-template>
           <div class="tab-content">
@@ -225,7 +375,9 @@ const AUDIT_PAGE_SIZE = 50;
         @if (canSeeAudit()) {
           <mat-tab>
             <ng-template mat-tab-label>
-              <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">fact_check</mat-icon>
+              <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+                >fact_check</mat-icon
+              >
               Auditoría
             </ng-template>
             <div class="tab-content">
@@ -236,7 +388,8 @@ const AUDIT_PAGE_SIZE = 50;
                 [error]="auditError()"
                 [hasMore]="auditNextBeforeId() !== null"
                 (loadMore)="loadMoreAuditEvents()"
-                (retry)="retryAudit()" />
+                (retry)="retryAudit()"
+              />
             </div>
           </mat-tab>
         }
@@ -270,12 +423,16 @@ export class StudentHistoryDialogComponent implements OnInit {
   readonly auditNextBeforeId = signal<number | null>(null);
 
   formatDate = (dateStr: string): string =>
-    new Date(dateStr + 'T00:00:00').toLocaleDateString('es-EC', { day: 'numeric', month: 'long', year: 'numeric' });
+    new Date(dateStr + 'T00:00:00').toLocaleDateString('es-EC', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
 
   private get rangeQuery(): string {
     const params: string[] = [];
     if (this.data.dateFrom) params.push(`date_from=${this.data.dateFrom}`);
-    if (this.data.dateTo)   params.push(`date_to=${this.data.dateTo}`);
+    if (this.data.dateTo) params.push(`date_to=${this.data.dateTo}`);
     return params.length ? '?' + params.join('&') : '';
   }
 
@@ -287,7 +444,9 @@ export class StudentHistoryDialogComponent implements OnInit {
     this.loadingSummary.set(true);
     try {
       const data = await firstValueFrom(
-        this.http.get<StudentHistorySummary>(`/api/student-history/${this.data.enrollment.enrollmentId}/summary${this.rangeQuery}`)
+        this.http.get<StudentHistorySummary>(
+          `/api/student-history/${this.data.enrollment.enrollmentId}/summary${this.rangeQuery}`,
+        ),
       );
       this.summary.set(data);
     } finally {
@@ -299,7 +458,7 @@ export class StudentHistoryDialogComponent implements OnInit {
   // superadmin without a request, a failed request leaves the tab hidden.
   private async loadAuditPermission(): Promise<void> {
     const allowed = await loadOwnReadPermission(
-      url => firstValueFrom(this.http.get<EffectivePermission[]>(url)),
+      (url) => firstValueFrom(this.http.get<EffectivePermission[]>(url)),
       'audit-events',
       this.auth.isSuperAdmin(),
     );
@@ -313,7 +472,9 @@ export class StudentHistoryDialogComponent implements OnInit {
       this.loadingTimeline.set(true);
       try {
         const data = await firstValueFrom(
-          this.http.get<TimelineEvent[]>(`/api/student-history/${this.data.enrollment.enrollmentId}/timeline${this.rangeQuery}`)
+          this.http.get<TimelineEvent[]>(
+            `/api/student-history/${this.data.enrollment.enrollmentId}/timeline${this.rangeQuery}`,
+          ),
         );
         this.timelineEvents.set(data);
       } finally {
@@ -332,9 +493,11 @@ export class StudentHistoryDialogComponent implements OnInit {
     this.loadingAudit.set(true);
     this.auditError.set(null);
     try {
-      const page = await firstValueFrom(this.http.get<AuditEventPage>(
-        auditEventsUrl(this.data.enrollment.enrollmentId, null, AUDIT_PAGE_SIZE)
-      ));
+      const page = await firstValueFrom(
+        this.http.get<AuditEventPage>(
+          auditEventsUrl(this.data.enrollment.enrollmentId, null, AUDIT_PAGE_SIZE),
+        ),
+      );
       this.auditEvents.set(page.items);
       this.auditNextBeforeId.set(page.nextBeforeId);
     } catch {
@@ -354,10 +517,12 @@ export class StudentHistoryDialogComponent implements OnInit {
     this.loadingMoreAudit.set(true);
     this.auditError.set(null);
     try {
-      const page = await firstValueFrom(this.http.get<AuditEventPage>(
-        auditEventsUrl(this.data.enrollment.enrollmentId, beforeId, AUDIT_PAGE_SIZE)
-      ));
-      this.auditEvents.update(events => [...events, ...page.items]);
+      const page = await firstValueFrom(
+        this.http.get<AuditEventPage>(
+          auditEventsUrl(this.data.enrollment.enrollmentId, beforeId, AUDIT_PAGE_SIZE),
+        ),
+      );
+      this.auditEvents.update((events) => [...events, ...page.items]);
       this.auditNextBeforeId.set(page.nextBeforeId);
     } catch {
       this.auditError.set('No se pudieron cargar los eventos anteriores.');
