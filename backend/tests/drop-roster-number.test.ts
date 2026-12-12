@@ -8,7 +8,6 @@ import fs from 'fs';
 import path from 'path';
 import express from 'express';
 import { AddressInfo } from 'net';
-import * as XLSX from 'xlsx';
 import { AppDataSource } from '../src/data-source';
 import authRouter from '../src/controllers/auth.controller';
 import absenceRouter from '../src/controllers/absence.controller';
@@ -22,6 +21,7 @@ import { Course } from '../src/entities/Course';
 import { Enrollment } from '../src/entities/Enrollment';
 import { Institution } from '../src/entities/Institution';
 import { Student } from '../src/entities/Student';
+import { buildRosterWorkbook } from './helpers/roster-workbook';
 import { createTestUser, deleteTestUsersByPrefix } from './helpers/test-users';
 
 const MIGRATION_FILE = '35_drop_enrollments_roster_number.sql';
@@ -254,15 +254,12 @@ const ROSTER_HEADERS = [
 ];
 
 // The roster sheet reads its headers on the sixth row, as the importer expects.
-function rosterWorkbook(sheetName: string, headers: string[], rows: any[][]): Buffer {
+async function rosterWorkbook(sheetName: string, headers: string[], rows: any[][]): Promise<Buffer> {
   const sheet: any[][] = [['NOMINA']];
   while (sheet.length < 5) sheet.push([]);
   sheet.push(headers);
   for (const row of rows) sheet.push(row);
-  const ws = XLSX.utils.aoa_to_sheet(sheet);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheetName);
-  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  return buildRosterWorkbook([{ name: sheetName, rows: sheet }]);
 }
 
 async function postRoster(
@@ -544,7 +541,7 @@ test('the roster import ignores the number of the sheet', async (t) => {
   await t.test('a sheet with a number column creates the enrollment without a number', async () => {
     const fx = await createFixture();
     const sheetName = uniqueName('__test_drn_course_');
-    const workbook = rosterWorkbook(sheetName, ROSTER_HEADERS, [[
+    const workbook = await rosterWorkbook(sheetName, ROSTER_HEADERS, [[
       7, '0991111111', 'ESTUDIANTE DE LA PLANILLA', 'M', '2010-05-04',
       'FAMILIAR DE PRUEBA', '0991111112', 'PLANILLA@EXAMPLE.COM', '0991111113', 'FAMILIAR@EXAMPLE.COM',
     ]]);
@@ -574,7 +571,7 @@ test('the roster import ignores the number of the sheet', async (t) => {
     ];
 
     const first = await postRoster(
-      rosterWorkbook(sheetName, ROSTER_HEADERS, [row]), fx.token, fx.institution.id,
+      await rosterWorkbook(sheetName, ROSTER_HEADERS, [row]), fx.token, fx.institution.id,
     );
     assert.equal(first.status, 200, JSON.stringify(first.body));
     assert.equal(first.body.enrollmentsCreated, 1);
@@ -582,7 +579,7 @@ test('the roster import ignores the number of the sheet', async (t) => {
     const moved = [...row];
     moved[0] = 3;
     const second = await postRoster(
-      rosterWorkbook(sheetName, ROSTER_HEADERS, [moved]), fx.token, fx.institution.id,
+      await rosterWorkbook(sheetName, ROSTER_HEADERS, [moved]), fx.token, fx.institution.id,
     );
     assert.equal(second.status, 200, JSON.stringify(second.body));
     assert.equal(second.body.enrollmentsUpdated, 0, 'the enrollment was not counted as updated');

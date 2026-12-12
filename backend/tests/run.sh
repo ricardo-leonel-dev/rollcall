@@ -43,6 +43,7 @@ rm -rf /tmp/test-build
   tests/history-roster-number-period-cohort.test.ts \
   tests/drop-roster-number.test.ts \
   tests/roster-import-transaction.test.ts \
+  tests/roster-workbook-reader.test.ts \
   tests/roles-write-superadmin-only.test.ts \
   tests/permissions-me.test.ts \
   tests/jwt-secret-required.test.ts \
@@ -51,6 +52,7 @@ rm -rf /tmp/test-build
   tests/login-rate-limit-redis.test.ts \
   tests/audit-events-text-filters.test.ts \
   tests/helpers/memory-login-store.ts \
+  tests/helpers/roster-workbook.ts \
   tests/helpers/test-app.ts \
   tests/helpers/test-users.ts \
   tests/helpers/test-templates.ts \
@@ -84,6 +86,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/history-roster-number-period-cohort.test.js \
   /tmp/test-build/tests/drop-roster-number.test.js \
   /tmp/test-build/tests/roster-import-transaction.test.js \
+  /tmp/test-build/tests/roster-workbook-reader.test.js \
   /tmp/test-build/tests/roles-write-superadmin-only.test.js \
   /tmp/test-build/tests/permissions-me.test.js \
   /tmp/test-build/tests/jwt-secret-required.test.js \

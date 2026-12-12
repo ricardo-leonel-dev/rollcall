@@ -13,10 +13,10 @@ import courseRouter from '../src/controllers/course.controller';
 import academicYearRouter from '../src/controllers/academic-year.controller';
 import studentWithdrawalRouter from '../src/controllers/student-withdrawal.controller';
 import importRouter from '../src/controllers/import.controller';
-import * as XLSX from 'xlsx';
 import { authMiddleware } from '../src/middleware/auth.middleware';
 import { institutionMiddleware } from '../src/middleware/institution.middleware';
 import { errorMiddleware } from '../src/middleware/error.middleware';
+import { buildRosterWorkbook } from './helpers/roster-workbook';
 import { createTestUser, deleteTestUsersByPrefix } from './helpers/test-users';
 
 const TEST_INST_PREFIX = '__test_doee_inst_';
@@ -619,9 +619,7 @@ async function importOverOwners(fx: Fixture): Promise<{ courseName: string; uplo
     row('1', studentName, '0991111111'),
     row('2', uniqueName('NUEVO ALUMNO '), '0993333333'),
   ];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), courseName);
-  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  const buffer = await buildRosterWorkbook([{ name: courseName, rows: aoa }]);
   const upload = async (): Promise<Response> => {
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(buffer)]), 'roster.xlsx');

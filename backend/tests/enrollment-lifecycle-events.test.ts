@@ -6,13 +6,13 @@ import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { AddressInfo } from 'net';
-import * as XLSX from 'xlsx';
 import { AppDataSource } from '../src/data-source';
 import enrollmentRouter from '../src/controllers/enrollment.controller';
 import importRouter from '../src/controllers/import.controller';
 import { authMiddleware } from '../src/middleware/auth.middleware';
 import { institutionMiddleware } from '../src/middleware/institution.middleware';
 import { errorMiddleware } from '../src/middleware/error.middleware';
+import { buildRosterWorkbook } from './helpers/roster-workbook';
 import { createTestUser, deleteTestUsersByPrefix } from './helpers/test-users';
 
 const TEST_INST_PREFIX = '__test_enrulc_inst_';
@@ -373,7 +373,7 @@ const ROSTER_HEADERS = [
 const FIRST_STUDENT = 'PEREZ PEREZ JUAN';
 const SECOND_STUDENT = 'GOMEZ GOMEZ MARIA';
 
-function rosterWorkbook(rows: string[][]): Buffer {
+async function rosterWorkbook(rows: string[][]): Promise<Buffer> {
   const aoa: any[][] = [
     ['COLEGIO DE PRUEBAS'],
     ['LISTA DE MATRICULA'],
@@ -383,9 +383,7 @@ function rosterWorkbook(rows: string[][]): Buffer {
     ROSTER_HEADERS,
     ...rows,
   ];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '8A');
-  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  return buildRosterWorkbook([{ name: '8A', rows: aoa }]);
 }
 
 // The first column of the sheet is the number of the list: the import reads
@@ -493,7 +491,7 @@ test('deleting an enrollment records one event with the snapshot and the actor',
 
 test('the roster import records one event per created enrollment, written in a single statement', async () => {
   const fx = await createFixture();
-  const workbook = rosterWorkbook([
+  const workbook = await rosterWorkbook([
     rosterRow('1', '1712345678', FIRST_STUDENT, '0991111111', 'juan@example.test'),
     rosterRow('2', '1712345679', SECOND_STUDENT, '0993333333', 'maria@example.test'),
   ]);
@@ -526,7 +524,7 @@ test('the roster import records one event per created enrollment, written in a s
 
 test('the roster import records the enrollment it created with the values of the row', async () => {
   const fx = await createFixture();
-  const workbook = rosterWorkbook([
+  const workbook = await rosterWorkbook([
     rosterRow('1', '1712345678', FIRST_STUDENT, '0991111111', 'juan@example.test'),
   ]);
 
@@ -668,7 +666,7 @@ test('a failing event insert rolls the deletion back', async () => {
 
 test('a failing event insert rolls the sheet of the roster import back', async () => {
   const fx = await createFixture();
-  const workbook = rosterWorkbook([
+  const workbook = await rosterWorkbook([
     rosterRow('1', '1712345678', FIRST_STUDENT, '0991111111', 'juan@example.test'),
     rosterRow('2', '1712345679', SECOND_STUDENT, '0993333333', 'maria@example.test'),
   ]);
@@ -697,7 +695,7 @@ test('a failing event insert rolls the sheet of the roster import back', async (
 
 test('a row that fails in the roster import undoes only itself', async () => {
   const fx = await createFixture();
-  const workbook = rosterWorkbook([
+  const workbook = await rosterWorkbook([
     rosterRow('1', '1712345678', FIRST_STUDENT, '0991111111', 'juan@example.test'),
     rosterRow('2', '1712345679', SECOND_STUDENT, '0993333333', 'maria@example.test'),
   ]);
@@ -723,7 +721,7 @@ test('a row that fails in the roster import undoes only itself', async () => {
 
 test('the counters of the import count only the work that survived', async () => {
   const fx = await createFixture();
-  const workbook = rosterWorkbook([
+  const workbook = await rosterWorkbook([
     rosterRow('1', '1712345678', FIRST_STUDENT, '0991111111', 'juan@example.test'),
     rosterRow('2', '1712345679', SECOND_STUDENT, '0993333333', 'maria@example.test'),
   ]);
@@ -805,7 +803,7 @@ test('the answer of a deletion stays empty', async () => {
 
 test('the answer of a roster import keeps its counters', async () => {
   const fx = await createFixture();
-  const workbook = rosterWorkbook([
+  const workbook = await rosterWorkbook([
     rosterRow('1', '1712345678', FIRST_STUDENT, '0991111111', 'juan@example.test'),
     rosterRow('2', '1712345679', SECOND_STUDENT, '0993333333', 'maria@example.test'),
   ]);

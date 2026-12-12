@@ -52,9 +52,9 @@
    controller — extract to a service when touching this file.)
 2. **Dependencies.** Express 5, TypeORM 0.3 (Postgres), BullMQ + `ioredis`
    for background jobs, `jsonwebtoken` + `bcrypt` for auth, `multer` for
-   uploads, `xlsx` (only in `import.service.ts`, for reading uploaded nómina
-   spreadsheets — **not** for generating reports; that's `excel-service`'s
-   job, called over HTTP). `class-validator`/`class-transformer` are in
+   uploads, `exceljs` (only in `import.service.ts`, for reading uploaded
+   nómina spreadsheets — **not** for generating reports; that's
+   `excel-service`'s job, called over HTTP). `class-validator`/`class-transformer` are in
    `package.json` but currently unused in `src/` — don't assume they're
    wired into request validation; there isn't a validation-decorator layer
    today. In production the built app runs under `pm2-runtime ... -i max`
