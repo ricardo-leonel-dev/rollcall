@@ -48,6 +48,7 @@ rm -rf /tmp/test-build
   tests/permissions-me.test.ts \
   tests/jwt-secret-required.test.ts \
   tests/access-events.test.ts \
+  tests/export-modes.test.ts \
   tests/login-rate-limit.test.ts \
   tests/login-rate-limit-redis.test.ts \
   tests/audit-events-text-filters.test.ts \
@@ -91,6 +92,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/permissions-me.test.js \
   /tmp/test-build/tests/jwt-secret-required.test.js \
   /tmp/test-build/tests/access-events.test.js \
+  /tmp/test-build/tests/export-modes.test.js \
   /tmp/test-build/tests/login-rate-limit.test.js \
   /tmp/test-build/tests/login-rate-limit-redis.test.js \
   /tmp/test-build/tests/audit-events-text-filters.test.js

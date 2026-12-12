@@ -918,7 +918,7 @@ test('R5: an export records the filters it used, and a rejected one records noth
 
   // a: the courses are sorted and without duplicates.
   const res = await request('GET',
-    `/api/export/excel?course_ids=${fx.courseA2.id},${fx.courseA1.id},${fx.courseA2.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
+    `/api/export/excel?mode=custom&course_ids=${fx.courseA2.id},${fx.courseA1.id},${fx.courseA2.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
     { token: fx.adminA.token, headers: { 'user-agent': 'TestAgent/5.0' } },
   );
   assert.equal(res.status, 200, 'the file was answered');
@@ -948,7 +948,7 @@ test('R5: an export records the filters it used, and a rejected one records noth
 
   // b: the quarter of the request.
   const withQuarter = await request('GET',
-    `/api/export/excel?course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}&quarter_id=${fx.quarterA.id}`,
+    `/api/export/excel?mode=quarter&course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&quarter_id=${fx.quarterA.id}`,
     { token: fx.adminA.token },
   );
   assert.equal(withQuarter.status, 200);
@@ -959,7 +959,7 @@ test('R5: an export records the filters it used, and a rejected one records noth
 
   // R4 a: a superadmin exports under the institution it chose.
   const superExport = await request('GET',
-    `/api/export/excel?course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
+    `/api/export/excel?mode=custom&course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
     { token: fx.superadmin.token, institutionId: fx.instA.id },
   );
   assert.equal(superExport.status, 200);
@@ -972,7 +972,7 @@ test('R5: an export records the filters it used, and a rejected one records noth
   // R8: the address of the client is stored on the export too.
   await withClientIpHeader('cf-connecting-ip', async () => {
     const withHeader = await request('GET',
-      `/api/export/excel?course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
+      `/api/export/excel?mode=custom&course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
       { token: fx.adminA.token, headers: { 'cf-connecting-ip': '203.0.113.7', 'user-agent': 'TestAgent/3.0' } },
     );
     assert.equal(withHeader.status, 200);
@@ -987,7 +987,7 @@ test('R5: an export records the filters it used, and a rejected one records noth
   excelStatus = 500;
   try {
     const failed = await request('GET',
-      `/api/export/excel?course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
+      `/api/export/excel?mode=custom&course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
       { token: fx.adminA.token },
     );
     assert.equal(failed.status, 500, 'the error of excel-service is answered');
@@ -999,18 +999,18 @@ test('R5: an export records the filters it used, and a rejected one records noth
   // d: a rejected request records nothing.
   const beforeRejected = await countEvents();
 
-  const noFilters = await request('GET', `/api/export/excel?academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`, { token: fx.adminA.token });
+  const noFilters = await request('GET', `/api/export/excel?mode=custom&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`, { token: fx.adminA.token });
   assert.equal(noFilters.status, 400);
 
-  const badCourses = await request('GET', `/api/export/excel?course_ids=abc&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`, { token: fx.adminA.token });
+  const badCourses = await request('GET', `/api/export/excel?mode=custom&course_ids=abc&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`, { token: fx.adminA.token });
   assert.equal(badCourses.status, 400);
 
-  const badQuarter = await request('GET', `/api/export/excel?course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}&quarter_id=0`, { token: fx.adminA.token });
+  const badQuarter = await request('GET', `/api/export/excel?mode=quarter&course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&quarter_id=0`, { token: fx.adminA.token });
   assert.equal(badQuarter.status, 400);
 
   // The plain user is scoped to one course: another one is out of its scope.
   const outOfScope = await request('GET',
-    `/api/export/excel?course_ids=${fx.courseA2.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
+    `/api/export/excel?mode=custom&course_ids=${fx.courseA2.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}`,
     { token: fx.plainA.token },
   );
   assert.equal(outOfScope.status, 404);
@@ -1029,7 +1029,7 @@ test('R5: an export records the filters it used, and a rejected one records noth
     }),
   );
   const wrongQuarter = await request('GET',
-    `/api/export/excel?course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&date_from=${from}&date_to=${to}&quarter_id=${otherQuarter.id}`,
+    `/api/export/excel?mode=quarter&course_ids=${fx.courseA1.id}&academic_year_id=${fx.yearA.id}&quarter_id=${otherQuarter.id}`,
     { token: fx.adminA.token },
   );
   assert.equal(wrongQuarter.status, 404);

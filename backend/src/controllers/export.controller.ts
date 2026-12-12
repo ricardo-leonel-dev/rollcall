@@ -15,29 +15,10 @@ router.get('/excel', requirePermission('export','read'), async (req, res) => {
     return;
   }
 
-  const { course_ids, academic_year_id, date_from, date_to, quarter_id } = req.query as Record<string, string>;
-  if (!course_ids || !academic_year_id || !date_from || !date_to) {
-    res.status(400).json({ error: 'course_ids, academic_year_id, date_from, date_to son requeridos' });
-    return;
-  }
-
-  const courseIds = course_ids.split(',').map(s => parseInt(s.trim(), 10));
-  if (courseIds.some(id => isNaN(id))) {
-    res.status(400).json({ error: 'course_ids debe ser una lista de enteros separados por coma' });
-    return;
-  }
-
-  let quarterId: number | undefined;
-  if (quarter_id !== undefined) {
-    quarterId = parseInt(quarter_id, 10);
-    if (isNaN(quarterId) || quarterId <= 0) {
-      res.status(400).json({ error: 'quarter_id debe ser un entero positivo' });
-      return;
-    }
-  }
+  const request = svc.parseExportQuery(req.query as Record<string, unknown>);
 
   if (req.courseIds) {
-    const unauthorized = courseIds.filter(id => !req.courseIds!.includes(id));
+    const unauthorized = request.courseIds.filter(id => !req.courseIds!.includes(id));
     if (unauthorized.length > 0) {
       res.status(404).json({ error: 'Course not found' });
       return;
@@ -45,7 +26,7 @@ router.get('/excel', requirePermission('export','read'), async (req, res) => {
   }
 
   const signers = await getSigners(req.institutionId);
-  const ocrResp = await svc.exportExcel(req.institutionId, courseIds, +academic_year_id, date_from, date_to, signers, quarterId, req.user!.id, clientInfo(req));
+  const ocrResp = await svc.exportExcel(req.institutionId, request, signers, req.user!.id, clientInfo(req));
 
   const contentType = ocrResp.headers.get('content-type') || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const disposition = ocrResp.headers.get('content-disposition') || 'attachment; filename="asistencia.xlsx"';
