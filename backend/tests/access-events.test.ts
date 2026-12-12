@@ -10,7 +10,6 @@ import http from 'http';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import bcrypt from 'bcrypt';
-import * as XLSX from 'xlsx';
 import { AddressInfo } from 'net';
 import { AppDataSource } from '../src/data-source';
 import authRouter from '../src/controllers/auth.controller';
@@ -27,6 +26,7 @@ import { Institution } from '../src/entities/Institution';
 import { Quarter } from '../src/entities/Quarter';
 import { Role } from '../src/entities/Role';
 import { RolePermission } from '../src/entities/RolePermission';
+import { buildRosterWorkbook } from './helpers/roster-workbook';
 import { createTestUser, deleteTestUsersByPrefix } from './helpers/test-users';
 import { recordEvents } from '../src/services/domain-event.service';
 
@@ -442,10 +442,10 @@ type RosterRow = {
   representante?: string;
 };
 
-function buildWorkbook(sheets: Array<{ name: string; rows: RosterRow[] }>): Buffer {
-  const wb = XLSX.utils.book_new();
-  for (const sheet of sheets) {
-    const aoa: any[][] = [
+async function buildWorkbook(sheets: Array<{ name: string; rows: RosterRow[] }>): Promise<Buffer> {
+  return buildRosterWorkbook(sheets.map(sheet => ({
+    name: sheet.name,
+    rows: [
       ['COLEGIO'],
       [],
       [],
@@ -463,10 +463,8 @@ function buildWorkbook(sheets: Array<{ name: string; rows: RosterRow[] }>): Buff
         '',
         '',
       ]),
-    ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), sheet.name);
-  }
-  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    ],
+  })));
 }
 
 function rosterForm(buffer: Buffer, fileName: string): FormData {
@@ -1048,7 +1046,7 @@ test('R6: an import records the summary of the report, and a rejected one record
   // a: a workbook with two valid sheets.
   const sheetA = uniqueName('__test_acc_sheet_');
   const sheetB = uniqueName('__test_acc_sheet_');
-  const buffer = buildWorkbook([
+  const buffer = await buildWorkbook([
     { name: sheetA, rows: [
       { cedula: '0912345678', nombre: 'ALVAREZ JUAN', sexo: 'M', nacimiento: '01/02/2010' },
       { cedula: '0912345679', nombre: 'PEREZ MARIA', sexo: 'F', nacimiento: '03/04/2011' },
@@ -1100,7 +1098,7 @@ test('R6: an import records the summary of the report, and a rejected one record
   // b: a sheet that fails and a sheet that works.
   const failSheet = uniqueName('__test_acc_sheet_');
   const okSheet = uniqueName('__test_acc_sheet_');
-  const failBuffer = buildWorkbook([
+  const failBuffer = await buildWorkbook([
     { name: failSheet, rows: [{ cedula: '0912345681', nombre: 'FALLA JUAN' }] },
     { name: okSheet, rows: [{ cedula: '0912345682', nombre: 'SIRVE MARIA' }] },
   ]);
@@ -1136,7 +1134,7 @@ test('R6: an import records the summary of the report, and a rejected one record
     cedula: '9'.repeat(30),
     nombre: `ERROR NUMERO ${i}`,
   }));
-  const errorBuffer = buildWorkbook([{ name: errorSheet, rows: errorRows }]);
+  const errorBuffer = await buildWorkbook([{ name: errorSheet, rows: errorRows }]);
   const errorRes = await request('POST', '/api/import/roster', {
     token: fx.adminA.token,
     form: rosterForm(errorBuffer, 'nomina3.xlsx'),

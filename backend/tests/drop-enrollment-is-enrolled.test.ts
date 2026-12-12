@@ -8,7 +8,6 @@ import fs from 'fs';
 import path from 'path';
 import express from 'express';
 import { AddressInfo } from 'net';
-import * as XLSX from 'xlsx';
 import { AppDataSource } from '../src/data-source';
 import authRouter from '../src/controllers/auth.controller';
 import enrollmentRouter from '../src/controllers/enrollment.controller';
@@ -22,6 +21,7 @@ import { Enrollment } from '../src/entities/Enrollment';
 import { Guardian } from '../src/entities/Guardian';
 import { Institution } from '../src/entities/Institution';
 import { Student } from '../src/entities/Student';
+import { buildRosterWorkbook } from './helpers/roster-workbook';
 import { createTestUser, deleteTestUsersByPrefix } from './helpers/test-users';
 
 const MIGRATION_FILE = '31_drop_enrollment_is_enrolled.sql';
@@ -415,15 +415,12 @@ const ROSTER_HEADERS = [
 ];
 
 // The roster sheet reads its headers on the sixth row, as the importer expects.
-function rosterWorkbook(sheetName: string, headers: string[], rows: any[][]): Buffer {
+async function rosterWorkbook(sheetName: string, headers: string[], rows: any[][]): Promise<Buffer> {
   const sheet: any[][] = [['NOMINA']];
   while (sheet.length < 5) sheet.push([]);
   sheet.push(headers);
   for (const row of rows) sheet.push(row);
-  const ws = XLSX.utils.aoa_to_sheet(sheet);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheetName);
-  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  return buildRosterWorkbook([{ name: sheetName, rows: sheet }]);
 }
 
 async function postRoster(
@@ -738,7 +735,7 @@ test('the roster import ignores the enrolled column of the sheet', async (t) => 
   await t.test('a row marked NO creates the enrollment and no withdrawal', async () => {
     const fx = await createBaseFixture();
     const sheetName = uniqueName('__test_dei_course_');
-    const workbook = rosterWorkbook(sheetName, ROSTER_HEADERS, [[
+    const workbook = await rosterWorkbook(sheetName, ROSTER_HEADERS, [[
       1, '0991111111', 'NO MATRICULADO', 'M', '2010-05-04', 'NO',
       'FAMILIAR NO', '0991111112', 'NO@EXAMPLE.COM', '0991111113', 'NO.FAMILIAR@EXAMPLE.COM',
     ]]);
@@ -763,7 +760,7 @@ test('the roster import ignores the enrolled column of the sheet', async (t) => 
       1, '0992222222', 'NO MATRICULADO', 'M', '2010-05-04', 'NO',
       'FAMILIAR NO', '0992222223', 'NO@EXAMPLE.COM', '0992222224', 'NO.FAMILIAR@EXAMPLE.COM',
     ];
-    const workbook = rosterWorkbook(sheetName, ROSTER_HEADERS, [row]);
+    const workbook = await rosterWorkbook(sheetName, ROSTER_HEADERS, [row]);
 
     const first = await postRoster(workbook, fx.token, fx.institution.id);
     assert.equal(first.status, 200);
@@ -784,14 +781,14 @@ test('the roster import ignores the enrolled column of the sheet', async (t) => 
       'FAMILIAR NO', '0993333334', 'NO@EXAMPLE.COM', '0993333335', 'NO.FAMILIAR@EXAMPLE.COM',
     ];
     const first = await postRoster(
-      rosterWorkbook(sheetName, ROSTER_HEADERS, [base]), fx.token, fx.institution.id,
+      await rosterWorkbook(sheetName, ROSTER_HEADERS, [base]), fx.token, fx.institution.id,
     );
     assert.equal(first.status, 200);
 
     const moved = [...base];
     moved[0] = 9;
     const second = await postRoster(
-      rosterWorkbook(sheetName, ROSTER_HEADERS, [moved]), fx.token, fx.institution.id,
+      await rosterWorkbook(sheetName, ROSTER_HEADERS, [moved]), fx.token, fx.institution.id,
     );
     assert.equal(second.status, 200);
     assert.equal(second.body.enrollmentsUpdated, 0, 'the enrollment was not counted as updated');
@@ -814,7 +811,7 @@ test('the roster import ignores the enrolled column of the sheet', async (t) => 
       1, '0994444444', 'SIN COLUMNA', 'M', '2010-05-04',
       'FAMILIAR SIN', '0994444445', 'SIN@EXAMPLE.COM', '0994444446', 'SIN.FAMILIAR@EXAMPLE.COM',
     ];
-    const workbook = rosterWorkbook(sheetName, headers, [row]);
+    const workbook = await rosterWorkbook(sheetName, headers, [row]);
 
     const imported = await postRoster(workbook, fx.token, fx.institution.id);
     assert.equal(imported.status, 200);
@@ -834,7 +831,7 @@ test('the roster import keeps syncing the rows marked as enrolled', async (t) =>
   await t.test('a row marked SI creates the student, the guardian and the enrollment', async () => {
     const fx = await createBaseFixture();
     const sheetName = uniqueName('__test_dei_course_');
-    const workbook = rosterWorkbook(sheetName, ROSTER_HEADERS, [[
+    const workbook = await rosterWorkbook(sheetName, ROSTER_HEADERS, [[
       1, '0995555555', 'SI MATRICULADO', 'M', '2010-05-04', 'SI',
       'FAMILIAR SI', '0995555556', 'SI@EXAMPLE.COM', '0995555557', 'SI.FAMILIAR@EXAMPLE.COM',
     ]]);
@@ -876,7 +873,7 @@ test('the roster import keeps syncing the rows marked as enrolled', async (t) =>
   await t.test('a second import updates the phone, the email and the guardian', async () => {
     const fx = await createBaseFixture();
     const sheetName = uniqueName('__test_dei_course_');
-    const first = rosterWorkbook(sheetName, ROSTER_HEADERS, [[
+    const first = await rosterWorkbook(sheetName, ROSTER_HEADERS, [[
       1, '0996666666', 'SI MATRICULADO', 'M', '2010-05-04', 'SI',
       'FAMILIAR SI', '0996666667', 'SI@EXAMPLE.COM', '0996666668', 'SI.FAMILIAR@EXAMPLE.COM',
     ]]);
@@ -884,7 +881,7 @@ test('the roster import keeps syncing the rows marked as enrolled', async (t) =>
     assert.equal(created.status, 200);
     assert.equal(created.body.enrollmentsCreated, 1);
 
-    const second = rosterWorkbook(sheetName, ROSTER_HEADERS, [[
+    const second = await rosterWorkbook(sheetName, ROSTER_HEADERS, [[
       5, '0996666666', 'SI MATRICULADO', 'M', '2010-05-04', 'SI',
       'FAMILIAR SI', '0996666669', 'SI.NUEVO@EXAMPLE.COM', '0996666670', 'SI.FAMILIAR@EXAMPLE.COM',
     ]]);

@@ -1,5 +1,5 @@
 import { IsNull } from 'typeorm';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { AppDataSource } from '../data-source';
 import { Course } from '../entities/Course';
 import { Student } from '../entities/Student';
@@ -43,12 +43,101 @@ interface SheetWork {
   events: DomainEventInput[];
 }
 
+// A sheet of the uploaded workbook: its name and the matrix of its cells.
+// The matrix starts at the top left cell of the range the sheet uses and
+// every row of it has the width of that range.
+export interface WorkbookSheet {
+  name: string;
+  rows: unknown[][];
+}
+
+// The message of a file that is not a readable .xlsx workbook.
+const INVALID_WORKBOOK = 'Archivo inválido: se espera un libro de Excel .xlsx';
+// The message of an .xls file: the old binary format is not read anymore.
+const UNSUPPORTED_XLS = 'El formato .xls no es compatible: guarda el archivo como .xlsx e intenta de nuevo';
+
+function invalidWorkbook(message: string = INVALID_WORKBOOK): Error {
+  return Object.assign(new Error(message), { status: 400 });
+}
+
+// The plain value of a cell: never an object of the reader, always the
+// string, the number, the boolean, the date or the empty string it holds.
+function plainValue(value: ExcelJS.CellValue): unknown {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (value instanceof Date) return value;
+  if ('richText' in value) return value.richText.map(part => part.text).join('');
+  if ('text' in value) return plainValue(value.text);
+  if ('formula' in value || 'sharedFormula' in value) return plainValue(value.result);
+  if ('error' in value) return '';
+  return '';
+}
+
+// The value of a cell of the matrix. A merged range keeps its value in the
+// cell that leads it: the other cells of the range are read as empty, the
+// way Excel shows them.
+function cellValue(cell: ExcelJS.Cell): unknown {
+  if (cell.isMerged && cell.master.address !== cell.address) return '';
+  return plainValue(cell.value);
+}
+
+// The matrix of a sheet: every row of the range it uses, with the width of
+// that range. A sheet without a single cell has no rows at all.
+function sheetRows(worksheet: ExcelJS.Worksheet): unknown[][] {
+  if (worksheet.actualRowCount === 0) return [];
+
+  const { top, left, bottom, right } = worksheet.dimensions;
+  if (!top || !left || !bottom || !right) return [];
+
+  const rows: unknown[][] = [];
+  for (let row = top; row <= bottom; row++) {
+    const values: unknown[] = [];
+    for (let column = left; column <= right; column++) {
+      values.push(cellValue(worksheet.getCell(row, column)));
+    }
+    rows.push(values);
+  }
+  return rows;
+}
+
+// The uploaded file is turned into the sheets it has, in the order of its
+// tabs, with the plain value of every cell of the range each sheet uses.
+export async function readWorkbookRows(buffer: Buffer): Promise<WorkbookSheet[]> {
+  const signature = buffer.subarray(0, 8);
+  // An .xls file (the old binary format) has its own signature: it is
+  // refused with its own message, since it is not an .xlsx.
+  if (signature.length >= 8 && signature[0] === 0xd0 && signature[1] === 0xcf
+    && signature[2] === 0x11 && signature[3] === 0xe0) {
+    throw invalidWorkbook(UNSUPPORTED_XLS);
+  }
+  // Anything that is not a zip is not a workbook at all.
+  if (signature.length < 4 || signature[0] !== 0x50 || signature[1] !== 0x4b
+    || signature[2] !== 0x03 || signature[3] !== 0x04) {
+    throw invalidWorkbook();
+  }
+
+  const workbook = new ExcelJS.Workbook();
+  try {
+    await workbook.xlsx.load(buffer as any);
+  } catch {
+    // A zip that is not a readable workbook (corrupt or without a book
+    // inside) is refused the same way a file that is not a zip is.
+    throw invalidWorkbook();
+  }
+  if (workbook.worksheets.length === 0) throw invalidWorkbook();
+
+  return workbook.worksheets.map(worksheet => ({
+    name: worksheet.name,
+    rows: sheetRows(worksheet),
+  }));
+}
+
 export async function importRoster(institutionId: number, buffer: Buffer, createdByUserId: number | null = null, fileName: string | null = null, client: ClientInfo = NO_CLIENT): Promise<{
   coursesProcessed: number; studentsCreated: number; studentsUpdated: number;
   enrollmentsCreated: number; enrollmentsUpdated: number; guardiansUpdated: number;
   errors: string[];
 }> {
-  const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
+  const sheets = await readWorkbookRows(buffer);
 
   const stats = {
     coursesProcessed: 0, studentsCreated: 0, studentsUpdated: 0,
@@ -68,11 +157,9 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
   // takes that sheet back and leaves the sheets already committed alone. The
   // workbook is not held in one long transaction, so an import of many
   // courses does not keep a connection and its locks for the whole file.
-  for (const sheetName of wb.SheetNames) {
-    const ws = wb.Sheets[sheetName];
-    if (!ws) continue;
-
-    const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  for (const sheet of sheets) {
+    const sheetName = sheet.name;
+    const rows = sheet.rows as any[][];
     if (rows.length < 7) continue;
 
     const headers = (rows[5] as any[]).map(h => normalizeStr(String(h)));
