@@ -158,7 +158,7 @@ const REPORT_CARDS = [
       }
 
       .sr-label {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 17px;
         font-weight: 700;
         color: var(--ink);

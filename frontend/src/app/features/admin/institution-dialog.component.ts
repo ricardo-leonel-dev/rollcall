@@ -19,7 +19,7 @@ export interface InstitutionDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatButtonModule],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">
       {{ data.mode === 'edit' ? 'Editar institución' : 'Nueva institución' }}
     </h2>
     <mat-dialog-content>

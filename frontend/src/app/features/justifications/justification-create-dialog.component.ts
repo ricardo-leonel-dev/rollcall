@@ -214,7 +214,7 @@ const MAX_FILES_PER_GROUP = 5;
         flex-shrink: 0;
         border: 3px dashed #15803d;
         color: #15803d;
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-weight: 800;
         font-size: 11px;
         letter-spacing: 0.04em;
@@ -249,7 +249,7 @@ const MAX_FILES_PER_GROUP = 5;
     `,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">Nueva justificación</h2>
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">Nueva justificación</h2>
     <mat-dialog-content style="min-height:280px">
       <mat-stepper linear #stepper orientation="vertical">
         @for (s of steps(); track s.weekKey) {

@@ -169,7 +169,7 @@ test('the admin tabs keep their eyebrows, titles and sidebar entries', () => {
 
   assert.deepEqual(existingEntries, [
     { label: 'Usuarios', icon: 'manage_accounts', moduleKey: 'admin', tab: 'users' },
-    { label: 'Cursos', icon: 'class', moduleKey: 'admin', tab: 'courses' },
+    { label: 'Cursos', icon: 'menu_book', moduleKey: 'admin', tab: 'courses' },
     { label: 'Años lectivos', icon: 'calendar_today', moduleKey: 'admin', tab: 'years' },
     { label: 'Permisos', icon: 'security', moduleKey: 'admin', tab: 'permissions' },
     { label: 'Motivos de citación', icon: 'rule', moduleKey: 'admin', tab: 'citation-reasons' },

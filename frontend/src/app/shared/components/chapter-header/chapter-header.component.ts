@@ -37,7 +37,7 @@ import { MatIconModule } from '@angular/material/icon';
         display: flex;
         align-items: center;
         gap: 8px;
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 0.08em;
@@ -65,7 +65,7 @@ import { MatIconModule } from '@angular/material/icon';
       }
 
       .chapter-title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         color: var(--ink);
         font-size: 30px;
         font-weight: 600;

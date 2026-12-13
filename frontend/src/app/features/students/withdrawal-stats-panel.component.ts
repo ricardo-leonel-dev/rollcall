@@ -73,7 +73,7 @@ let nextId = 0;
             </div>
           } @else if (loadError(); as error) {
             <div class="stats-state stats-state--error">
-              <mat-icon class="stats-error-icon">error_outline</mat-icon>
+              <mat-icon class="stats-error-icon">error</mat-icon>
               <span class="stats-error-text">{{ error }}</span>
               <button mat-stroked-button class="stats-retry shrink-0" (click)="load()">
                 <mat-icon>refresh</mat-icon> Reintentar
@@ -119,7 +119,7 @@ let nextId = 0;
     }
     .stats-heading {
       margin: 0;
-      font-family: 'Nunito', sans-serif;
+      font-family: var(--font-sans);
       font-weight: 700;
       font-size: 16px;
       color: var(--ink);

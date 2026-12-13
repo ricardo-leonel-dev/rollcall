@@ -435,7 +435,7 @@ import { ChapterHeaderComponent } from '../../shared/components/chapter-header/c
                               <mat-icon>edit</mat-icon>
                             </button>
                             <button mat-icon-button style="color:#b91c1c" (click)="remove(j.id)">
-                              <mat-icon>delete_outline</mat-icon>
+                              <mat-icon>delete</mat-icon>
                             </button>
                           </div>
                         </div>

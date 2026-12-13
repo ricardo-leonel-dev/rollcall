@@ -19,7 +19,7 @@ export interface WithdrawalReasonDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatButtonModule],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">
       {{ data.mode === 'edit' ? 'Editar motivo de retiro' : 'Nuevo motivo de retiro' }}
     </h2>
     <mat-dialog-content>

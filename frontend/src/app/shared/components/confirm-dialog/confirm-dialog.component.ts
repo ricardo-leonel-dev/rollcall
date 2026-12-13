@@ -44,7 +44,7 @@ export interface ConfirmDialogData {
         color: var(--accent);
       }
       .title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 19px;
         font-weight: 700;
         color: var(--ink);
@@ -76,7 +76,7 @@ export interface ConfirmDialogData {
     </button>
     <div class="header">
       <div class="icon-box" [class.primary]="data.severity === 'primary'">
-        <mat-icon>{{ data.icon ?? 'delete_outline' }}</mat-icon>
+        <mat-icon>{{ data.icon ?? 'delete' }}</mat-icon>
       </div>
       <div>
         <p class="title">{{ data.title }}</p>

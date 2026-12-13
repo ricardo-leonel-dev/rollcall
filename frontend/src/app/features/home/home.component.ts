@@ -23,7 +23,7 @@ import { SECTIONS, SectionItem } from '../../core/nav-items';
       }
 
       .greeting-text {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 26px;
         font-weight: 700;
         color: var(--ink);
@@ -97,7 +97,7 @@ import { SECTIONS, SectionItem } from '../../core/nav-items';
       }
 
       .app-label {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 19px;
         font-weight: 700;
         color: var(--ink);

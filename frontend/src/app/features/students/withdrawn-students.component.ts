@@ -196,7 +196,7 @@ import {
     } @else if (loadError(); as error) {
       <div class="empty-state card">
         <mat-icon style="font-size:48px;width:48px;height:48px;color:#b91c1c;margin-bottom:12px"
-          >error_outline</mat-icon
+          >error</mat-icon
         >
         <div style="font-weight:600;color:var(--ink-soft)">{{ error }}</div>
         <button mat-stroked-button style="margin-top:16px" (click)="load()">

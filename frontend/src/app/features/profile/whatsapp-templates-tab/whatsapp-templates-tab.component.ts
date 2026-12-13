@@ -82,7 +82,7 @@ export interface DirtySaveResult {
         min-width: 0;
       }
       .tpl-title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 16px;
         font-weight: 700;
         color: var(--ink);
@@ -239,7 +239,7 @@ export interface DirtySaveResult {
         margin-bottom: 6px;
       }
       .state-title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 15px;
         font-weight: 700;
         color: var(--ink);
@@ -275,7 +275,7 @@ export interface DirtySaveResult {
       @default {
         @if (cards().length === 0) {
           <div class="state">
-            <mat-icon>chat_bubble_outline</mat-icon>
+            <mat-icon>chat_bubble</mat-icon>
             <p class="state-title">No hay mensajes para configurar</p>
             <p class="state-body">
               Cuando la institución habilite notificaciones por WhatsApp, aparecerán aquí.
@@ -344,7 +344,7 @@ export interface DirtySaveResult {
                   <div>
                     @if (isBlank(card)) {
                       <p class="blank-hint">
-                        <mat-icon>error_outline</mat-icon>
+                        <mat-icon>error</mat-icon>
                         <span
                           >El mensaje no puede quedar vacío. Usa «Restaurar predeterminado» para
                           recuperar el texto original.</span

@@ -123,7 +123,7 @@ import { AuditEventsListComponent } from '../../shared/components/audit-events-l
 
     @if (rangeError(); as message) {
       <div class="panel-range-error">
-        <mat-icon>error_outline</mat-icon>
+        <mat-icon>error</mat-icon>
         <span>{{ message }}</span>
       </div>
     }

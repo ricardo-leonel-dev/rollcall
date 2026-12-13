@@ -51,7 +51,7 @@ export interface StudentDialogData {
     `,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">
       {{ data.mode === 'edit' ? 'Editar estudiante' : 'Nuevo estudiante' }}
     </h2>
     <mat-dialog-content>

@@ -44,7 +44,7 @@ import { MatIconModule } from '@angular/material/icon';
         display: flex;
         align-items: center;
         justify-content: center;
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: calc(var(--seal-size, 36px) * 0.4);
         font-weight: 700;
         flex-shrink: 0;

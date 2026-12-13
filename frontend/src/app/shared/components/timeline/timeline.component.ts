@@ -13,7 +13,7 @@ import { type TypeMeta, timelineMeta } from '../../utils/timeline-meta.util';
       <div class="spinner-center"><div class="spinner"></div></div>
     } @else if (!events.length) {
       <div class="empty-state">
-        <mat-icon class="material-icons-round">history_toggle_off</mat-icon>
+        <mat-icon class="material-symbols-rounded">history_toggle_off</mat-icon>
         <div>Sin eventos registrados en este rango</div>
       </div>
     } @else {
@@ -153,7 +153,7 @@ import { type TypeMeta, timelineMeta } from '../../utils/timeline-meta.util';
         justify-content: center;
         padding: 48px 16px;
       }
-      .empty-state .material-icons-round {
+      .empty-state .material-symbols-rounded {
         color: var(--border);
         font-size: 40px;
         margin-bottom: 10px;

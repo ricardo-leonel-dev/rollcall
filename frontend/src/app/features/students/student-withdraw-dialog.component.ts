@@ -163,7 +163,7 @@ export type StudentWithdrawDialogResult = 'withdrawn' | 'stale' | false;
     `,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">Retirar estudiante</h2>
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">Retirar estudiante</h2>
     <mat-dialog-content>
       <div class="who-name">{{ data.enrollment.fullName }}</div>
       <div class="who-course">

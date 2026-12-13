@@ -31,7 +31,7 @@ export interface AcademicYearDialogData {
     MatDatepickerModule,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">
       {{ data.mode === 'edit' ? 'Editar año lectivo' : 'Nuevo año lectivo' }}
     </h2>
     <mat-dialog-content>

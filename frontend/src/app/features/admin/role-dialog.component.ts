@@ -25,7 +25,7 @@ export interface RoleDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatButtonModule],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">
       {{ data.mode === 'edit' ? 'Editar rol' : 'Nuevo rol' }}
     </h2>
     <mat-dialog-content>

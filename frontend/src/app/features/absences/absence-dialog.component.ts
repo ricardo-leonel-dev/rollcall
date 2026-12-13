@@ -41,7 +41,7 @@ export interface AbsenceDialogData {
         padding: 4px 0 16px;
       }
       .detail-name {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 17px;
         font-weight: 600;
         color: var(--ink);

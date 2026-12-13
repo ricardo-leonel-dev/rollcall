@@ -182,7 +182,7 @@ type PeriodPreset = 'today' | 'yesterday' | '7d' | '15d' | '30d' | 'full' | 'cus
       <!-- Alerta de umbral -->
       @if (alertStudents().length > 0) {
         <div class="alert-bar">
-          <mat-icon style="color:#ef4444;flex-shrink:0">warning_amber</mat-icon>
+          <mat-icon style="color:#ef4444;flex-shrink:0">warning</mat-icon>
           <div>
             <span style="font-weight:600;color:#b91c1c"
               >{{ alertStudents().length }} estudiante(s) con 5+ faltas:</span
@@ -265,7 +265,7 @@ type PeriodPreset = 'today' | 'yesterday' | '7d' | '15d' | '30d' | 'full' | 'cus
                 style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column"
               >
                 <div
-                  style="font-family:'Nunito',sans-serif;font-size:24px;font-weight:600;color:var(--ink)"
+                  style="font-family:var(--font-sans);font-size:24px;font-weight:600;color:var(--ink)"
                 >
                   {{ summary()!.totalAbsences + summary()!.totalTardies }}
                 </div>

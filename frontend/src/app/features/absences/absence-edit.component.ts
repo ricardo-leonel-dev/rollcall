@@ -161,7 +161,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 
         <div class="actions">
           <button mat-stroked-button color="warn" [disabled]="saving()" (click)="confirmDelete()">
-            <mat-icon>delete_outline</mat-icon> Eliminar inasistencia
+            <mat-icon>delete</mat-icon> Eliminar inasistencia
           </button>
           <span class="spacer"></span>
           <button mat-stroked-button [disabled]="saving()" (click)="cancel()">Cancelar</button>

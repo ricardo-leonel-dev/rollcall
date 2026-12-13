@@ -73,7 +73,7 @@ export interface AbsenceSaveResultDialogData {
         height: 22px;
       }
       .title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 17px;
         font-weight: 700;
         color: var(--ink);
@@ -209,7 +209,7 @@ export interface AbsenceSaveResultDialogData {
       @if (data.conflicts.length > 0) {
         <div class="section">
           <div class="section-title conflict">
-            <mat-icon>warning_amber</mat-icon>
+            <mat-icon>warning</mat-icon>
             Conflictos ({{ data.conflicts.length }})
           </div>
           <ul class="date-list">

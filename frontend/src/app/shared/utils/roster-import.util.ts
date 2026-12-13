@@ -38,7 +38,7 @@ export function rosterImportFeedback(result: RosterImportResult | null): RosterI
   return {
     tone,
     heading: tone === 'warning' ? 'Importación completada con errores' : 'Importación completada',
-    icon: tone === 'warning' ? 'warning_amber' : 'check_circle',
+    icon: tone === 'warning' ? 'warning' : 'check_circle',
     errors,
     style: ROSTER_IMPORT_TONE_STYLES[tone],
     toastType: tone,

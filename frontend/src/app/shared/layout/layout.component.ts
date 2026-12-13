@@ -98,7 +98,7 @@ import { SealAvatarComponent } from '../components/seal-avatar/seal-avatar.compo
         overflow: hidden;
       }
       .brand-name {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         color: #f5f0e8;
         font-weight: 600;
         font-size: 16px;

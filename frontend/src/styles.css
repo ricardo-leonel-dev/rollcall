@@ -1,14 +1,34 @@
-@import '@fontsource/nunito/300.css';
-@import '@fontsource/nunito/400.css';
-@import '@fontsource/nunito/500.css';
-@import '@fontsource/nunito/600.css';
-@import '@fontsource/nunito/700.css';
-@import 'material-icons/iconfont/round.css';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-sans/700.css';
+@import 'material-symbols/rounded.css';
+
+/* Material Symbols Rounded, weight 400 and unfilled by default; the filled
+   variant is opt-in through .icon-filled. */
+.material-symbols-rounded {
+  font-variation-settings:
+    'FILL' 0,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+}
+.material-symbols-rounded.icon-filled {
+  font-variation-settings:
+    'FILL' 1,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+}
 
 /* Tailwind v4 — CSS-first config (there is no tailwind.config.js anymore).
    `important` reproduces the v3 `important: true`: every utility was
    !important, and that is what the Material overrides below rely on. */
 @import 'tailwindcss' important;
+
+/* The dark: variant follows the data-theme attribute of the root, not the
+   prefers-color-scheme media query: the theme is a choice of the user. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* The Material prebuilt theme is NOT imported on purpose.
    In Tailwind v3 this file had it after the @tailwind directives, and an
@@ -30,7 +50,6 @@
   --color-primary-500: #6366f1;
   --color-primary-600: #4f46e5;
   --color-primary-700: #4338ca;
-  --font-sans: Inter, 'Helvetica Neue', sans-serif;
 
   /* Tailwind v4 ships its default palette in oklch(), and 26 of the default
      colours this app uses drift from the hex values Tailwind v3.4.19 emitted
@@ -83,6 +102,144 @@
   --text-3xl--line-height: 2.25rem;
 }
 
+/* ─── Design tokens — docs/design-system.md section 2 ─────────────────────
+   One name per token, the light value on the root and the hand-picked dark
+   value under [data-theme='dark']. `static` makes Tailwind emit every
+   variable even when no utility uses it yet: the Material roles and the
+   Cuaderno bridge below read them through var(), which Tailwind does not
+   count as a use. The dark block is deliberately unlayered — Tailwind emits
+   the @theme variables in `@layer theme` on :root, so at equal specificity
+   the unlayered block wins, and the institution override (an inline style on
+   <html>) wins over both. */
+@theme static {
+  --font-sans: 'IBM Plex Sans', sans-serif;
+
+  --color-bg: #f3f5f8;
+  --color-card: #ffffff;
+  --color-ink: #1a2433;
+  --color-muted: #5b6676;
+  --color-fill: #ebeff4;
+  --color-line: #e3e8ee;
+  --color-acc: #2e5bd8;
+  --color-acc-soft: #e4ebfc;
+  --color-acc-ink: #1f45b5;
+  --color-on-acc: #ffffff;
+  --shadow-card: 0 1px 2px rgba(26, 36, 51, 0.05);
+
+  --color-f: #d1453b;
+  --color-f-soft: #fbe7e5;
+  --color-f-ink: #a3261c;
+  --color-at: #bf8000;
+  --color-at-soft: #fcf1da;
+  --color-at-ink: #7a4e00;
+  --color-good: #1f7a55;
+  --color-good-soft: #e3f2ea;
+  --color-warn: #8a5a00;
+  --color-bad: #b4321f;
+  --color-err-line: #c4321f;
+  --color-err-bg: #fce9e7;
+  --color-err-ink: #9b2216;
+}
+
+[data-theme='dark'] {
+  --color-bg: #151c26;
+  --color-card: #1e2733;
+  --color-ink: #e8edf3;
+  --color-muted: #9aa6b5;
+  --color-fill: #283342;
+  --color-line: #2c3746;
+  --color-acc: #7096f7;
+  --color-acc-soft: #243457;
+  --color-acc-ink: #b9ccfb;
+  --color-on-acc: #0f1a2e;
+  --shadow-card: none;
+
+  --color-f: #d4463f;
+  --color-f-soft: #3a2426;
+  --color-f-ink: #f4b4ac;
+  --color-at: #c6922a;
+  --color-at-soft: #3a3020;
+  --color-at-ink: #e8c27a;
+  --color-good: #5cc08e;
+  --color-good-soft: #1f3a2e;
+  --color-warn: #e8c27a;
+  --color-bad: #f08a7c;
+  --color-err-line: #e8705c;
+  --color-err-bg: #3a1f1e;
+  --color-err-ink: #f6b8ae;
+}
+
+/* ─── Material system colour roles ─────────────────────────────────────────
+   Colour roles only: Material text inherits var(--font-sans) from body. The
+   roles are var() references on :root, so Material components follow both
+   themes and the institution accent. */
+:root {
+  --mat-sys-primary: var(--color-acc);
+  --mat-sys-surface-tint: var(--color-acc);
+  --mat-sys-on-primary: var(--color-on-acc);
+  --mat-sys-primary-container: var(--color-acc-soft);
+  --mat-sys-secondary-container: var(--color-acc-soft);
+  --mat-sys-on-primary-container: var(--color-acc-ink);
+  --mat-sys-on-secondary-container: var(--color-acc-ink);
+  --mat-sys-background: var(--color-bg);
+  --mat-sys-surface: var(--color-card);
+  --mat-sys-surface-container-lowest: var(--color-card);
+  --mat-sys-surface-container-low: var(--color-card);
+  --mat-sys-surface-container: var(--color-card);
+  --mat-sys-surface-container-high: var(--color-fill);
+  --mat-sys-surface-container-highest: var(--color-fill);
+  --mat-sys-surface-variant: var(--color-fill);
+  --mat-sys-on-background: var(--color-ink);
+  --mat-sys-on-surface: var(--color-ink);
+  --mat-sys-inverse-surface: var(--color-ink);
+  --mat-sys-on-surface-variant: var(--color-muted);
+  --mat-sys-outline: var(--color-muted);
+  --mat-sys-outline-variant: var(--color-line);
+  --mat-sys-inverse-on-surface: var(--color-bg);
+  --mat-sys-error: var(--color-bad);
+  --mat-sys-on-error: var(--color-card);
+  --mat-sys-error-container: var(--color-err-bg);
+  --mat-sys-on-error-container: var(--color-err-ink);
+}
+
+/* ─── Cuaderno bridge ──────────────────────────────────────────────────────
+   The palette names the screens still use are aliases of the tokens above.
+   They are declared on :root — the same element that carries data-theme and
+   the inline institution override — which is what makes them follow both.
+   --accent-2 defaults to the accent itself, so the end stop of a gradient is
+   always the colour the on-accent text was chosen for. */
+:root {
+  --page-bg: var(--color-bg);
+  --paper: var(--color-card);
+  --paper-deep: var(--color-fill);
+  --ink: var(--color-ink);
+  --ink-soft: var(--color-ink);
+  --muted: var(--color-muted);
+  --muted-strong: var(--color-muted);
+  --border: var(--color-line);
+  --border-soft: var(--color-line);
+  --stripe: var(--color-err-line);
+  --accent: var(--color-acc);
+  --accent-2: var(--color-acc);
+  --accent-soft: var(--color-acc-soft);
+  --invalid-border-soft: var(--color-err-bg);
+
+  /* Escala de radios — 3 niveles para que el chrome estructural (inputs,
+     botones, pills, paneles flotantes, cards, diálogos) comparta la misma
+     "redondez" en vez de valores ad-hoc por componente. Elementos puramente
+     decorativos (stamps, avatares, spinner, badges píldora) quedan afuera
+     de la escala a propósito. */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 16px;
+
+  /* Hook de theming oficial de Material 22 para el radio del notched-outline
+     (inputs/selects outline) — sin esto, Material cae a una CSS var de M3
+     que este theme M2 nunca define, y el lado "trailing" del outline queda
+     sin redondear (ver override explícito más abajo como refuerzo). */
+  --mat-form-field-outlined-container-shape: var(--radius-sm);
+}
+
 /* v4 changed the default border color from gray-200 to currentcolor. This is
    the same compatibility shim the official upgrade tool generates, so the
    borders keep the color they had in v3. */
@@ -105,88 +262,35 @@
 }
 
 /* ─── Ledger design tokens ─────────────────────────────────────────────────
-   "Cuaderno de Asistencia" — warm paper palette layered over the existing
-   indigo brand color, shared by every page so the app reads as one product
-   instead of 8 one-off styles. */
-:root {
-  --page-bg: #f6f3ec;
-  --paper: #fffdf8;
-  --paper-deep: #faf8f3;
-  --ink: #1e1b16;
-  --ink-soft: #44403c;
-  --muted: #a8a29e;
-  --muted-strong: #78716c;
-  --border: #e7e1d3;
-  --border-soft: #f1ece0;
-  --stripe: #9f3a3a;
-  --accent: #6366f1;
-  --accent-2: #8b5cf6;
-  --accent-soft: #eef2ff;
-
-  /* Escala de radios — 3 niveles para que el chrome estructural (inputs,
-     botones, pills, paneles flotantes, cards, diálogos) comparta la misma
-     "redondez" en vez de valores ad-hoc por componente. Elementos puramente
-     decorativos (stamps, avatares, spinner, badges píldora) quedan afuera
-     de la escala a propósito. */
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 16px;
-
-  /* Tono suave del rojo de invalid (--stripe / palette de error) usado por
-     el borde-izquierdo del estado inválido en cards de diálogo (ver
-     `.quarter-card.invalid` en `quarters-dialog.component.ts`). Se mantiene
-     como variable para que el conteo de hex literals ad-hoc en ese
-     componente no crezca cada vez que se reutiliza el mismo tono. */
-  --invalid-border-soft: #fecaca;
-
-  /* Hook de theming oficial de Material 22 para el radio del notched-outline
-     (inputs/selects outline) — sin esto, Material cae a una CSS var de M3
-     que este theme M2 nunca define, y el lado "trailing" del outline queda
-     sin redondear (ver override explícito más abajo como refuerzo). */
-  --mat-form-field-outlined-container-shape: var(--radius-sm);
-}
-
-html.dark {
-  --page-bg: #18140f;
-  --paper: #221c15;
-  --paper-deep: #1c1712;
-  --ink: #f3ede3;
-  --ink-soft: #d8cfc2;
-  --muted: #8a8074;
-  --muted-strong: #a89a8c;
-  --border: #3a3025;
-  --border-soft: #2c2419;
-  --stripe: #c1504f;
-  --accent: #818cf8;
-  --accent-2: #a78bfa;
-  --accent-soft: #2a2a4a;
-}
+   "Cuaderno de Asistencia" — the names the screens still use, kept as aliases
+   of the tokens above; the block itself moved up next to them, with the
+   radius scale and the Material outline hook. */
 
 /* Material's compiled prebuilt theme doesn't respond to our CSS variables —
    best-effort overrides for the overlay surfaces users see most (dialogs,
    select/autocomplete panels, snackbars, menus). Not a full Material dark
    theme. */
-html.dark .mat-mdc-dialog-surface,
-html.dark .mat-mdc-select-panel,
-html.dark .mat-mdc-autocomplete-panel,
-html.dark .mat-mdc-menu-panel {
+[data-theme='dark'] .mat-mdc-dialog-surface,
+[data-theme='dark'] .mat-mdc-select-panel,
+[data-theme='dark'] .mat-mdc-autocomplete-panel,
+[data-theme='dark'] .mat-mdc-menu-panel {
   background: var(--paper) !important;
   color: var(--ink-soft) !important;
 }
-html.dark .mat-mdc-option,
-html.dark .mat-mdc-menu-item {
+[data-theme='dark'] .mat-mdc-option,
+[data-theme='dark'] .mat-mdc-menu-item {
   color: var(--ink-soft) !important;
 }
-html.dark .mat-mdc-option:hover:not(.mdc-list-item--disabled),
-html.dark .mat-mdc-menu-item:hover:not([disabled]) {
+[data-theme='dark'] .mat-mdc-option:hover:not(.mdc-list-item--disabled),
+[data-theme='dark'] .mat-mdc-menu-item:hover:not([disabled]) {
   background: var(--paper-deep) !important;
 }
-html.dark .mat-mdc-text-field-wrapper {
+[data-theme='dark'] .mat-mdc-text-field-wrapper {
   background: var(--paper) !important;
 }
-html.dark input.mat-mdc-input-element,
-html.dark .mat-mdc-form-field-text-input,
-html.dark textarea.mat-mdc-input-element {
+[data-theme='dark'] input.mat-mdc-input-element,
+[data-theme='dark'] .mat-mdc-form-field-text-input,
+[data-theme='dark'] textarea.mat-mdc-input-element {
   color: var(--ink-soft) !important;
 }
 
@@ -197,7 +301,7 @@ body {
   margin: 0;
 }
 body {
-  font-family: 'Nunito', 'Helvetica Neue', sans-serif;
+  font-family: var(--font-sans);
   background: var(--page-bg);
   color: var(--ink-soft);
 }
@@ -281,7 +385,7 @@ body {
   min-width: 280px !important;
 }
 .mat-mdc-menu-item {
-  font-family: 'Nunito', 'Helvetica Neue', sans-serif !important;
+  font-family: var(--font-sans) !important;
   font-weight: 300 !important;
   color: var(--ink-soft) !important;
   border-radius: var(--radius-sm) !important;
@@ -302,7 +406,7 @@ body {
 .mat-mdc-tooltip-surface {
   background: var(--ink) !important;
   color: var(--paper) !important;
-  font-family: 'Nunito', 'Helvetica Neue', sans-serif !important;
+  font-family: var(--font-sans) !important;
   font-size: 12px !important;
   border-radius: 8px !important;
   box-shadow: 0 4px 12px rgba(30, 27, 22, 0.25) !important;
@@ -317,7 +421,7 @@ body {
 }
 
 .mat-mdc-option {
-  font-family: 'Nunito', 'Helvetica Neue', sans-serif !important;
+  font-family: var(--font-sans) !important;
   /* Nunito reads noticeably heavier than Inter at the same 400 weight —
      drop unselected rows to 300 so they don't look bold next to the
      genuinely-bold 600 used for the selected option below. */
@@ -419,7 +523,7 @@ body {
   --mat-stepper-header-edit-state-icon-background-color: #15803d;
   --mat-stepper-header-edit-state-icon-foreground-color: white;
   --mat-stepper-header-label-text-color: var(--muted-strong);
-  --mat-stepper-header-label-text-font: 'Nunito', sans-serif;
+  --mat-stepper-header-label-text-font: var(--font-sans);
   --mat-stepper-header-label-text-weight: 600;
   --mat-stepper-header-selected-state-label-text-color: var(--ink);
   --mat-stepper-header-selected-state-label-text-weight: 700;
@@ -453,7 +557,7 @@ body {
   --mat-datepicker-calendar-container-shape: 14px;
   --mat-datepicker-calendar-container-elevation-shadow:
     0 2px 6px rgba(30, 27, 22, 0.06), 0 16px 40px -16px rgba(30, 27, 22, 0.18);
-  --mat-datepicker-calendar-text-font: 'Nunito', sans-serif;
+  --mat-datepicker-calendar-text-font: var(--font-sans);
   --mat-datepicker-calendar-header-text-color: var(--muted-strong);
   --mat-datepicker-calendar-header-divider-color: var(--border-soft);
   --mat-datepicker-calendar-body-label-text-color: var(--muted-strong);
@@ -477,7 +581,7 @@ body {
     @apply flex items-center justify-between flex-wrap gap-2 mb-6;
   }
   .page-title {
-    font-family: 'Nunito', sans-serif;
+    font-family: var(--font-sans);
     color: var(--ink);
     @apply text-3xl font-semibold tracking-tight;
   }
@@ -508,7 +612,7 @@ body {
     @apply w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0;
   }
   .stat-value {
-    font-family: 'Nunito', sans-serif;
+    font-family: var(--font-sans);
     color: var(--ink);
     @apply text-3xl font-semibold leading-none;
   }
@@ -588,7 +692,7 @@ body {
      (table cells keep the flatter .badge-* pills above; dense data shouldn't
      wear a costume). */
   .stamp {
-    font-family: 'Nunito', sans-serif;
+    font-family: var(--font-sans);
     font-size: 10px;
     font-weight: 700;
     padding: 2px 6px;
@@ -620,7 +724,7 @@ body {
     color: var(--muted);
     @apply flex flex-col items-center justify-center py-16;
   }
-  .empty-state .material-icons-round {
+  .empty-state .material-symbols-rounded {
     color: var(--border);
     @apply text-5xl mb-3;
   }

@@ -198,7 +198,7 @@ const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
         padding: 22px 28px 16px 32px;
       }
       .month-title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 28px;
         font-weight: 600;
         color: var(--ink);
@@ -309,7 +309,7 @@ const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
       }
       .day-num {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 17px;
         font-weight: 500;
         color: var(--ink-soft);
@@ -347,7 +347,7 @@ const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
         margin-bottom: 10px;
       }
       .detail-date {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 16px;
         font-weight: 600;
         color: var(--ink);
