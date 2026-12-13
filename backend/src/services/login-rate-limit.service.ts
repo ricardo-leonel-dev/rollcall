@@ -3,6 +3,7 @@ import Redis from 'ioredis';
 import { AppDataSource } from '../data-source';
 import { ClientInfo } from '../middleware/client-info';
 import { recordEvents } from './domain-event.service';
+import { logger } from '../logger';
 
 // The message of a blocked login: the same for every reason and for every
 // username, so a blocked attempt does not tell an attacker whether the
@@ -242,8 +243,7 @@ export function createRedisLoginAttemptStore(redisUrl?: string): LoginAttemptSto
 // ── The limiter ────────────────────────────────────────────────────────────
 
 function warn(operation: string, err: unknown): void {
-  const message = err instanceof Error ? err.message : String(err);
-  console.warn(`[login-rate-limit] ${operation} failed, allowing login: ${message}`);
+  logger.warn({ operation, err }, '[login-rate-limit] failed, allowing login');
 }
 
 interface Counter {
@@ -337,7 +337,7 @@ async function recordRateLimited(username: string, counter: Counter, client: Cli
     }]);
   } catch (err) {
     // The trail is not worth a 500: the attempt is blocked either way.
-    console.error('[login-rate-limit] the event of the blocked login failed:', err);
+    logger.error({ err }, '[login-rate-limit] the event of the blocked login failed');
   }
 }
 

@@ -2,6 +2,7 @@ import * as quarterService from './quarter.service';
 import { recordEvents } from './domain-event.service';
 import { AppDataSource } from '../data-source';
 import { NO_CLIENT, ClientInfo } from '../middleware/client-info';
+import { logger } from '../logger';
 
 const EXCEL_URL = () => process.env.EXCEL_SERVICE_URL || 'http://excel-service:8002';
 
@@ -129,7 +130,7 @@ export async function exportExcel(
   if (!resp.ok) {
     const text = (await resp.text()).trim();
     if (resp.status >= 500 || !text) {
-      console.error('[export] excel-service', resp.status, text);
+      logger.error({ status: resp.status, body: text }, '[export] excel-service');
       throw Object.assign(new Error('No se pudo generar el Excel'), { status: resp.status });
     }
     throw Object.assign(new Error(text), { status: resp.status });

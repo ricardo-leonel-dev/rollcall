@@ -2,6 +2,7 @@ import { Worker } from 'bullmq';
 import { connectionOptions, VoiceAbsenceJobData } from '../queues/voice-absence.queue';
 import { parseVoiceAbsence, VoiceAbsencePreview } from '../services/ai.service';
 import { AppDataSource } from '../data-source';
+import { logger } from '../logger';
 
 type JobName = 'parse';
 
@@ -40,7 +41,7 @@ async function saveLog(params: {
       ],
     );
   } catch (err: any) {
-    console.error('[worker] error guardando log de voz:', err.message);
+    logger.error({ err }, '[worker] error guardando log de voz');
   }
 }
 
@@ -65,7 +66,7 @@ export function startVoiceAbsenceWorker(): void {
   );
 
   worker.on('failed', async (job, err) => {
-    console.error(`[worker] job ${job?.id} falló:`, err.message);
+    logger.error({ err, jobId: job?.id }, '[worker] job falló');
     if (job) {
       await saveLog({
         jobId: job.id!,
@@ -78,5 +79,5 @@ export function startVoiceAbsenceWorker(): void {
     }
   });
 
-  console.log('[worker] voice-absence iniciado (concurrency: 2)');
+  logger.info('[worker] voice-absence iniciado (concurrency: 2)');
 }

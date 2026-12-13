@@ -51,7 +51,7 @@ const UNUSABLE: { name: string; value: string | undefined; reason: string }[] = 
 
 const FOREIGN_KEY = 'secret';
 
-type ChildResult = { code: number | null; stdout: string; stderr: string };
+type ChildResult = { code: number | null; stdout: string; stderr: string; output: string };
 
 async function runApp(jwtSecret: string | undefined): Promise<ChildResult> {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'jwt-secret-'));
@@ -73,7 +73,7 @@ async function runApp(jwtSecret: string | undefined): Promise<ChildResult> {
       child.stderr.on('data', (chunk) => { stderr += chunk; });
       const timer = setTimeout(() => { child.kill('SIGKILL'); }, CHILD_TIMEOUT_MS);
       child.on('error', (err) => { clearTimeout(timer); reject(err); });
-      child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
+      child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr, output: stdout + stderr }); });
     });
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true });
@@ -224,18 +224,18 @@ test('the backend refuses to start without a usable JWT_SECRET', async () => {
   for (const c of UNUSABLE) {
     const child = await runApp(c.value);
     assert.equal(child.code, 1, `${c.name}: exit code`);
-    assert.ok(child.stderr.includes(c.reason), `${c.name}: stderr names the reason`);
-    assert.ok(!child.stdout.includes('[db] Conexión establecida'), `${c.name}: the database was not reached`);
+    assert.ok(child.output.includes(c.reason), `${c.name}: the log names the reason`);
+    assert.ok(!child.output.includes('[db] Conexión establecida'), `${c.name}: the database was not reached`);
     if (c.value && c.value.trim() !== '') {
-      assert.ok(!echoesValue(child.stderr, c.value), `${c.name}: the value was not echoed`);
+      assert.ok(!echoesValue(child.output, c.value), `${c.name}: the value was not echoed`);
     }
   }
 });
 
 test('the backend starts with a JWT_SECRET of at least the minimum length', async () => {
   const child = await runApp('a'.repeat(JWT_SECRET_MIN_LENGTH));
-  assert.ok(!child.stderr.includes('[config] JWT_SECRET'), 'the startup check did not refuse the key');
-  assert.ok(child.stderr.includes('[bootstrap] Error fatal'), 'startup reached the database initialization');
+  assert.ok(!child.output.includes('[config] JWT_SECRET'), 'the startup check did not refuse the key');
+  assert.ok(child.output.includes('[bootstrap] Error fatal'), 'startup reached the database initialization');
 });
 
 test('login issues a token signed with the configured JWT_SECRET', async () => {

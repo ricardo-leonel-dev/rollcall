@@ -52,6 +52,8 @@ rm -rf /tmp/test-build
   tests/login-rate-limit.test.ts \
   tests/login-rate-limit-redis.test.ts \
   tests/audit-events-text-filters.test.ts \
+  tests/request-logging.test.ts \
+  tests/log-redaction.test.ts \
   tests/helpers/memory-login-store.ts \
   tests/helpers/roster-workbook.ts \
   tests/helpers/test-app.ts \
@@ -95,4 +97,6 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/export-modes.test.js \
   /tmp/test-build/tests/login-rate-limit.test.js \
   /tmp/test-build/tests/login-rate-limit-redis.test.js \
-  /tmp/test-build/tests/audit-events-text-filters.test.js
+  /tmp/test-build/tests/audit-events-text-filters.test.js \
+  /tmp/test-build/tests/request-logging.test.js \
+  /tmp/test-build/tests/log-redaction.test.js

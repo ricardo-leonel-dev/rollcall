@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import { AppDataSource } from './data-source';
 import { User } from './entities/User';
 import { Role } from './entities/Role';
+import { logger } from './logger';
 
 export async function seedSuperAdmin(): Promise<void> {
   const userRepo = AppDataSource.getRepository(User);
@@ -9,7 +10,7 @@ export async function seedSuperAdmin(): Promise<void> {
 
   const superAdminRole = await roleRepo.findOne({ where: { name: 'superadmin' } });
   if (!superAdminRole) {
-    console.warn('[seed] Rol superadmin no encontrado — ejecutar primero el SQL de migración');
+    logger.warn('[seed] Rol superadmin no encontrado — ejecutar primero el SQL de migración');
     return;
   }
 
@@ -27,5 +28,5 @@ export async function seedSuperAdmin(): Promise<void> {
     isActive: true,
   });
 
-  console.log('[seed] Usuario superadmin creado — contraseña: Admin2026! (cámbiala después de iniciar sesión)');
+  logger.info('[seed] Usuario superadmin creado con la contraseña inicial — cámbiala después de iniciar sesión');
 }

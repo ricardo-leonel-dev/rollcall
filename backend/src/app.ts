@@ -16,6 +16,8 @@ import { startPhotoAbsenceWorker } from './workers/photo-absence.worker';
 import { authMiddleware } from './middleware/auth.middleware';
 import { serverAdapter, bullBoardCookieAuth, createQueueSession } from './controllers/bull-board';
 import { jwtSecretProblem, JWT_SECRET_MIN_LENGTH } from './jwt-secret';
+import { logger } from './logger';
+import { requestLogger } from './middleware/request-logger.middleware';
 
 const app = express();
 
@@ -28,6 +30,7 @@ fs.mkdirSync(justificationsDir, { recursive: true });
 const citationsDir = path.join(process.cwd(), 'uploads', 'citaciones');
 fs.mkdirSync(citationsDir, { recursive: true });
 
+app.use(requestLogger());
 app.use(helmet());
 app.use(cors({ origin: '*', credentials: false }));
 app.use(express.json({ limit: '10mb' }));
@@ -45,7 +48,7 @@ const PORT = process.env.PORT || 3000;
 async function bootstrap() {
   const jwtProblem = jwtSecretProblem(process.env.JWT_SECRET);
   if (jwtProblem) {
-    console.error(
+    logger.error(
       `[config] ${jwtProblem}. Defínela en .env con al menos ${JWT_SECRET_MIN_LENGTH} caracteres aleatorios (p. ej. openssl rand -hex 32).`,
     );
     process.exit(1);
@@ -53,17 +56,17 @@ async function bootstrap() {
 
   try {
     await AppDataSource.initialize();
-    console.log('[db] Conexión establecida');
+    logger.info('[db] Conexión establecida');
 
     await seedSuperAdmin();
     startVoiceAbsenceWorker();
     startPhotoAbsenceWorker();
 
     app.listen(PORT, () => {
-      console.log(`[server] Backend escuchando en http://0.0.0.0:${PORT}`);
+      logger.info(`[server] Backend escuchando en http://0.0.0.0:${PORT}`);
     });
   } catch (err) {
-    console.error('[bootstrap] Error fatal:', err);
+    logger.error({ err }, '[bootstrap] Error fatal');
     process.exit(1);
   }
 }

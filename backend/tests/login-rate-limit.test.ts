@@ -8,6 +8,8 @@ import fs from 'fs';
 import path from 'path';
 import express from 'express';
 import { AddressInfo } from 'net';
+import { Writable } from 'node:stream';
+import { createLogger } from '../src/logger';
 import { AppDataSource } from '../src/data-source';
 import authRouter from '../src/controllers/auth.controller';
 import { errorMiddleware } from '../src/middleware/error.middleware';
@@ -216,13 +218,24 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 // The warnings of the limiter, captured while a case runs.
 async function captureWarnings(fn: () => Promise<void>): Promise<string[]> {
-  const original = console.warn;
+  const loggerModule = require('../src/logger') as { logger: ReturnType<typeof createLogger> };
+  const original = loggerModule.logger;
   const lines: string[] = [];
-  console.warn = (...args: unknown[]) => { lines.push(args.map((arg) => String(arg)).join(' ')); };
+  const destination = new Writable({
+    write(chunk, _encoding, callback) {
+      for (const line of chunk.toString().split('\n')) {
+        if (line.trim() === '') continue;
+        const record = JSON.parse(line) as { level: number; msg?: string };
+        if (record.level === 40) lines.push(String(record.msg));
+      }
+      callback();
+    },
+  });
+  loggerModule.logger = createLogger(destination);
   try {
     await fn();
   } finally {
-    console.warn = original;
+    loggerModule.logger = original;
   }
   return lines;
 }

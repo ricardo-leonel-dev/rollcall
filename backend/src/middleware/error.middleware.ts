@@ -1,5 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
+import type { Logger } from 'pino';
+import { logger } from '../logger';
 
 interface HttpError extends Error {
   status?: number;
@@ -31,7 +33,8 @@ export function errorMiddleware(err: unknown, req: Request, res: Response, _next
     return;
   }
 
-  console.error('[error]', err);
+  const log = (req as Request & { log?: Logger }).log ?? logger;
+  log.error({ err }, '[error]');
 
   if (err instanceof Error) {
     if (err.message.includes('duplicate key') || err.message.includes('unique')) {
