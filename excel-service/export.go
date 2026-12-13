@@ -3,18 +3,22 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/xuri/excelize/v2"
 )
@@ -748,10 +752,10 @@ func resolveTrimesterSheetIndex(quarterSequenceRaw, quarterNameRaw string) (int,
 	if quarterSequenceRaw != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(quarterSequenceRaw))
 		if err != nil {
-			return 0, fmt.Errorf("invalid quarter_sequence: %s", quarterSequenceRaw)
+			return 0, fmt.Errorf("quarter_sequence inválido: %s", quarterSequenceRaw)
 		}
 		if n < 1 || n > trimesterSheetCount {
-			return 0, fmt.Errorf("quarter_sequence must be between 1 and %d", trimesterSheetCount)
+			return 0, fmt.Errorf("quarter_sequence debe estar entre 1 y %d", trimesterSheetCount)
 		}
 		return n - 1, nil
 	}
@@ -763,7 +767,7 @@ func resolveTrimesterSheetIndex(quarterSequenceRaw, quarterNameRaw string) (int,
 		if pos, ok := trimesterOrdinalNames[first]; ok {
 			return pos, nil
 		}
-		return 0, fmt.Errorf("unrecognized quarter_name: %s", quarterNameRaw)
+		return 0, fmt.Errorf("quarter_name no reconocido: %s", quarterNameRaw)
 	}
 	return 0, nil
 }
@@ -816,26 +820,97 @@ func processCourse(templatePath, outputDir, ts string, cd courseData, sheetName 
 		return "", err
 	}
 
-	colMap, err := getColumnMap(f, base)
-	if err != nil {
+	if err := fillSheet(f, base, cd, rangeDays, signers); err != nil {
 		f.Close()
 		os.Remove(tempPath)
 		return "", err
 	}
 
-	// Sample borders from the first attendance cell to preserve template formatting
-	var templateBorder []excelize.Border
-outerBorder:
-	for _, monthCols := range colMap {
-		for _, col := range monthCols {
-			ref, _ := excelize.CoordinatesToCellName(col, rosterFirstRow)
-			styleIdx, _ := f.GetCellStyle(base, ref)
-			if s, err2 := f.GetStyle(styleIdx); err2 == nil {
-				templateBorder = s.Border
+	if err := f.SetSheetName(base, sheetName); err != nil {
+		f.Close()
+		os.Remove(tempPath)
+		return "", err
+	}
+	if err := f.SaveAs(tempPath); err != nil {
+		f.Close()
+		os.Remove(tempPath)
+		return "", err
+	}
+	f.Close()
+	if err := dedupeCommentShapeIDs(tempPath); err != nil {
+		os.Remove(tempPath)
+		return "", err
+	}
+	return tempPath, nil
+}
+
+// dominantTemplateBorder returns the most frequent border among the attendance
+// cells of row rosterFirstRow, scanning months in monthNames order and days in
+// ascending order so ties resolve the same way on every run. The first column
+// of a month block carries the block's left edge and the last one a different
+// right edge, so no single cell represents the template; the dominant border
+// does, and it is what the previous "first cell wins" sampling produced in the
+// vast majority of runs (its map iteration order made the choice random).
+func dominantTemplateBorder(f *excelize.File, sheet string, colMap map[string]map[int]int) []excelize.Border {
+	counts := map[string]int{}
+	borders := map[string][]excelize.Border{}
+	var order []string
+	for _, month := range monthNames {
+		days, ok := colMap[month]
+		if !ok {
+			continue
+		}
+		dayNumbers := make([]int, 0, len(days))
+		for day := range days {
+			dayNumbers = append(dayNumbers, day)
+		}
+		sort.Ints(dayNumbers)
+		for _, day := range dayNumbers {
+			ref, _ := excelize.CoordinatesToCellName(days[day], rosterFirstRow)
+			styleIdx, _ := f.GetCellStyle(sheet, ref)
+			s, err := f.GetStyle(styleIdx)
+			if err != nil {
+				continue
 			}
-			break outerBorder
+			key := borderKey(s.Border)
+			if _, seen := counts[key]; !seen {
+				order = append(order, key)
+				borders[key] = s.Border
+			}
+			counts[key]++
 		}
 	}
+	best := ""
+	for _, key := range order {
+		if best == "" || counts[key] > counts[best] {
+			best = key
+		}
+	}
+	if best == "" {
+		return nil
+	}
+	return borders[best]
+}
+
+func borderKey(borders []excelize.Border) string {
+	parts := make([]string, 0, len(borders))
+	for _, b := range borders {
+		parts = append(parts, fmt.Sprintf("%s|%d|%s", b.Type, b.Style, b.Color))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ";")
+}
+
+// fillSheet writes one course into an already-selected sheet of f: column map,
+// border sampling, styles, roster, grade/shift, signers, absence marks,
+// comments and the "A" fill for rangeDays. It does not save, rename or close f.
+func fillSheet(f *excelize.File, sheet string, cd courseData, rangeDays []time.Time, signers []Signer) error {
+	colMap, err := getColumnMap(f, sheet)
+	if err != nil {
+		return err
+	}
+
+	templateBorder := dominantTemplateBorder(f, sheet, colMap)
 
 	styleF, _ := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFC7CE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
 	styleAT, _ := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFEB9C"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
@@ -849,15 +924,13 @@ outerBorder:
 
 	rows := buildRosterRows(cd.roster, cd.records)
 
-	if err := writeRoster(f, base, rows); err != nil {
-		f.Close()
-		os.Remove(tempPath)
-		return "", err
+	if err := writeRoster(f, sheet, rows); err != nil {
+		return err
 	}
-	writeGradeAndShift(f, base, cd)
+	writeGradeAndShift(f, sheet, cd)
 
 	if len(signers) > 0 {
-		writeSigners(f, base, signers)
+		writeSigners(f, sheet, signers)
 	}
 
 	marked := map[[2]int]bool{}
@@ -879,7 +952,7 @@ outerBorder:
 				displayType = "J"
 			}
 			cellRef, _ := excelize.CoordinatesToCellName(col, r.row)
-			f.SetCellValue(base, cellRef, displayType) // unconditional, same as today — R9
+			f.SetCellValue(sheet, cellRef, displayType) // unconditional, same as today — R9
 
 			var parts []string
 			if reg.notes != "" {
@@ -893,21 +966,21 @@ outerBorder:
 			switch displayType {
 			case "F":
 				if hasNote {
-					f.SetCellStyle(base, cellRef, cellRef, styleFNote)
+					f.SetCellStyle(sheet, cellRef, cellRef, styleFNote)
 				} else {
-					f.SetCellStyle(base, cellRef, cellRef, styleF)
+					f.SetCellStyle(sheet, cellRef, cellRef, styleF)
 				}
 			case "AT":
 				if hasNote {
-					f.SetCellStyle(base, cellRef, cellRef, styleATNote)
+					f.SetCellStyle(sheet, cellRef, cellRef, styleATNote)
 				} else {
-					f.SetCellStyle(base, cellRef, cellRef, styleAT)
+					f.SetCellStyle(sheet, cellRef, cellRef, styleAT)
 				}
 			case "J":
 				if hasNote {
-					f.SetCellStyle(base, cellRef, cellRef, styleJNote)
+					f.SetCellStyle(sheet, cellRef, cellRef, styleJNote)
 				} else {
-					f.SetCellStyle(base, cellRef, cellRef, styleJ)
+					f.SetCellStyle(sheet, cellRef, cellRef, styleJ)
 				}
 			}
 			marked[[2]int{r.row, col}] = true
@@ -915,7 +988,7 @@ outerBorder:
 			if hasNote {
 				text := strings.Join(parts, "\n")
 				width, height := commentBoxSize(text)
-				f.AddComment(base, excelize.Comment{
+				f.AddComment(sheet, excelize.Comment{
 					Cell:      cellRef,
 					Author:    "Sistema",
 					Width:     width,
@@ -944,32 +1017,17 @@ outerBorder:
 			if r.student.withdrawal != nil && !r.student.withdrawal.visibleOn(businessDay) {
 				// El día ya no cuenta para el estudiante retirado: se borra la
 				// "A" que trae la plantilla para que no entre en los totales.
-				f.SetCellValue(base, cellRef, "")
+				f.SetCellValue(sheet, cellRef, "")
 				marked[[2]int{r.row, col}] = true
 				continue
 			}
-			f.SetCellValue(base, cellRef, "A")
-			f.SetCellStyle(base, cellRef, cellRef, styleP)
+			f.SetCellValue(sheet, cellRef, "A")
+			f.SetCellStyle(sheet, cellRef, cellRef, styleP)
 			marked[[2]int{r.row, col}] = true
 		}
 	}
 
-	if err := f.SetSheetName(base, sheetName); err != nil {
-		f.Close()
-		os.Remove(tempPath)
-		return "", err
-	}
-	if err := f.SaveAs(tempPath); err != nil {
-		f.Close()
-		os.Remove(tempPath)
-		return "", err
-	}
-	f.Close()
-	if err := dedupeCommentShapeIDs(tempPath); err != nil {
-		os.Remove(tempPath)
-		return "", err
-	}
-	return tempPath, nil
+	return nil
 }
 
 // ── signers ───────────────────────────────────────────────────────────────────
@@ -1060,200 +1118,426 @@ const withdrawalColumnsSQL = `
 func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+
+		// 1 — integer params.
 		institutionID, errI := strconv.Atoi(q.Get("institution_id"))
 		academicYearID, errY := strconv.Atoi(q.Get("academic_year_id"))
-		dateFromStr := q.Get("date_from")
-		dateToStr := q.Get("date_to")
 		courseIDs, errC := parseCourseIDs(map[string][]string(q))
 		if errI != nil || errY != nil || errC != nil {
-			http.Error(w, "institution_id, course_ids and academic_year_id must be integers", http.StatusBadRequest)
+			http.Error(w, "institution_id, course_ids y academic_year_id deben ser enteros", http.StatusBadRequest)
 			return
 		}
 
-		sheetIndex, errQ := resolveTrimesterSheetIndex(q.Get("quarter_sequence"), q.Get("quarter_name"))
-		if errQ != nil {
-			http.Error(w, errQ.Error(), http.StatusBadRequest)
+		// 2 — mode is required.
+		mode, err := parseExportMode(q.Get("mode"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+
+		// 3 — params not valid for the mode.
+		if err := checkModeParams(mode, q); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		// 4 — quarter mode: which trimester.
+		sheetIndex := 0
+		if mode == modeQuarter {
+			idx, errQ := resolveTrimesterSheetIndex(q.Get("quarter_sequence"), q.Get("quarter_name"))
+			if errQ != nil {
+				http.Error(w, errQ.Error(), http.StatusBadRequest)
+				return
+			}
+			sheetIndex = idx
+		}
+
+		// 5 — student filter, already deduplicated.
+		enrollmentIDs, _, err := parseIntList(map[string][]string(q), "enrollment_ids")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		var keepEnrollments map[int]bool
+		if len(enrollmentIDs) > 0 {
+			keepEnrollments = make(map[int]bool, len(enrollmentIDs))
+			for _, id := range enrollmentIDs {
+				keepEnrollments[id] = true
+			}
+		}
+
+		// 6 — custom mode: the range.
+		dateFromStr := q.Get("date_from")
+		dateToStr := q.Get("date_to")
+		var dateFrom, dateTo time.Time
+		if mode == modeCustom {
+			dateFrom, err = time.Parse("2006-01-02", dateFromStr)
+			if err != nil {
+				http.Error(w, "Formato de fecha inválido. Use AAAA-MM-DD", http.StatusBadRequest)
+				return
+			}
+			dateTo, err = time.Parse("2006-01-02", dateToStr)
+			if err != nil {
+				http.Error(w, "Formato de fecha inválido. Use AAAA-MM-DD", http.StatusBadRequest)
+				return
+			}
+			if dateFrom.After(dateTo) {
+				http.Error(w, "date_from no puede ser posterior a date_to", http.StatusBadRequest)
+				return
+			}
 		}
 
 		var signers []Signer
 		if raw := q.Get("signers"); raw != "" {
 			_ = json.Unmarshal([]byte(raw), &signers)
 		}
-		dateFrom, err := time.Parse("2006-01-02", dateFromStr)
-		if err != nil {
-			http.Error(w, "Invalid date format. Use YYYY-MM-DD", http.StatusBadRequest)
-			return
-		}
-		dateTo, err := time.Parse("2006-01-02", dateToStr)
-		if err != nil {
-			http.Error(w, "Invalid date format. Use YYYY-MM-DD", http.StatusBadRequest)
-			return
-		}
 
 		ctx := r.Context()
 
-		// Fetch all course data upfront
-		courses := make([]courseData, 0, len(courseIDs))
-		for _, courseID := range courseIDs {
-			var cd courseData
-			cd.id = courseID
-			if err := pool.QueryRow(ctx,
-				"SELECT name, shift, COALESCE(full_name, ''), COALESCE(section, '') FROM courses WHERE id = $1 AND institution_id = $2",
-				courseID, institutionID,
-			).Scan(&cd.name, &cd.shift, &cd.fullName, &cd.section); err != nil {
-				http.Error(w, fmt.Sprintf("Course %d not found", courseID), http.StatusNotFound)
-				return
-			}
-
-			// Las faltas se piden por matrícula y fecha: cada una vuelve a la
-			// fila de su estudiante por id de matrícula, sin volver a leer
-			// nombres del Excel.
+		// 7a — las matrículas del filtro tienen que pertenecer al pedido (R2).
+		if len(enrollmentIDs) > 0 {
 			rows, err := pool.Query(ctx, `
-				SELECT
-				  m.id AS enrollment_id,
-				  a.date,
-				  a.type,
-				  COALESCE(a.notes, '') AS notes,
-				  EXISTS (
-				    SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id
-				  ) AS is_justified,
-				  (SELECT j.reason FROM justification_absences ja
-				   JOIN justifications j ON j.id = ja.justification_id
-				   WHERE ja.absence_id = a.id LIMIT 1) AS justification_reason,
-				`+withdrawalColumnsSQL+`
-				FROM absences a
-				JOIN enrollments m ON m.id = a.enrollment_id
-				LEFT JOIN student_withdrawals w
-				       ON w.enrollment_id = m.id AND w.reverted_at IS NULL
-				WHERE m.course_id = $1
-				  AND m.academic_year_id = $2
-				  AND a.date BETWEEN $3 AND $4
-				  AND m.institution_id = $5
-				  AND a.deleted_at IS NULL
-				  AND m.deleted_at IS NULL
-				ORDER BY m.id, a.date
-			`, courseID, academicYearID, dateFrom, dateTo, institutionID)
+				SELECT m.id FROM enrollments m
+				 WHERE m.id = ANY($1) AND m.institution_id = $2 AND m.academic_year_id = $3
+				   AND m.course_id = ANY($4) AND m.deleted_at IS NULL
+			`, enrollmentIDs, institutionID, academicYearID, courseIDs)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
+			found := map[int]bool{}
 			for rows.Next() {
-				var rec absenceRecord
-				var withdrawalDate, lastVisible *time.Time
-				if err := rows.Scan(&rec.enrollmentID, &rec.date, &rec.typ, &rec.notes, &rec.justified, &rec.justificationReason, &withdrawalDate, &lastVisible); err != nil {
+				var id int
+				if err := rows.Scan(&id); err != nil {
 					rows.Close()
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
-				if withdrawalDate != nil {
-					rec.withdrawal = &withdrawal{date: *withdrawalDate, lastVisibleDay: lastVisible}
-				}
-				cd.records = append(cd.records, rec)
+				found[id] = true
 			}
 			rows.Close()
-
-			// La nómina se pide ordenada por nombre: el número de lista es la
-			// posición del estudiante en esa lista. El orden sale de la
-			// collation de students.name (es-EC-x-icu), que coloca la Ñ entre
-			// la N y la O; el id desempata a los nombres repetidos para que el
-			// número no cambie entre exportaciones.
-			rosterRows, err := pool.Query(ctx, `
-				SELECT m.id AS enrollment_id,
-				       e.name AS student_name,
-				`+withdrawalColumnsSQL+`
-				FROM enrollments m
-				JOIN students e ON e.id = m.student_id
-				LEFT JOIN student_withdrawals w
-				       ON w.enrollment_id = m.id AND w.reverted_at IS NULL
-				WHERE m.course_id = $1
-				  AND m.academic_year_id = $2
-				  AND m.institution_id = $3
-				  AND m.deleted_at IS NULL
-				  AND e.deleted_at IS NULL
-				ORDER BY e.name, e.id
-			`, courseID, academicYearID, institutionID)
-			if err != nil {
+			if err := rows.Err(); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			for rosterRows.Next() {
-				var student rosterStudent
-				var withdrawalDate, lastVisible *time.Time
-				if err := rosterRows.Scan(&student.enrollmentID, &student.studentName, &withdrawalDate, &lastVisible); err != nil {
-					rosterRows.Close()
-					http.Error(w, err.Error(), http.StatusInternalServerError)
+			requested := append([]int(nil), enrollmentIDs...)
+			sort.Ints(requested)
+			for _, id := range requested {
+				if !found[id] {
+					http.Error(w, fmt.Sprintf("Matrícula %d no encontrada", id), http.StatusNotFound)
 					return
 				}
-				if withdrawalDate != nil {
-					student.withdrawal = &withdrawal{date: *withdrawalDate, lastVisibleDay: lastVisible}
-				}
-				cd.roster = append(cd.roster, student)
 			}
-			rosterRows.Close()
-
-			cd = visibleCourseData(cd, dateFrom)
-			courses = append(courses, cd)
 		}
 
-		ts := time.Now().Format("20060102_150405")
-		rangeDays := businessDays(dateFrom, dateTo)
-
-		// Compute unique sheet names (Excel forbids duplicates)
-		sheetNames := make([]string, len(courses))
-		usedNames := map[string]bool{}
-		for i, cd := range courses {
-			name := truncateSheetName(cd.name)
-			for j := 2; usedNames[name]; j++ {
-				name = truncateSheetName(fmt.Sprintf("%s (%d)", cd.name, j))
-			}
-			usedNames[name] = true
-			sheetNames[i] = name
+		// 7b — los trimestres configurados del año lectivo (S3).
+		quarterRows, err := pool.Query(ctx, `
+			SELECT sequence_number, start_date, end_date FROM quarters
+			 WHERE institution_id = $1 AND academic_year_id = $2 AND deleted_at IS NULL
+			   AND sequence_number BETWEEN 1 AND 3
+			   AND start_date IS NOT NULL AND end_date IS NOT NULL
+		`, institutionID, academicYearID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
 		}
-
-		// Process each course in its own fresh template copy
-		tempPaths := make([]string, 0, len(courses))
-		for i, cd := range courses {
-			p, err := processCourse(templatePath, outputDir, ts, cd, sheetNames[i], sheetIndex, rangeDays, signers)
-			if err != nil {
-				for _, old := range tempPaths {
-					os.Remove(old)
-				}
+		var quarters []quarterRange
+		for quarterRows.Next() {
+			var q quarterRange
+			if err := quarterRows.Scan(&q.sequence, &q.start, &q.end); err != nil {
+				quarterRows.Close()
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			tempPaths = append(tempPaths, p)
+			quarters = append(quarters, q)
 		}
+		quarterRows.Close()
+		if err := quarterRows.Err(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		// 7c — los rangos de cada hoja según el modo (422).
+		var sheets []sheetRange
+		var windowFrom, windowTo time.Time
+		switch mode {
+		case modeQuarter:
+			sr, rangeErr := quarterModeRange(quarters, sheetIndex+1)
+			if rangeErr != nil {
+				http.Error(w, rangeErr.Error(), http.StatusUnprocessableEntity)
+				return
+			}
+			sheets = []sheetRange{sr}
+			windowFrom, windowTo = sr.from, sr.to
+		case modeFullYear:
+			sr, start, end, rangeErr := fullYearRanges(quarters)
+			if rangeErr != nil {
+				http.Error(w, rangeErr.Error(), http.StatusUnprocessableEntity)
+				return
+			}
+			sheets, windowFrom, windowTo = sr, start, end
+		case modeCustom:
+			sr, rangeErr := customRanges(quarters, dateFrom, dateTo)
+			if rangeErr != nil {
+				http.Error(w, rangeErr.Error(), http.StatusUnprocessableEntity)
+				return
+			}
+			sheets, windowFrom, windowTo = sr, dateFrom, dateTo
+		}
+
+		// 7d — por curso: la fila del curso (404), las faltas de la ventana y
+		// la nómina; por hoja: las faltas de esa hoja, la visibilidad y el filtro.
+		perCourse := make([][]courseSheet, 0, len(courseIDs))
+		courseNames := make([]string, 0, len(courseIDs))
+		hasRows := make([]bool, 0, len(courseIDs))
+		for _, courseID := range courseIDs {
+			cd, queryErr := queryCourseData(ctx, pool, courseID, institutionID, academicYearID, windowFrom, windowTo)
+			if queryErr != nil {
+				var notFound courseNotFoundError
+				if errors.As(queryErr, &notFound) {
+					http.Error(w, notFound.Error(), http.StatusNotFound)
+					return
+				}
+				http.Error(w, queryErr.Error(), http.StatusInternalServerError)
+				return
+			}
+
+			var courseSheets []courseSheet
+			courseHasRows := false
+			for _, sr := range sheets {
+				sheetCD := cd
+				var recs []absenceRecord
+				if !sr.empty {
+					for _, rec := range cd.records {
+						if !rec.date.Before(sr.from) && !rec.date.After(sr.to) {
+							recs = append(recs, rec)
+						}
+					}
+				}
+				sheetCD.records = recs
+				sheetCD = visibleCourseData(sheetCD, sr.visibleFrom)
+				sheetCD = filterEnrollments(sheetCD, keepEnrollments)
+				if len(sheetCD.roster) > 0 {
+					courseHasRows = true
+				}
+				courseSheets = append(courseSheets, courseSheet{index: sr.index, cd: sheetCD, days: sr.days})
+			}
+			perCourse = append(perCourse, courseSheets)
+			courseNames = append(courseNames, cd.name)
+			hasRows = append(hasRows, courseHasRows)
+		}
+
+		// 7e — un curso sin estudiantes tumba el export entero (R9).
+		if err := emptyCoursesError(courseNames, hasRows); err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+
+		// 8 — solo aquí se escriben archivos temporales.
+		ts := time.Now().Format("20060102_150405")
+		var tempPaths []string
 		defer func() {
 			for _, p := range tempPaths {
 				os.Remove(p)
 			}
 		}()
 
-		// Merge all temp files into the first one
-		outputPath := tempPaths[0]
-		if len(tempPaths) > 1 {
-			if err := mergeWorkbooks(outputPath, tempPaths[1:], sheetNames[1:]); err != nil {
+		var outputPath, filename, contentType string
+
+		if mode == modeQuarter {
+			sheetNames := make([]string, len(courseNames))
+			usedNames := map[string]bool{}
+			for i, name := range courseNames {
+				sheetName := truncateSheetName(name)
+				for j := 2; usedNames[sheetName]; j++ {
+					sheetName = truncateSheetName(fmt.Sprintf("%s (%d)", name, j))
+				}
+				usedNames[sheetName] = true
+				sheetNames[i] = sheetName
+			}
+
+			for i, courseSheets := range perCourse {
+				p, processErr := processCourse(templatePath, outputDir, ts, courseSheets[0].cd, sheetNames[i], sheetIndex, courseSheets[0].days, signers)
+				if processErr != nil {
+					http.Error(w, processErr.Error(), http.StatusInternalServerError)
+					return
+				}
+				tempPaths = append(tempPaths, p)
+			}
+
+			outputPath = tempPaths[0]
+			if len(tempPaths) > 1 {
+				if err := mergeWorkbooks(outputPath, tempPaths[1:], sheetNames[1:]); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+			}
+			if err := stripExternalLinks(outputPath); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-		}
 
-		// Remove external links so FullCalcOnLoad does not trigger the refresh dialog
-		if err := stripExternalLinks(outputPath); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-
-		var filename string
-		if len(courses) == 1 {
-			filename = fmt.Sprintf("absences_%s_%s_%s.xlsx", sanitizeFilename(courses[0].name), dateFromStr, dateToStr)
+			startStr := sheets[0].from.Format("2006-01-02")
+			endStr := sheets[0].to.Format("2006-01-02")
+			if len(courseNames) == 1 {
+				filename = fmt.Sprintf("absences_%s_%s_%s.xlsx", sanitizeFilename(courseNames[0]), startStr, endStr)
+			} else {
+				filename = fmt.Sprintf("asistencias_%s_%s.xlsx", startStr, endStr)
+			}
+			contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 		} else {
-			filename = fmt.Sprintf("asistencias_%s_%s.xlsx", dateFromStr, dateToStr)
+			modeTag := "full_year"
+			suffix := fmt.Sprintf("full_year_%s_%s", windowFrom.Format("2006-01-02"), windowTo.Format("2006-01-02"))
+			zipName := fmt.Sprintf("asistencias_full_year_%s_%s.zip", windowFrom.Format("2006-01-02"), windowTo.Format("2006-01-02"))
+			if mode == modeCustom {
+				modeTag = "custom"
+				suffix = fmt.Sprintf("%s_%s", dateFromStr, dateToStr)
+				zipName = fmt.Sprintf("asistencias_%s_%s.zip", dateFromStr, dateToStr)
+			}
+
+			entryNames := make([]string, 0, len(courseNames))
+			for i, courseSheets := range perCourse {
+				p, processErr := processCourseSheets(templatePath, outputDir, ts, modeTag, courseIDs[i], courseSheets, signers)
+				if processErr != nil {
+					http.Error(w, processErr.Error(), http.StatusInternalServerError)
+					return
+				}
+				tempPaths = append(tempPaths, p)
+				entryNames = append(entryNames, fmt.Sprintf("absences_%s_%s.xlsx", sanitizeFilename(courseNames[i]), suffix))
+			}
+
+			if len(tempPaths) == 1 {
+				outputPath = tempPaths[0]
+				filename = entryNames[0]
+				contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+			} else {
+				zipPath := filepath.Join(outputDir, fmt.Sprintf("temp_%s_%s.zip", modeTag, ts))
+				xlsxPaths := append([]string(nil), tempPaths...)
+				// Registrado antes de escribirlo: el defer lo borra también si writeZip falla (R8f).
+				tempPaths = append(tempPaths, zipPath)
+				if err := writeZip(zipPath, xlsxPaths, uniqueEntryNames(entryNames)); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				outputPath = zipPath
+				filename = zipName
+				contentType = "application/zip"
+			}
 		}
 
-		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 		http.ServeFile(w, r, outputPath)
 	}
+}
+
+// courseNotFoundError marca la fila de curso que no existe: el handler la
+// responde con 404 y su texto.
+type courseNotFoundError struct {
+	id int
+}
+
+func (e courseNotFoundError) Error() string {
+	return fmt.Sprintf("Curso %d no encontrado", e.id)
+}
+
+// queryCourseData carga un curso: su fila, las faltas de la ventana [from, to]
+// y la nómina. Un curso que no pertenece a la institución devuelve
+// courseNotFoundError.
+func queryCourseData(ctx context.Context, pool *pgxpool.Pool, courseID, institutionID, academicYearID int, from, to time.Time) (courseData, error) {
+	var cd courseData
+	cd.id = courseID
+	if err := pool.QueryRow(ctx,
+		"SELECT name, shift, COALESCE(full_name, ''), COALESCE(section, '') FROM courses WHERE id = $1 AND institution_id = $2",
+		courseID, institutionID,
+	).Scan(&cd.name, &cd.shift, &cd.fullName, &cd.section); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return cd, courseNotFoundError{id: courseID}
+		}
+		return cd, err
+	}
+
+	// Las faltas se piden por matrícula y fecha: cada una vuelve a la
+	// fila de su estudiante por id de matrícula, sin volver a leer
+	// nombres del Excel.
+	rows, err := pool.Query(ctx, `
+		SELECT
+		  m.id AS enrollment_id,
+		  a.date,
+		  a.type,
+		  COALESCE(a.notes, '') AS notes,
+		  EXISTS (
+		    SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id
+		  ) AS is_justified,
+		  (SELECT j.reason FROM justification_absences ja
+		   JOIN justifications j ON j.id = ja.justification_id
+		   WHERE ja.absence_id = a.id LIMIT 1) AS justification_reason,
+		`+withdrawalColumnsSQL+`
+		FROM absences a
+		JOIN enrollments m ON m.id = a.enrollment_id
+		LEFT JOIN student_withdrawals w
+		       ON w.enrollment_id = m.id AND w.reverted_at IS NULL
+		WHERE m.course_id = $1
+		  AND m.academic_year_id = $2
+		  AND a.date BETWEEN $3 AND $4
+		  AND m.institution_id = $5
+		  AND a.deleted_at IS NULL
+		  AND m.deleted_at IS NULL
+		ORDER BY m.id, a.date
+	`, courseID, academicYearID, from, to, institutionID)
+	if err != nil {
+		return cd, err
+	}
+	for rows.Next() {
+		var rec absenceRecord
+		var withdrawalDate, lastVisible *time.Time
+		if err := rows.Scan(&rec.enrollmentID, &rec.date, &rec.typ, &rec.notes, &rec.justified, &rec.justificationReason, &withdrawalDate, &lastVisible); err != nil {
+			rows.Close()
+			return cd, err
+		}
+		if withdrawalDate != nil {
+			rec.withdrawal = &withdrawal{date: *withdrawalDate, lastVisibleDay: lastVisible}
+		}
+		cd.records = append(cd.records, rec)
+	}
+	rows.Close()
+
+	// La nómina se pide ordenada por nombre: el número de lista es la
+	// posición del estudiante en esa lista. El orden sale de la
+	// collation de students.name (es-EC-x-icu), que coloca la Ñ entre
+	// la N y la O; el id desempata a los nombres repetidos para que el
+	// número no cambie entre exportaciones.
+	rosterRows, err := pool.Query(ctx, `
+		SELECT m.id AS enrollment_id,
+		       e.name AS student_name,
+		`+withdrawalColumnsSQL+`
+		FROM enrollments m
+		JOIN students e ON e.id = m.student_id
+		LEFT JOIN student_withdrawals w
+		       ON w.enrollment_id = m.id AND w.reverted_at IS NULL
+		WHERE m.course_id = $1
+		  AND m.academic_year_id = $2
+		  AND m.institution_id = $3
+		  AND m.deleted_at IS NULL
+		  AND e.deleted_at IS NULL
+		ORDER BY e.name, e.id
+	`, courseID, academicYearID, institutionID)
+	if err != nil {
+		return cd, err
+	}
+	for rosterRows.Next() {
+		var student rosterStudent
+		var withdrawalDate, lastVisible *time.Time
+		if err := rosterRows.Scan(&student.enrollmentID, &student.studentName, &withdrawalDate, &lastVisible); err != nil {
+			rosterRows.Close()
+			return cd, err
+		}
+		if withdrawalDate != nil {
+			student.withdrawal = &withdrawal{date: *withdrawalDate, lastVisibleDay: lastVisible}
+		}
+		cd.roster = append(cd.roster, student)
+	}
+	rosterRows.Close()
+
+	return cd, nil
 }

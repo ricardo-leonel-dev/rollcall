@@ -1,12 +1,20 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
+	"flag"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -1413,5 +1421,1279 @@ func TestProcessCourse_HomonymsGetTheirOwnAbsences(t *testing.T) {
 	}
 	if got := commentTextFor(commentsXML, secondRef); !strings.Contains(got, "falta del segundo") {
 		t.Fatalf("comment of %s: got %q, want the note of the second student", secondRef, got)
+	}
+}
+
+// ── T1 — canonical workbook dump + single-trimester golden (P1) ─────────────
+
+var updateGolden = flag.Bool("update", false, "rewrite testdata/single_trimester_golden.txt")
+
+const goldenPath = "testdata/single_trimester_golden.txt"
+
+// styleKey renders the parts of a resolved style the dump compares: fill,
+// borders and alignment. The style index is never dumped because styles.xml
+// is not deterministic; the resolved content is.
+func styleKey(s *excelize.Style) string {
+	if s == nil {
+		return "-"
+	}
+	borders := make([]string, 0, len(s.Border))
+	for _, b := range s.Border {
+		borders = append(borders, fmt.Sprintf("%s:%d:%s", b.Type, b.Style, b.Color))
+	}
+	sort.Strings(borders)
+	fill := fmt.Sprintf("%s/%d/%s", s.Fill.Type, s.Fill.Pattern, strings.Join(s.Fill.Color, ","))
+	align := "-"
+	if s.Alignment != nil {
+		align = fmt.Sprintf("%s|%s|%t", s.Alignment.Horizontal, s.Alignment.Vertical, s.Alignment.WrapText)
+	}
+	return fmt.Sprintf("fill=%s;border=%s;align=%s", fill, strings.Join(borders, ","), align)
+}
+
+// commentTexts maps cell reference -> comment text of one sheet.
+func commentTexts(f *excelize.File, sheet string) map[string]string {
+	out := map[string]string{}
+	comments, err := f.GetComments(sheet)
+	if err != nil {
+		return out
+	}
+	for _, c := range comments {
+		var sb strings.Builder
+		for _, run := range c.Paragraph {
+			sb.WriteString(run.Text)
+		}
+		out[c.Cell] = sb.String()
+	}
+	return out
+}
+
+// dumpSheetCells lists, in row-major order, every cell of the sheet dimension
+// that carries a value, a style or a comment: reference, value, resolved style
+// and comment text.
+func dumpSheetCells(t *testing.T, f *excelize.File, sheet string) string {
+	t.Helper()
+	dim, err := f.GetSheetDimension(sheet)
+	if err != nil {
+		t.Fatalf("GetSheetDimension(%s): %v", sheet, err)
+	}
+	parts := strings.Split(dim, ":")
+	startCol, startRow, err := excelize.CellNameToCoordinates(parts[0])
+	if err != nil {
+		t.Fatalf("CellNameToCoordinates(%s): %v", parts[0], err)
+	}
+	endCol, endRow, err := excelize.CellNameToCoordinates(parts[len(parts)-1])
+	if err != nil {
+		t.Fatalf("CellNameToCoordinates(%s): %v", parts[len(parts)-1], err)
+	}
+	comments := commentTexts(f, sheet)
+	var sb strings.Builder
+	for row := startRow; row <= endRow; row++ {
+		for col := startCol; col <= endCol; col++ {
+			ref, _ := excelize.CoordinatesToCellName(col, row)
+			value, err := f.GetCellValue(sheet, ref)
+			if err != nil {
+				t.Fatalf("GetCellValue(%s!%s): %v", sheet, ref, err)
+			}
+			idx, err := f.GetCellStyle(sheet, ref)
+			if err != nil {
+				t.Fatalf("GetCellStyle(%s!%s): %v", sheet, ref, err)
+			}
+			var style *excelize.Style
+			if idx != 0 {
+				style, _ = f.GetStyle(idx)
+			}
+			comment := comments[ref]
+			if value == "" && style == nil && comment == "" {
+				continue
+			}
+			fmt.Fprintf(&sb, "%s\t%q\t%s\t%q\n", ref, value, styleKey(style), comment)
+		}
+	}
+	return sb.String()
+}
+
+// dumpWorkbook renders a workbook as a canonical text dump: one header line
+// per sheet followed by its cells. Never a byte diff — styles.xml is not
+// deterministic.
+func dumpWorkbook(t *testing.T, path string) string {
+	t.Helper()
+	f, err := excelize.OpenFile(path)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	defer f.Close()
+	var sb strings.Builder
+	for _, sheet := range f.GetSheetList() {
+		fmt.Fprintf(&sb, "# sheet: %s\n", sheet)
+		sb.WriteString(dumpSheetCells(t, f, sheet))
+	}
+	return sb.String()
+}
+
+// goldenCourseData is the P1 fixture: three students plus one withdrawn, with
+// a noted F, an AT and a J with reason, over the first days of the template.
+func goldenCourseData(days []time.Time) courseData {
+	withdrawn := withdrawalUntil(days[1], days[1])
+	return courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A", shift: "MAÑANA",
+		roster: []rosterStudent{
+			{enrollmentID: 1, studentName: "ANA"},
+			{enrollmentID: 2, studentName: "BETO"},
+			{enrollmentID: 3, studentName: "CARLA"},
+			{enrollmentID: 4, studentName: "DIEGO", withdrawal: withdrawn},
+		},
+		records: []absenceRecord{
+			{enrollmentID: 1, date: days[0], typ: "F", notes: "gripe"},
+			{enrollmentID: 2, date: days[1], typ: "AT"},
+			{enrollmentID: 3, date: days[2], typ: "F", justified: true, notes: "reposo", justificationReason: stringPtr("enfermedad")},
+			{enrollmentID: 4, date: days[1], typ: "F", notes: "antes del retiro", withdrawal: withdrawn},
+		},
+	}
+}
+
+func TestProcessCourse_SingleTrimesterGolden(t *testing.T) {
+	sheet, dates, _ := probeTemplate(t, 5)
+	days := dates[:5]
+
+	cd := visibleCourseData(goldenCourseData(days), days[0])
+
+	outputDir := t.TempDir()
+	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, "golden", cd, sheet, 0, days,
+		[]Signer{{Name: "Juan Perez", Title: "Rector", Label: "RECTOR"}})
+	if err != nil {
+		t.Fatalf("processCourse: %v", err)
+	}
+
+	got := dumpWorkbook(t, p)
+
+	if *updateGolden {
+		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+		if err := os.WriteFile(goldenPath, []byte(got), 0o644); err != nil {
+			t.Fatalf("write golden: %v", err)
+		}
+		return
+	}
+
+	want, err := os.ReadFile(goldenPath)
+	if err != nil {
+		t.Fatalf("read golden (run with -update to generate it): %v", err)
+	}
+	if got != string(want) {
+		t.Fatalf("the single-trimester output changed (P1):\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}
+
+// ── T3 — parseIntList / parseExportMode (R2a/b/g/h, R4a/b) ──────────────────
+
+func TestParseIntList(t *testing.T) {
+	cases := []struct {
+		name        string
+		query       map[string][]string
+		wantIDs     []int
+		wantPresent bool
+		wantErr     string
+	}{
+		{name: "absent key is not present", query: map[string][]string{}, wantPresent: false},
+		{name: "two ids", query: map[string][]string{"enrollment_ids": {"1,2"}}, wantIDs: []int{1, 2}, wantPresent: true},
+		{name: "duplicates deduplicated in first-occurrence order (R2h)", query: map[string][]string{"enrollment_ids": {"3,1,3"}}, wantIDs: []int{3, 1}, wantPresent: true},
+		{name: "empty value", query: map[string][]string{"enrollment_ids": {""}}, wantPresent: true, wantErr: "enrollment_ids debe ser una lista de enteros positivos"},
+		{name: "not a number", query: map[string][]string{"enrollment_ids": {"abc"}}, wantPresent: true, wantErr: "enrollment_ids debe ser una lista de enteros positivos"},
+		{name: "one malformed element", query: map[string][]string{"enrollment_ids": {"1,x"}}, wantPresent: true, wantErr: "enrollment_ids debe ser una lista de enteros positivos"},
+		{name: "zero", query: map[string][]string{"enrollment_ids": {"0"}}, wantPresent: true, wantErr: "enrollment_ids debe ser una lista de enteros positivos"},
+		{name: "negative", query: map[string][]string{"enrollment_ids": {"-3"}}, wantPresent: true, wantErr: "enrollment_ids debe ser una lista de enteros positivos"},
+		{name: "valid id followed by zero", query: map[string][]string{"enrollment_ids": {"5,0"}}, wantPresent: true, wantErr: "enrollment_ids debe ser una lista de enteros positivos"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ids, present, err := parseIntList(tc.query, "enrollment_ids")
+			if present != tc.wantPresent {
+				t.Fatalf("present: got %v, want %v", present, tc.wantPresent)
+			}
+			if tc.wantErr != "" {
+				if err == nil {
+					t.Fatalf("expected error %q, got nil (ids=%v)", tc.wantErr, ids)
+				}
+				if err.Error() != tc.wantErr {
+					t.Fatalf("error: got %q, want %q", err.Error(), tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !reflect.DeepEqual(ids, tc.wantIDs) {
+				t.Fatalf("ids: got %v, want %v", ids, tc.wantIDs)
+			}
+		})
+	}
+}
+
+func TestParseExportMode(t *testing.T) {
+	cases := []struct {
+		raw     string
+		want    exportMode
+		wantErr string
+	}{
+		{raw: "quarter", want: modeQuarter},
+		{raw: "full_year", want: modeFullYear},
+		{raw: "custom", want: modeCustom},
+		{raw: "", wantErr: "mode debe ser quarter, full_year o custom"},
+		{raw: "bogus", wantErr: "mode debe ser quarter, full_year o custom"},
+		{raw: "trimester", wantErr: "mode debe ser quarter, full_year o custom"},
+	}
+	for _, tc := range cases {
+		t.Run("mode="+tc.raw, func(t *testing.T) {
+			got, err := parseExportMode(tc.raw)
+			if tc.wantErr != "" {
+				if err == nil {
+					t.Fatalf("expected error %q, got nil (mode=%d)", tc.wantErr, got)
+				}
+				if err.Error() != tc.wantErr {
+					t.Fatalf("error: got %q, want %q", err.Error(), tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("mode: got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// ── T4 — checkModeParams (R4 c/d/f/g/h) ─────────────────────────────────────
+
+func TestCheckModeParams(t *testing.T) {
+	cases := []struct {
+		name    string
+		mode    exportMode
+		query   string
+		wantErr string
+	}{
+		{name: "quarter with its param", mode: modeQuarter, query: "quarter_sequence=2"},
+		{name: "quarter with quarter_name", mode: modeQuarter, query: "quarter_name=Primer+Trimestre"},
+		{name: "full_year with nothing", mode: modeFullYear, query: ""},
+		{name: "custom with its dates", mode: modeCustom, query: "date_from=2026-10-15&date_to=2027-01-20"},
+		{name: "R4c date_from with quarter", mode: modeQuarter, query: "quarter_sequence=1&date_from=2026-09-01", wantErr: "date_from y date_to no se pueden usar con mode=quarter"},
+		{name: "R4c date_to with quarter", mode: modeQuarter, query: "quarter_sequence=1&date_to=2026-09-01", wantErr: "date_from y date_to no se pueden usar con mode=quarter"},
+		{name: "R4d quarter without trimester", mode: modeQuarter, query: "", wantErr: "quarter_sequence o quarter_name es obligatorio con mode=quarter"},
+		{name: "R4f date_from with full_year", mode: modeFullYear, query: "date_from=2026-09-01", wantErr: "date_from y date_to no se pueden usar con mode=full_year"},
+		{name: "R4f date_to with full_year", mode: modeFullYear, query: "date_to=2026-09-01", wantErr: "date_from y date_to no se pueden usar con mode=full_year"},
+		{name: "R4g quarter_sequence with full_year", mode: modeFullYear, query: "quarter_sequence=1", wantErr: "quarter_sequence y quarter_name no se pueden usar con mode=full_year"},
+		{name: "R4g quarter_name with full_year", mode: modeFullYear, query: "quarter_name=Primer+Trimestre", wantErr: "quarter_sequence y quarter_name no se pueden usar con mode=full_year"},
+		{name: "R4h quarter_sequence with custom", mode: modeCustom, query: "date_from=2026-09-01&date_to=2026-09-05&quarter_sequence=1", wantErr: "quarter_sequence y quarter_name no se pueden usar con mode=custom"},
+		{name: "R4h quarter_name with custom", mode: modeCustom, query: "date_from=2026-09-01&date_to=2026-09-05&quarter_name=Primer+Trimestre", wantErr: "quarter_sequence y quarter_name no se pueden usar con mode=custom"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			q, err := url.ParseQuery(tc.query)
+			if err != nil {
+				t.Fatalf("ParseQuery: %v", err)
+			}
+			err = checkModeParams(tc.mode, q)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected error %q, got nil", tc.wantErr)
+			}
+			if err.Error() != tc.wantErr {
+				t.Fatalf("error: got %q, want %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
+
+// ── T4 — every 400 of the endpoint, with a nil pool (R4 a–l, R2 a/b/g) ───────
+
+func TestExportHandler_RejectsBadParams(t *testing.T) {
+	const base = "institution_id=1&course_ids=1&academic_year_id=1"
+	cases := []struct {
+		name  string
+		query string
+		want  string
+	}{
+		{"R4a no mode", base, "mode debe ser quarter, full_year o custom"},
+		{"R4a empty mode", base + "&mode=", "mode debe ser quarter, full_year o custom"},
+		{"R4b mode=bogus", base + "&mode=bogus", "mode debe ser quarter, full_year o custom"},
+		{"R4b mode=trimester", base + "&mode=trimester", "mode debe ser quarter, full_year o custom"},
+		{"R4c quarter with date_from", base + "&mode=quarter&quarter_sequence=1&date_from=2026-09-01", "date_from y date_to no se pueden usar con mode=quarter"},
+		{"R4c quarter with date_to", base + "&mode=quarter&quarter_sequence=1&date_to=2026-11-30", "date_from y date_to no se pueden usar con mode=quarter"},
+		{"R4d quarter without trimester", base + "&mode=quarter", "quarter_sequence o quarter_name es obligatorio con mode=quarter"},
+		{"R4e quarter_sequence=4", base + "&mode=quarter&quarter_sequence=4", "quarter_sequence debe estar entre 1 y 3"},
+		{"R4e quarter_name=Cuarto", base + "&mode=quarter&quarter_name=Cuarto", "quarter_name no reconocido: Cuarto"},
+		{"R4f full_year with date_from", base + "&mode=full_year&date_from=2026-09-01", "date_from y date_to no se pueden usar con mode=full_year"},
+		{"R4f full_year with date_to", base + "&mode=full_year&date_to=2026-09-01", "date_from y date_to no se pueden usar con mode=full_year"},
+		{"R4g full_year with quarter_sequence", base + "&mode=full_year&quarter_sequence=1", "quarter_sequence y quarter_name no se pueden usar con mode=full_year"},
+		{"R4g full_year with quarter_name", base + "&mode=full_year&quarter_name=Primer+Trimestre", "quarter_sequence y quarter_name no se pueden usar con mode=full_year"},
+		{"R4h custom with quarter_sequence", base + "&mode=custom&date_from=2026-09-01&date_to=2026-09-05&quarter_sequence=1", "quarter_sequence y quarter_name no se pueden usar con mode=custom"},
+		{"R4h custom with quarter_name", base + "&mode=custom&date_from=2026-09-01&date_to=2026-09-05&quarter_name=Primer+Trimestre", "quarter_sequence y quarter_name no se pueden usar con mode=custom"},
+		{"R4i custom without dates", base + "&mode=custom", "Formato de fecha inválido. Use AAAA-MM-DD"},
+		{"R4i custom without date_to", base + "&mode=custom&date_from=2026-09-01", "Formato de fecha inválido. Use AAAA-MM-DD"},
+		{"R4i custom with malformed date", base + "&mode=custom&date_from=01-09-2026&date_to=2026-09-05", "Formato de fecha inválido. Use AAAA-MM-DD"},
+		{"R4j custom reversed range", base + "&mode=custom&date_from=2026-09-05&date_to=2026-09-01", "date_from no puede ser posterior a date_to"},
+		{"R4k quarter_sequence=x", base + "&mode=quarter&quarter_sequence=x", "quarter_sequence inválido: x"},
+		{"R4l missing institution_id", "course_ids=1&academic_year_id=1&mode=quarter&quarter_sequence=1", "institution_id, course_ids y academic_year_id deben ser enteros"},
+		{"R4l course_ids not an integer", "institution_id=1&course_ids=abc&academic_year_id=1&mode=quarter&quarter_sequence=1", "institution_id, course_ids y academic_year_id deben ser enteros"},
+		{"R4l missing academic_year_id", "institution_id=1&course_ids=1&mode=quarter&quarter_sequence=1", "institution_id, course_ids y academic_year_id deben ser enteros"},
+		{"R2a enrollment_ids=abc", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=abc", "enrollment_ids debe ser una lista de enteros positivos"},
+		{"R2a enrollment_ids=1,x", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=1,x", "enrollment_ids debe ser una lista de enteros positivos"},
+		{"R2b enrollment_ids empty", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=", "enrollment_ids debe ser una lista de enteros positivos"},
+		{"R2g enrollment_ids=0", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=0", "enrollment_ids debe ser una lista de enteros positivos"},
+		{"R2g enrollment_ids=-3", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=-3", "enrollment_ids debe ser una lista de enteros positivos"},
+		{"R2g enrollment_ids=5,0", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=5,0", "enrollment_ids debe ser una lista de enteros positivos"},
+	}
+	handler := exportExcelHandler(nil, "plantilla_asistencia.xlsx", t.TempDir())
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/export/excel?"+tc.query, nil)
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status: got %d, want %d (body %q)", rec.Code, http.StatusBadRequest, rec.Body.String())
+			}
+			if got := strings.TrimRight(rec.Body.String(), "\n"); got != tc.want {
+				t.Fatalf("body: got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// ── T5 — filterEnrollments (R1 a/b/e, R3 a/b/c) ─────────────────────────────
+
+// filterCourseData is the R1/R3 fixture: ANA (1), BETO (2), CARLA (3), each
+// with an F, already through visibleCourseData.
+func filterCourseData(from time.Time, withdrawals map[int]*withdrawal) courseData {
+	day := time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC)
+	roster := []rosterStudent{
+		{enrollmentID: 1, studentName: "ANA"},
+		{enrollmentID: 2, studentName: "BETO"},
+		{enrollmentID: 3, studentName: "CARLA"},
+	}
+	records := []absenceRecord{
+		{enrollmentID: 1, date: day, typ: "F"},
+		{enrollmentID: 2, date: day, typ: "F"},
+		{enrollmentID: 3, date: day, typ: "F"},
+	}
+	if withdrawals != nil {
+		for i := range roster {
+			if w := withdrawals[roster[i].enrollmentID]; w != nil {
+				roster[i].withdrawal = w
+			}
+		}
+		for i := range records {
+			if w := withdrawals[records[i].enrollmentID]; w != nil {
+				records[i].withdrawal = w
+			}
+		}
+	}
+	return visibleCourseData(courseData{id: 1, name: "TEST COURSE", roster: roster, records: records}, from)
+}
+
+func TestFilterEnrollments(t *testing.T) {
+	september := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	august := time.Date(2026, 8, 31, 0, 0, 0, 0, time.UTC)
+	withdrawalDate := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name        string
+		cd          courseData
+		keep        map[int]bool
+		wantNames   []string
+		wantNumbers []int
+		wantRecords []string
+	}{
+		{
+			name:        "R1a only BETO",
+			cd:          filterCourseData(september, nil),
+			keep:        map[int]bool{2: true},
+			wantNames:   []string{"BETO"},
+			wantNumbers: []int{2},
+			wantRecords: []string{"2|F|2026-09-15"},
+		},
+		{
+			name:        "R1b ANA and CARLA in roster order",
+			cd:          filterCourseData(september, nil),
+			keep:        map[int]bool{3: true, 1: true},
+			wantNames:   []string{"ANA", "CARLA"},
+			wantNumbers: []int{1, 3},
+			wantRecords: []string{"1|F|2026-09-15", "3|F|2026-09-15"},
+		},
+		{
+			name:        "R1e no filter keeps every visible student",
+			cd:          filterCourseData(september, nil),
+			keep:        nil,
+			wantNames:   []string{"ANA", "BETO", "CARLA"},
+			wantNumbers: []int{1, 2, 3},
+			wantRecords: []string{"1|F|2026-09-15", "2|F|2026-09-15", "3|F|2026-09-15"},
+		},
+		{
+			name: "R3c numbering counts only the visible roster",
+			cd: filterCourseData(september, map[int]*withdrawal{
+				1: withdrawalUntil(withdrawalDate, august),
+			}),
+			keep:        map[int]bool{3: true},
+			wantNames:   []string{"CARLA"},
+			wantNumbers: []int{2},
+			wantRecords: []string{"3|F|2026-09-15"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			inputRosterLen := len(tc.cd.roster)
+			inputRecordsLen := len(tc.cd.records)
+
+			got := filterEnrollments(tc.cd, tc.keep)
+
+			var names []string
+			var numbers []int
+			for _, student := range got.roster {
+				names = append(names, student.studentName)
+				if student.rosterNumber == nil {
+					t.Fatalf("student %q lost its roster number", student.studentName)
+				}
+				numbers = append(numbers, *student.rosterNumber)
+			}
+			if !reflect.DeepEqual(names, tc.wantNames) {
+				t.Fatalf("roster names: got %v, want %v", names, tc.wantNames)
+			}
+			if !reflect.DeepEqual(numbers, tc.wantNumbers) {
+				t.Fatalf("roster numbers: got %v, want %v", numbers, tc.wantNumbers)
+			}
+
+			var labels []string
+			for _, rec := range got.records {
+				labels = append(labels, absenceLabel(rec))
+			}
+			if !reflect.DeepEqual(labels, tc.wantRecords) {
+				t.Fatalf("absences: got %v, want %v", labels, tc.wantRecords)
+			}
+
+			if len(tc.cd.roster) != inputRosterLen || len(tc.cd.records) != inputRecordsLen {
+				t.Fatalf("the input slices were mutated: roster %d->%d, records %d->%d", inputRosterLen, len(tc.cd.roster), inputRecordsLen, len(tc.cd.records))
+			}
+		})
+	}
+}
+
+// ── T6 — the student filter in the written workbook (R1a, R3a) ───────────────
+
+func TestProcessCourse_StudentFilter(t *testing.T) {
+	sheet, dates, cols := probeTemplate(t, 3)
+	day := dates[0]
+	col := cols[0]
+
+	cd := visibleCourseData(courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A", shift: "MAÑANA",
+		roster: []rosterStudent{
+			{enrollmentID: 1, studentName: "ANA"},
+			{enrollmentID: 2, studentName: "BETO"},
+			{enrollmentID: 3, studentName: "CARLA"},
+		},
+		records: []absenceRecord{
+			{enrollmentID: 1, date: day, typ: "F"},
+			{enrollmentID: 2, date: day, typ: "F"},
+			{enrollmentID: 3, date: day, typ: "F"},
+		},
+	}, day)
+	filtered := filterEnrollments(cd, map[int]bool{2: true})
+
+	outputDir := t.TempDir()
+	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, "filter", filtered, sheet, 0, []time.Time{day}, nil)
+	if err != nil {
+		t.Fatalf("processCourse: %v", err)
+	}
+
+	f, err := excelize.OpenFile(p)
+	if err != nil {
+		t.Fatalf("open %s: %v", p, err)
+	}
+	defer f.Close()
+
+	value := func(row, column int) string {
+		t.Helper()
+		ref, _ := excelize.CoordinatesToCellName(column, row)
+		v, err := f.GetCellValue(sheet, ref)
+		if err != nil {
+			t.Fatalf("GetCellValue(%s): %v", ref, err)
+		}
+		return v
+	}
+
+	// R3a — the number is the position in the full visible roster, and the
+	// filtered student is written from the first roster row.
+	if got := value(rosterFirstRow, 1); got != "2" {
+		t.Fatalf("A%d: got %q, want %q", rosterFirstRow, got, "2")
+	}
+	if got := value(rosterFirstRow, 2); got != "BETO" {
+		t.Fatalf("B%d: got %q, want %q", rosterFirstRow, got, "BETO")
+	}
+
+	// No other roster name anywhere in the roster column.
+	for row := rosterFirstRow; row <= rosterLastRow; row++ {
+		name := value(row, 2)
+		if name == "ANA" || name == "CARLA" {
+			t.Fatalf("B%d holds %q, want no other filtered-out student", row, name)
+		}
+		if row > rosterFirstRow && name != "" && !strings.Contains(name, "BETO") {
+			t.Fatalf("B%d holds %q, want it empty or the filtered student only", row, name)
+		}
+	}
+
+	// Only BETO's F is written, with the F style.
+	fRef, _ := excelize.CoordinatesToCellName(col, rosterFirstRow)
+	if got := value(rosterFirstRow, col); got != "F" {
+		t.Fatalf("%s: got %q, want %q", fRef, got, "F")
+	}
+	idx, err := f.GetCellStyle(sheet, fRef)
+	if err != nil {
+		t.Fatalf("GetCellStyle(%s): %v", fRef, err)
+	}
+	style, err := f.GetStyle(idx)
+	if err != nil {
+		t.Fatalf("GetStyle(%d): %v", idx, err)
+	}
+	if len(style.Fill.Color) == 0 || style.Fill.Color[0] != "FFC7CE" {
+		t.Fatalf("%s fill: got %v, want the F fill FFC7CE", fRef, style.Fill.Color)
+	}
+
+	// The rows of ANA and CARLA are gone, so their F cells are not written.
+	for row := rosterFirstRow + 1; row <= rosterLastRow; row++ {
+		if got := value(row, col); got == "F" {
+			t.Fatalf("row %d holds an F in %s, want no absence of a filtered-out student", row, fRef)
+		}
+	}
+}
+
+// ── T7 — rangos por modo (R5, R6, R7) ───────────────────────────────────────
+
+func day(s string) time.Time {
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+func allQuarters() []quarterRange {
+	return []quarterRange{
+		{sequence: 1, start: day("2026-09-01"), end: day("2026-11-30")},
+		{sequence: 2, start: day("2026-12-01"), end: day("2027-02-28")},
+		{sequence: 3, start: day("2027-03-01"), end: day("2027-06-30")},
+	}
+}
+
+func quartersWithout(seqs ...int) []quarterRange {
+	skip := map[int]bool{}
+	for _, s := range seqs {
+		skip[s] = true
+	}
+	var out []quarterRange
+	for _, q := range allQuarters() {
+		if !skip[q.sequence] {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func checkSheetRange(t *testing.T, got sheetRange, wantIndex int, wantFrom, wantTo, wantVisibleFrom string, wantEmpty bool) {
+	t.Helper()
+	if got.index != wantIndex {
+		t.Fatalf("index: got %d, want %d", got.index, wantIndex)
+	}
+	if got.empty != wantEmpty {
+		t.Fatalf("empty: got %v, want %v", got.empty, wantEmpty)
+	}
+	if !got.visibleFrom.Equal(day(wantVisibleFrom)) {
+		t.Fatalf("visibleFrom: got %s, want %s", got.visibleFrom.Format("2006-01-02"), wantVisibleFrom)
+	}
+	if wantEmpty {
+		if got.days != nil {
+			t.Fatalf("an empty sheet must write no attendance data, got %d day(s)", len(got.days))
+		}
+		return
+	}
+	if !got.from.Equal(day(wantFrom)) || !got.to.Equal(day(wantTo)) {
+		t.Fatalf("range: got %s..%s, want %s..%s", got.from.Format("2006-01-02"), got.to.Format("2006-01-02"), wantFrom, wantTo)
+	}
+	if want := businessDays(day(wantFrom), day(wantTo)); len(got.days) != len(want) {
+		t.Fatalf("days: got %d, want %d", len(got.days), len(want))
+	}
+}
+
+func TestQuarterModeRange(t *testing.T) {
+	cases := []struct {
+		name        string
+		quarters    []quarterRange
+		seq         int
+		wantIndex   int
+		wantFrom    string
+		wantTo      string
+		wantVisible string
+		wantErr     string
+	}{
+		{name: "R5a trimester 2", quarters: allQuarters(), seq: 2, wantIndex: 1, wantFrom: "2026-12-01", wantTo: "2027-02-28", wantVisible: "2026-12-01"},
+		{name: "R5b trimester 3", quarters: allQuarters(), seq: 3, wantIndex: 2, wantFrom: "2027-03-01", wantTo: "2027-06-30", wantVisible: "2027-03-01"},
+		{name: "R5c trimester 2 not configured", quarters: quartersWithout(2), seq: 2, wantErr: "El trimestre 2 no tiene fechas configuradas en el año lectivo"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := quarterModeRange(tc.quarters, tc.seq)
+			if tc.wantErr != "" {
+				if err == nil {
+					t.Fatalf("expected error %q, got nil", tc.wantErr)
+				}
+				if err.Error() != tc.wantErr {
+					t.Fatalf("error: got %q, want %q", err.Error(), tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			checkSheetRange(t, got, tc.wantIndex, tc.wantFrom, tc.wantTo, tc.wantVisible, false)
+		})
+	}
+}
+
+func TestFullYearRanges(t *testing.T) {
+	t.Run("R6a the three full trimesters", func(t *testing.T) {
+		sheets, start, end, err := fullYearRanges(allQuarters())
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(sheets) != 3 {
+			t.Fatalf("sheets: got %d, want 3", len(sheets))
+		}
+		checkSheetRange(t, sheets[0], 0, "2026-09-01", "2026-11-30", "2026-09-01", false)
+		checkSheetRange(t, sheets[1], 1, "2026-12-01", "2027-02-28", "2026-12-01", false)
+		checkSheetRange(t, sheets[2], 2, "2027-03-01", "2027-06-30", "2027-03-01", false)
+		if !start.Equal(day("2026-09-01")) || !end.Equal(day("2027-06-30")) {
+			t.Fatalf("year range: got %s..%s, want 2026-09-01..2027-06-30", start.Format("2006-01-02"), end.Format("2006-01-02"))
+		}
+	})
+
+	t.Run("R6b trimester 2 not configured is an empty sheet visible from the year start", func(t *testing.T) {
+		sheets, start, end, err := fullYearRanges(quartersWithout(2))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(sheets) != 3 {
+			t.Fatalf("sheets: got %d, want 3", len(sheets))
+		}
+		checkSheetRange(t, sheets[0], 0, "2026-09-01", "2026-11-30", "2026-09-01", false)
+		checkSheetRange(t, sheets[1], 1, "", "", "2026-09-01", true)
+		checkSheetRange(t, sheets[2], 2, "2027-03-01", "2027-06-30", "2027-03-01", false)
+		if !start.Equal(day("2026-09-01")) || !end.Equal(day("2027-06-30")) {
+			t.Fatalf("year range: got %s..%s", start.Format("2006-01-02"), end.Format("2006-01-02"))
+		}
+	})
+
+	t.Run("R6c trimester 3 not configured ends the year at trimester 2", func(t *testing.T) {
+		sheets, start, end, err := fullYearRanges(quartersWithout(3))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		checkSheetRange(t, sheets[2], 2, "", "", "2026-09-01", true)
+		if !start.Equal(day("2026-09-01")) || !end.Equal(day("2027-02-28")) {
+			t.Fatalf("year range: got %s..%s, want 2026-09-01..2027-02-28", start.Format("2006-01-02"), end.Format("2006-01-02"))
+		}
+	})
+
+	t.Run("R6d no trimester configured", func(t *testing.T) {
+		_, _, _, err := fullYearRanges(nil)
+		want := "El año lectivo no tiene trimestres configurados"
+		if err == nil {
+			t.Fatalf("expected error %q, got nil", want)
+		}
+		if err.Error() != want {
+			t.Fatalf("error: got %q, want %q", err.Error(), want)
+		}
+	})
+}
+
+func TestCustomRanges(t *testing.T) {
+	type wantSheet struct {
+		index    int
+		from, to string
+		visible  string
+	}
+	cases := []struct {
+		name     string
+		quarters []quarterRange
+		from, to string
+		want     []wantSheet
+		wantErr  string
+	}{
+		{
+			name: "R7a across Q1 and Q2", quarters: allQuarters(), from: "2026-10-15", to: "2027-01-20",
+			want: []wantSheet{
+				{index: 0, from: "2026-10-15", to: "2026-11-30", visible: "2026-10-15"},
+				{index: 1, from: "2026-12-01", to: "2027-01-20", visible: "2026-12-01"},
+			},
+		},
+		{
+			name: "R7b inside Q1", quarters: allQuarters(), from: "2026-09-10", to: "2026-09-20",
+			want: []wantSheet{
+				{index: 0, from: "2026-09-10", to: "2026-09-20", visible: "2026-09-10"},
+			},
+		},
+		{
+			name: "R7c the gap between Q1 and Q2 gets no data",
+			quarters: []quarterRange{
+				{sequence: 1, start: day("2026-09-01"), end: day("2026-11-20")},
+				{sequence: 2, start: day("2026-12-01"), end: day("2027-02-28")},
+			},
+			from: "2026-11-15", to: "2026-12-05",
+			want: []wantSheet{
+				{index: 0, from: "2026-11-15", to: "2026-11-20", visible: "2026-11-15"},
+				{index: 1, from: "2026-12-01", to: "2026-12-05", visible: "2026-12-01"},
+			},
+		},
+		{
+			name: "R7d after every quarter", quarters: allQuarters(), from: "2027-07-05", to: "2027-07-20",
+			wantErr: "El rango 2027-07-05 a 2027-07-20 no cruza ningún trimestre configurado",
+		},
+		{
+			name: "R7e starting before Q1", quarters: allQuarters(), from: "2026-08-01", to: "2026-09-05",
+			want: []wantSheet{
+				{index: 0, from: "2026-09-01", to: "2026-09-05", visible: "2026-09-01"},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := customRanges(tc.quarters, day(tc.from), day(tc.to))
+			if tc.wantErr != "" {
+				if err == nil {
+					t.Fatalf("expected error %q, got nil", tc.wantErr)
+				}
+				if err.Error() != tc.wantErr {
+					t.Fatalf("error: got %q, want %q", err.Error(), tc.wantErr)
+				}
+				if got != nil {
+					t.Fatalf("a 422 must produce no sheet, got %d", len(got))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("sheets: got %d, want %d", len(got), len(tc.want))
+			}
+			for i, want := range tc.want {
+				checkSheetRange(t, got[i], want.index, want.from, want.to, want.visible, false)
+			}
+		})
+	}
+}
+
+// ── T8 — curso sin estudiantes (R9) ─────────────────────────────────────────
+
+func TestEmptyCoursesError(t *testing.T) {
+	// hasRows de un curso es el OR de sus hojas: tener fila en una sola hoja
+	// basta para que el curso no esté vacío (R9d).
+	hasRows := func(sheets ...bool) bool {
+		for _, has := range sheets {
+			if has {
+				return true
+			}
+		}
+		return false
+	}
+
+	cases := []struct {
+		name    string
+		names   []string
+		rows    []bool
+		wantErr string
+	}{
+		{name: "every course has rows", names: []string{"10MO A", "10MO B"}, rows: []bool{true, true}},
+		{name: "one empty course", names: []string{"10MO A"}, rows: []bool{false}, wantErr: "El curso 10MO A no tiene estudiantes para exportar"},
+		{name: "one empty among several", names: []string{"10MO A", "10MO B"}, rows: []bool{true, false}, wantErr: "El curso 10MO B no tiene estudiantes para exportar"},
+		{name: "two empty courses keep input order", names: []string{"10MO A", "10MO B"}, rows: []bool{false, false}, wantErr: "Los cursos 10MO A, 10MO B no tienen estudiantes para exportar"},
+		{name: "a course with rows in only one sheet is not empty", names: []string{"10MO A"}, rows: []bool{hasRows(false, false, true)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := emptyCoursesError(tc.names, tc.rows)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected error %q, got nil", tc.wantErr)
+			}
+			if err.Error() != tc.wantErr {
+				t.Fatalf("error: got %q, want %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
+
+// ── T9 — processCourseSheets (R6a/b/e/f, R7a/b, R1c/d) ──────────────────────
+
+func templateSheetNames(t *testing.T) []string {
+	t.Helper()
+	f, err := excelize.OpenFile("plantilla_asistencia.xlsx")
+	if err != nil {
+		t.Fatalf("open plantilla: %v", err)
+	}
+	defer f.Close()
+	return f.GetSheetList()
+}
+
+// probeSheet returns the first n valid (month, day) pairs of one sheet of the
+// template, in monthNames order, with the year fixed to 2026.
+func probeSheet(t *testing.T, sheet string, n int) (dates []time.Time, cols []int) {
+	t.Helper()
+	f, err := excelize.OpenFile("plantilla_asistencia.xlsx")
+	if err != nil {
+		t.Fatalf("open plantilla: %v", err)
+	}
+	defer f.Close()
+	colMap, err := getColumnMap(f, sheet)
+	if err != nil {
+		t.Fatalf("getColumnMap(%s): %v", sheet, err)
+	}
+	for _, month := range monthNames {
+		days, ok := colMap[month]
+		if !ok {
+			continue
+		}
+		for d := 1; d <= 31; d++ {
+			c, ok := days[d]
+			if !ok {
+				continue
+			}
+			mIdx := slices.Index(monthNames, month) + 1
+			dates = append(dates, time.Date(2026, time.Month(mIdx), d, 0, 0, 0, 0, time.UTC))
+			cols = append(cols, c)
+			if len(dates) >= n {
+				return
+			}
+		}
+	}
+	t.Fatalf("probeSheet(%s): only found %d valid date(s), need %d", sheet, len(dates), n)
+	return
+}
+
+// probeSheetMonth returns the first n valid (month, day) pairs of one month of
+// one sheet of the template, with the year fixed to 2026.
+func probeSheetMonth(t *testing.T, sheet, month string, n int) (dates []time.Time, cols []int) {
+	t.Helper()
+	f, err := excelize.OpenFile("plantilla_asistencia.xlsx")
+	if err != nil {
+		t.Fatalf("open plantilla: %v", err)
+	}
+	defer f.Close()
+	colMap, err := getColumnMap(f, sheet)
+	if err != nil {
+		t.Fatalf("getColumnMap(%s): %v", sheet, err)
+	}
+	days, ok := colMap[month]
+	if !ok {
+		t.Fatalf("sheet %s has no %s columns", sheet, month)
+	}
+	mIdx := slices.Index(monthNames, month) + 1
+	for d := 1; d <= 31 && len(dates) < n; d++ {
+		c, ok := days[d]
+		if !ok {
+			continue
+		}
+		dates = append(dates, time.Date(2026, time.Month(mIdx), d, 0, 0, 0, 0, time.UTC))
+		cols = append(cols, c)
+	}
+	if len(dates) < n {
+		t.Fatalf("probeSheetMonth(%s, %s): only found %d valid date(s), need %d", sheet, month, len(dates), n)
+	}
+	return
+}
+
+// sheetsCourseData is the T9 fixture: ANA, BETO, CARLA and a withdrawn DIEGO
+// whose last visible day is the first day of the second sheet, plus one noted
+// F and one noted AT per sheet.
+func sheetsCourseData(days [][]time.Time) courseData {
+	withdrawn := withdrawalUntil(days[1][0], days[1][0])
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A", shift: "MAÑANA",
+		roster: []rosterStudent{
+			{enrollmentID: 1, studentName: "ANA"},
+			{enrollmentID: 2, studentName: "BETO"},
+			{enrollmentID: 3, studentName: "CARLA"},
+			{enrollmentID: 4, studentName: "DIEGO", withdrawal: withdrawn},
+		},
+	}
+	for i := range days {
+		cd.records = append(cd.records,
+			absenceRecord{enrollmentID: 2, date: days[i][0], typ: "F", notes: "falta"},
+			absenceRecord{enrollmentID: 3, date: days[i][1], typ: "AT", notes: "atraso"},
+		)
+	}
+	return cd
+}
+
+func TestProcessCourseSheets(t *testing.T) {
+	names := templateSheetNames(t)
+	if len(names) != 3 {
+		t.Fatalf("template sheets: got %v, want 3 trimester sheets", names)
+	}
+	// Un mes por hoja, en orden cronologico: MAYO, AGOSTO y NOVIEMBRE, que son
+	// los meses que cada hoja del template tiene en su mapa de columnas.
+	sheetMonths := []string{"MAYO", "AGOSTO", "NOVIEMBRE"}
+	days := make([][]time.Time, len(names))
+	for i, name := range names {
+		days[i], _ = probeSheetMonth(t, name, sheetMonths[i], 3)
+	}
+	base := sheetsCourseData(days)
+	signers := []Signer{{Name: "Juan Perez", Title: "Rector", Label: "RECTOR"}}
+
+	sheetData := func(i int, keep map[int]bool) courseData {
+		return filterEnrollments(visibleCourseData(base, days[i][0]), keep)
+	}
+
+	t.Run("R6a every sheet equals processCourse for that trimester", func(t *testing.T) {
+		var sheets []courseSheet
+		for i := range names {
+			sheets = append(sheets, courseSheet{index: i, cd: sheetData(i, nil), days: days[i]})
+		}
+		p, err := processCourseSheets("plantilla_asistencia.xlsx", t.TempDir(), "t9", "full_year", 1, sheets, signers)
+		if err != nil {
+			t.Fatalf("processCourseSheets: %v", err)
+		}
+		f, err := excelize.OpenFile(p)
+		if err != nil {
+			t.Fatalf("open %s: %v", p, err)
+		}
+		defer f.Close()
+		if got := f.GetSheetList(); !reflect.DeepEqual(got, names) {
+			t.Fatalf("sheets: got %v, want %v (template names and order)", got, names)
+		}
+		if got := f.GetActiveSheetIndex(); got != 0 {
+			t.Fatalf("active sheet: got %d, want 0 (file opens on the first sheet)", got)
+		}
+		for i, name := range names {
+			got := dumpSheetCells(t, f, name)
+			single, err := processCourse("plantilla_asistencia.xlsx", t.TempDir(), "t9", sheetData(i, nil), name, i, days[i], signers)
+			if err != nil {
+				t.Fatalf("processCourse(%s): %v", name, err)
+			}
+			sf, err := excelize.OpenFile(single)
+			if err != nil {
+				t.Fatalf("open %s: %v", single, err)
+			}
+			want := dumpSheetCells(t, sf, sf.GetSheetList()[0])
+			sf.Close()
+			if got != want {
+				t.Fatalf("sheet %s differs from the single-trimester export", name)
+			}
+		}
+	})
+
+	t.Run("R6b a sheet without days keeps header, roster and signers but writes no marks or comments", func(t *testing.T) {
+		sheets := []courseSheet{
+			{index: 0, cd: sheetData(0, nil), days: days[0]},
+			{index: 1, cd: sheetData(1, nil), days: nil},
+			{index: 2, cd: sheetData(2, nil), days: days[2]},
+		}
+		p, err := processCourseSheets("plantilla_asistencia.xlsx", t.TempDir(), "t9b", "full_year", 1, sheets, signers)
+		if err != nil {
+			t.Fatalf("processCourseSheets: %v", err)
+		}
+		f, err := excelize.OpenFile(p)
+		if err != nil {
+			t.Fatalf("open %s: %v", p, err)
+		}
+		defer f.Close()
+
+		value := func(sheet, ref string) string {
+			t.Helper()
+			v, err := f.GetCellValue(sheet, ref)
+			if err != nil {
+				t.Fatalf("GetCellValue(%s!%s): %v", sheet, ref, err)
+			}
+			return v
+		}
+
+		if got := value(names[1], "B11"); got != "ANA" {
+			t.Fatalf("roster of the empty sheet: B11 = %q, want ANA", got)
+		}
+		if got := value(names[1], "C9"); got == "" {
+			t.Fatalf("the empty sheet must keep the grade header (C9)")
+		}
+		if got := value(names[1], "B9"); got != "MAÑANA" {
+			t.Fatalf("the empty sheet must keep the shift header (B9), got %q", got)
+		}
+		if got := value(names[1], "BL44"); got != "RECTOR JUAN PEREZ" {
+			t.Fatalf("the empty sheet must keep the signers (BL44), got %q", got)
+		}
+
+		dump := dumpSheetCells(t, f, names[1])
+		for _, line := range strings.Split(strings.TrimRight(dump, "\n"), "\n") {
+			fields := strings.Split(line, "\t")
+			if len(fields) != 4 {
+				continue
+			}
+			if fields[1] == "\"F\"" || fields[1] == "\"AT\"" || fields[1] == "\"J\"" {
+				t.Fatalf("the empty sheet must write no mark, got %s", line)
+			}
+			if fields[3] != "\"\"" {
+				t.Fatalf("the empty sheet must write no comment, got %s", line)
+			}
+		}
+	})
+
+	t.Run("R6e the withdrawn student is listed in sheets 1 and 2 only, and sheet 3 renumbers", func(t *testing.T) {
+		var sheets []courseSheet
+		for i := range names {
+			sheets = append(sheets, courseSheet{index: i, cd: sheetData(i, nil), days: days[i]})
+		}
+		p, err := processCourseSheets("plantilla_asistencia.xlsx", t.TempDir(), "t9c", "full_year", 1, sheets, signers)
+		if err != nil {
+			t.Fatalf("processCourseSheets: %v", err)
+		}
+		f, err := excelize.OpenFile(p)
+		if err != nil {
+			t.Fatalf("open %s: %v", p, err)
+		}
+		defer f.Close()
+
+		cell := func(sheet string, col, row int) string {
+			t.Helper()
+			ref, _ := excelize.CoordinatesToCellName(col, row)
+			v, err := f.GetCellValue(sheet, ref)
+			if err != nil {
+				t.Fatalf("GetCellValue(%s!%s): %v", sheet, ref, err)
+			}
+			return v
+		}
+
+		for _, sheet := range names[:2] {
+			if got := cell(sheet, 2, rosterFirstRow+3); !strings.Contains(got, "DIEGO (RETIRADO") {
+				t.Fatalf("sheet %s must list the withdrawn student, got %q", sheet, got)
+			}
+			if got := cell(sheet, 1, rosterFirstRow+3); got != "4" {
+				t.Fatalf("sheet %s: the withdrawn student keeps number 4, got %q", sheet, got)
+			}
+		}
+		for row := rosterFirstRow; row <= rosterLastRow; row++ {
+			if strings.Contains(cell(names[2], 2, row), "DIEGO") {
+				t.Fatalf("sheet %s must not list the withdrawn student (row %d)", names[2], row)
+			}
+		}
+		for i, want := range []string{"1", "2", "3"} {
+			if got := cell(names[2], 1, rosterFirstRow+i); got != want {
+				t.Fatalf("sheet %s row %d: got %q, want %q (renumbered without the withdrawn student)", names[2], rosterFirstRow+i, got, want)
+			}
+		}
+	})
+
+	t.Run("R7a/R7b a 2-sheet call keeps two sheets and a 1-sheet call keeps one", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			indexes []int
+			want    []string
+		}{
+			{name: "R7a two sheets", indexes: []int{0, 1}, want: names[:2]},
+			{name: "R7b one sheet", indexes: []int{0}, want: names[:1]},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var sheets []courseSheet
+				for _, i := range tc.indexes {
+					sheets = append(sheets, courseSheet{index: i, cd: sheetData(i, nil), days: days[i]})
+				}
+				p, err := processCourseSheets("plantilla_asistencia.xlsx", t.TempDir(), "t9d", "custom", 1, sheets, signers)
+				if err != nil {
+					t.Fatalf("processCourseSheets: %v", err)
+				}
+				f, err := excelize.OpenFile(p)
+				if err != nil {
+					t.Fatalf("open %s: %v", p, err)
+				}
+				defer f.Close()
+				if got := f.GetSheetList(); !reflect.DeepEqual(got, tc.want) {
+					t.Fatalf("sheets: got %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("R6f no external links and unique comment shape ids per sheet", func(t *testing.T) {
+		var sheets []courseSheet
+		for i := range names {
+			sheets = append(sheets, courseSheet{index: i, cd: sheetData(i, nil), days: days[i]})
+		}
+		p, err := processCourseSheets("plantilla_asistencia.xlsx", t.TempDir(), "t9e", "full_year", 1, sheets, signers)
+		if err != nil {
+			t.Fatalf("processCourseSheets: %v", err)
+		}
+		entries, err := readZipEntries(p)
+		if err != nil {
+			t.Fatalf("readZipEntries: %v", err)
+		}
+		for _, e := range entries {
+			if strings.HasPrefix(e.name, "xl/externalLinks") {
+				t.Fatalf("the file must not keep an external links part, found %s", e.name)
+			}
+		}
+		vmls := 0
+		for _, e := range entries {
+			if !strings.HasPrefix(e.name, "xl/drawings/vmlDrawing") || !strings.HasSuffix(e.name, ".vml") {
+				continue
+			}
+			vmls++
+			seen := map[string]bool{}
+			for _, id := range reVMLShapeID.FindAll(e.content, -1) {
+				if seen[string(id)] {
+					t.Fatalf("%s has a duplicate shape id %s", e.name, id)
+				}
+				seen[string(id)] = true
+			}
+		}
+		if vmls != len(names) {
+			t.Fatalf("vmlDrawing parts: got %d, want one per sheet (%d)", vmls, len(names))
+		}
+	})
+
+	t.Run("R1c/R1d the filter writes only the filtered student, and one withdrawn before the third trimester only in sheets 1 and 2", func(t *testing.T) {
+		keep := map[int]bool{4: true}
+		var sheets []courseSheet
+		for i := range names {
+			sheets = append(sheets, courseSheet{index: i, cd: sheetData(i, keep), days: days[i]})
+		}
+		p, err := processCourseSheets("plantilla_asistencia.xlsx", t.TempDir(), "t9f", "full_year", 1, sheets, signers)
+		if err != nil {
+			t.Fatalf("processCourseSheets: %v", err)
+		}
+		f, err := excelize.OpenFile(p)
+		if err != nil {
+			t.Fatalf("open %s: %v", p, err)
+		}
+		defer f.Close()
+
+		cell := func(sheet string, col, row int) string {
+			t.Helper()
+			ref, _ := excelize.CoordinatesToCellName(col, row)
+			v, err := f.GetCellValue(sheet, ref)
+			if err != nil {
+				t.Fatalf("GetCellValue(%s!%s): %v", sheet, ref, err)
+			}
+			return v
+		}
+
+		for _, sheet := range names[:2] {
+			if got := cell(sheet, 2, rosterFirstRow); !strings.Contains(got, "DIEGO") {
+				t.Fatalf("sheet %s must list the filtered student in row 11, got %q", sheet, got)
+			}
+		}
+		for row := rosterFirstRow; row <= rosterLastRow; row++ {
+			if got := cell(names[2], 2, row); got != "" {
+				t.Fatalf("sheet %s row %d must be empty (the filtered student is not visible), got %q", names[2], row, got)
+			}
+		}
+		for _, sheet := range names {
+			for row := rosterFirstRow; row <= rosterLastRow; row++ {
+				got := cell(sheet, 2, row)
+				if got != "" && !strings.Contains(got, "DIEGO") {
+					t.Fatalf("sheet %s row %d holds %q, want only the filtered student", sheet, row, got)
+				}
+			}
+		}
+	})
+}
+
+// ── T10 — nombres de entradas y zip (R8c/d/e) ───────────────────────────────
+
+func TestUniqueEntryNames(t *testing.T) {
+	cases := []struct {
+		name  string
+		input []string
+		want  []string
+	}{
+		{name: "no repeats stay unchanged", input: []string{"a.xlsx", "b.xlsx"}, want: []string{"a.xlsx", "b.xlsx"}},
+		{name: "three repeats", input: []string{"X.xlsx", "X.xlsx", "X.xlsx"}, want: []string{"X.xlsx", "X_2.xlsx", "X_3.xlsx"}},
+		{name: "two different names and a repeat", input: []string{"X.xlsx", "Y.xlsx", "X.xlsx"}, want: []string{"X.xlsx", "Y.xlsx", "X_2.xlsx"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := uniqueEntryNames(tc.input); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("names: got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWriteZip(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first.xlsx")
+	second := filepath.Join(dir, "second.xlsx")
+	if err := os.WriteFile(first, []byte("contenido uno"), 0o644); err != nil {
+		t.Fatalf("write first: %v", err)
+	}
+	if err := os.WriteFile(second, []byte("contenido dos"), 0o644); err != nil {
+		t.Fatalf("write second: %v", err)
+	}
+
+	dst := filepath.Join(dir, "out.zip")
+	if err := writeZip(dst, []string{first, second}, []string{"uno.xlsx", "dos.xlsx"}); err != nil {
+		t.Fatalf("writeZip: %v", err)
+	}
+
+	r, err := zip.OpenReader(dst)
+	if err != nil {
+		t.Fatalf("zip.OpenReader: %v", err)
+	}
+	defer r.Close()
+	if len(r.File) != 2 {
+		t.Fatalf("entries: got %d, want 2", len(r.File))
+	}
+	wantNames := []string{"uno.xlsx", "dos.xlsx"}
+	wantContent := [][]byte{[]byte("contenido uno"), []byte("contenido dos")}
+	for i, f := range r.File {
+		if f.Name != wantNames[i] {
+			t.Fatalf("entry %d: got %q, want %q (entries follow the input order)", i, f.Name, wantNames[i])
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open entry %s: %v", f.Name, err)
+		}
+		content, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatalf("read entry %s: %v", f.Name, err)
+		}
+		if !bytes.Equal(content, wantContent[i]) {
+			t.Fatalf("entry %s: got %q, want %q", f.Name, content, wantContent[i])
+		}
+	}
+}
+
+// R8f / T11: a failing writeZip leaves no partial zip behind.
+func TestWriteZip_RemovesDstOnError(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first.xlsx")
+	if err := os.WriteFile(first, []byte("contenido uno"), 0o644); err != nil {
+		t.Fatalf("write first: %v", err)
+	}
+	dst := filepath.Join(dir, "temp_custom_x.zip")
+	missing := filepath.Join(dir, "no_existe.xlsx")
+	if err := writeZip(dst, []string{first, missing}, []string{"uno.xlsx", "dos.xlsx"}); err == nil {
+		t.Fatalf("writeZip with a missing source: got nil error, want error")
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatalf("zip after failed writeZip: stat err = %v, want not-exist (partial zip left in OUTPUT_DIR)", err)
 	}
 }

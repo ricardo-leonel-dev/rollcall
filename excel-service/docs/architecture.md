@@ -50,19 +50,29 @@
 ## Data Flow
 
 ```
-GET /export/excel?institution_id=&course_ids=&academic_year_id=
-    &date_from=&date_to=&signers=
-  -> exportExcelHandler: parse + validate query params
-  -> per course_id: query Postgres (courses, roster, absence records)
-  -> per course: excelize.OpenFile(plantillaPath) -> getColumnMap locates
-     month/day columns by scanning the template's header rows -> the roster
-     and the absences are joined by enrollment id, so each student is written
-     straight into its own row -> write attendance cells -> SaveAs a temp
-     .xlsx in OUTPUT_DIR
-  -> if multiple courses: mergeWorkbooks combines them into one file
+GET /export/excel?institution_id=&course_ids=&academic_year_id=&mode=
+    [&quarter_sequence=|&quarter_name=]   (mode=quarter)
+    [&date_from=&date_to=]                (mode=custom)
+    [&enrollment_ids=][&signers=]
+  -> exportExcelHandler: parse + validate query params; mode is required
+     (quarter | full_year | custom) and each mode rejects the others' params
+  -> enrollment_ids (optional): deduped, validated against the institution,
+     academic year and requested courses (404 if any doesn't belong)
+  -> load the year's quarters -> resolve per-mode sheet ranges
+     (422 if the trimester isn't configured / the range crosses none)
+  -> per course_id: query Postgres (courses, roster, absence records),
+     filtered to enrollment_ids when present; 422 if a course ends up with
+     no students to export
+  -> mode=quarter: processCourse fills the trimester's sheet -> temp .xlsx;
+     multiple courses -> mergeWorkbooks into one file (unchanged path)
+  -> mode=full_year | custom (export_modes.go): processCourseSheets fills one
+     sheet per trimester (full_year: all 3, empty when not configured;
+     custom: only the trimesters the range crosses, clipped to it)
+     -> 1 course: serve the .xlsx; n courses: writeZip -> application/zip
+        with one entry per course in course_ids order
   -> stripExternalLinks (avoids Excel's "update links" prompt on open)
   -> http.ServeFile with Content-Disposition: attachment
-  -> defer: remove all temp files
+  -> defer: remove every temp .xlsx and the zip
 ```
 
 This service has no other write path — it does not mutate application data
