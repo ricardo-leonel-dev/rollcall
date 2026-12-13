@@ -29,6 +29,7 @@
 | Queue/Worker pair | `<domain>.queue.ts` defines `Queue` + job data type; `<domain>.worker.ts` defines the matching `Worker` | `voice-absence.queue.ts` / `voice-absence.worker.ts` |
 | Permission resource const | Single-letter `const R = '<resource>'` at the top of a controller, reused in every `requirePermission(R, action)` call — used in 12/20 controllers, typically ones with 2+ checks against the same resource | `const R = 'students'` |
 | Thrown HTTP error | `Object.assign(new Error('<message>'), { status: <code> })` | `throw Object.assign(new Error('Student not found'), { status: 404 })` |
+| Schema file | `src/schemas/<resource>.schema.ts`, exports the zod schemas and the types inferred from them | `withdrawal-reason.schema.ts` → `withdrawalReasonCreate`, `WithdrawalReasonCreate` |
 
 ## File Structure
 
@@ -73,6 +74,46 @@ their first use.
   don't put sensitive internals in a plain `throw new Error(...)` message
   destined for an unexpected-error path; give it a `status` if it's an
   expected, user-facing condition.
+
+## Request Validation
+
+Every new endpoint validates its request with zod before the handler runs.
+`validate(schemas)` (`middleware/validate.middleware.ts`) parses the parts it is
+given, in the fixed order `params`, `query`, `body`, and writes the parsed output back
+onto the request; a part it is not given is left untouched.
+
+- Declare it on the route, after the permission check:
+  `router.post('/', requirePermission(R, 'create'), validate({ body: reasonCreate }), handler)`.
+- The schemas live in `src/schemas/<resource>.schema.ts` and export the types inferred
+  from them (`z.infer`); the service takes those types, and the handler casts
+  `req.body` to them. The service keeps no copy of the rules.
+- Every field sets its own Spanish message with `{ error: '...' }` — no zod default
+  (English) message reaches a user. The root object of a body schema uses
+  `BODY_NOT_OBJECT` (`'El cuerpo de la solicitud debe ser un objeto JSON'`).
+  Shared builders live in `src/schemas/common.schema.ts`.
+- Unknown keys are stripped; transforms (`.trim()`, `z.coerce`) are applied to
+  what the handler reads.
+
+A request that fails validation answers 400 with `{ error, issues }`, built by
+`errorMiddleware` (the middleware itself never touches `res`):
+
+```json
+{
+  "error": "El nombre del motivo no puede estar vacío",
+  "issues": [
+    { "location": "body", "path": "name", "message": "El nombre del motivo no puede estar vacío" },
+    { "location": "body", "path": "severity", "message": "severity debe ser uno de: low, medium, high" }
+  ]
+}
+```
+
+- `error` is the first issue's message — the string every frontend screen shows
+  (`err.error.error`).
+- `issues` lists every failure: `location` is `params`, `query` or
+  `body`, `path` is the zod path joined with `.` (`''` when the whole
+  part is wrong).
+- A 400 thrown by a service still answers `{ error }` only; it gains `issues` when
+  its controller migrates.
 
 ## Transactions and Locking
 

@@ -34,6 +34,9 @@
    - `entities/*.ts` — TypeORM `@Entity` classes, one per DB table. DB
      columns are `snake_case` (`@Column({ name: 'id_number' })`), TS
      properties are `camelCase`.
+   - `schemas/*.schema.ts` — zod schemas plus the types inferred from
+     them (`z.infer`), imported by controllers (which declare
+     `validate({ body })`) and by services (which take the parsed types).
    - Cross-cutting: `middleware/` (auth, institution-scoping, permission
      checks, error mapping — see below), `queues/` + `workers/` (BullMQ
      background jobs), `data-source.ts` (the single `AppDataSource`),
@@ -56,10 +59,8 @@
    nómina spreadsheets — **not** for generating reports; that's
    `excel-service`'s job, called over HTTP), `pino` + `pino-http` for
    structured logging (`src/logger.ts`, one log line per request with its
-   id; JSON in production, `pino-pretty` outside production). `class-validator`/`class-transformer` are in
-   `package.json` but currently unused in `src/` — don't assume they're
-   wired into request validation; there isn't a validation-decorator layer
-   today. In production the built app runs under `pm2-runtime ... -i max`
+   id; JSON in production, `pino-pretty` outside production). `zod` for request validation, applied through
+   `middleware/validate.middleware.ts`. In production the built app runs under `pm2-runtime ... -i max`
    (Node cluster mode, one process per CPU core).
 3. **Error handling.** Centralized in `middleware/error.middleware.ts`.
    Throw errors, don't handle-and-respond inline in a service: the
