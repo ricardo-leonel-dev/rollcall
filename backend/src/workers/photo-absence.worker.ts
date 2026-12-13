@@ -2,6 +2,7 @@ import { Worker } from 'bullmq';
 import { connectionOptions, PhotoAbsenceJobData } from '../queues/photo-absence.queue';
 import { parsePhotoAbsence, PhotoAbsencePreview } from '../services/ai.service';
 import { AppDataSource } from '../data-source';
+import { logger } from '../logger';
 
 type JobName = 'parse';
 
@@ -35,7 +36,7 @@ async function saveLog(params: {
       ],
     );
   } catch (err: any) {
-    console.error('[worker] error guardando log de foto:', err.message);
+    logger.error({ err }, '[worker] error guardando log de foto');
   }
 }
 
@@ -57,7 +58,7 @@ export function startPhotoAbsenceWorker(): void {
   );
 
   worker.on('failed', async (job, err) => {
-    console.error(`[worker] photo job ${job?.id} falló:`, err.message);
+    logger.error({ err, jobId: job?.id }, '[worker] photo job falló');
     if (job) {
       await saveLog({
         jobId: job.id!,
@@ -69,5 +70,5 @@ export function startPhotoAbsenceWorker(): void {
     }
   });
 
-  console.log('[worker] photo-absence iniciado (concurrency: 2)');
+  logger.info('[worker] photo-absence iniciado (concurrency: 2)');
 }

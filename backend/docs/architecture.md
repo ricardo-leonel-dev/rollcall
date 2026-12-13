@@ -54,7 +54,9 @@
    for background jobs, `jsonwebtoken` + `bcrypt` for auth, `multer` for
    uploads, `exceljs` (only in `import.service.ts`, for reading uploaded
    nómina spreadsheets — **not** for generating reports; that's
-   `excel-service`'s job, called over HTTP). `class-validator`/`class-transformer` are in
+   `excel-service`'s job, called over HTTP), `pino` + `pino-http` for
+   structured logging (`src/logger.ts`, one log line per request with its
+   id; JSON in production, `pino-pretty` outside production). `class-validator`/`class-transformer` are in
    `package.json` but currently unused in `src/` — don't assume they're
    wired into request validation; there isn't a validation-decorator layer
    today. In production the built app runs under `pm2-runtime ... -i max`
