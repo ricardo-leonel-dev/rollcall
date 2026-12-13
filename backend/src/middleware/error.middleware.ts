@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import type { Logger } from 'pino';
 import { logger } from '../logger';
+import { RequestValidationError } from './validate.middleware';
 
 interface HttpError extends Error {
   status?: number;
@@ -10,6 +11,11 @@ interface HttpError extends Error {
 
 export function errorMiddleware(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   if (res.headersSent) return;
+
+  if (err instanceof RequestValidationError) {
+    res.status(400).json({ error: err.message, issues: err.issues });
+    return;
+  }
 
   // Client dropped the connection mid-upload (network drop, user navigated away, proxy timeout)
   if (err instanceof Error && err.message === 'Unexpected end of form' && 'storageErrors' in err) {

@@ -1,10 +1,9 @@
 import { EntityManager, IsNull } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { WithdrawalReason } from '../entities/WithdrawalReason';
+import { WithdrawalReasonCreate, WithdrawalReasonUpdate } from '../schemas/withdrawal-reason.schema';
 
 const repo = () => AppDataSource.getRepository(WithdrawalReason);
-
-const MAX_NAME_LENGTH = 150;
 
 // Keep this list identical to the one seeded by
 // postgres/26_withdrawal_reasons.sql (a test compares them).
@@ -26,21 +25,6 @@ export async function seedDefaults(manager: EntityManager, institutionId: number
       reasonRepo.create({ institutionId, name, description: null, isActive: true }),
     ),
   );
-}
-
-function assertValidName(name: unknown): string {
-  if (typeof name !== 'string' || !name.trim()) {
-    throw Object.assign(new Error('El nombre del motivo no puede estar vacío'), { status: 400 });
-  }
-  const trimmed = name.trim();
-  if (trimmed.length > MAX_NAME_LENGTH) {
-    throw Object.assign(new Error(`El nombre no puede superar ${MAX_NAME_LENGTH} caracteres`), { status: 400 });
-  }
-  return trimmed;
-}
-
-function normalizeDescription(description: unknown): string | null {
-  return typeof description === 'string' && description.trim() ? description.trim() : null;
 }
 
 async function findOwned(institutionId: number, id: number): Promise<WithdrawalReason> {
@@ -68,12 +52,12 @@ export async function findAll(institutionId: number, _courseIds: number[] | null
 export async function create(
   institutionId: number,
   _courseIds: number[] | null,
-  data: { name?: unknown; description?: unknown },
+  data: WithdrawalReasonCreate,
 ): Promise<WithdrawalReason> {
   const r = repo().create({
     institutionId,
-    name: assertValidName(data.name),
-    description: normalizeDescription(data.description),
+    name: data.name,
+    description: data.description,
     isActive: true,
   });
   return repo().save(r);
@@ -83,11 +67,11 @@ export async function update(
   institutionId: number,
   _courseIds: number[] | null,
   id: number,
-  data: { name?: unknown; description?: unknown },
+  data: WithdrawalReasonUpdate,
 ): Promise<WithdrawalReason> {
   const r = await findOwned(institutionId, id);
-  if (data.name !== undefined) r.name = assertValidName(data.name);
-  if (data.description !== undefined) r.description = normalizeDescription(data.description);
+  if (data.name !== undefined) r.name = data.name;
+  if (data.description !== undefined) r.description = data.description;
   return repo().save(r);
 }
 
