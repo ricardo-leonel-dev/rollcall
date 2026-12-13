@@ -35,13 +35,13 @@ export type StudentDetailResult = { action: 'edit'; enrollment: Enrollment | nul
         display: flex;
         align-items: center;
         justify-content: center;
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 22px;
         font-weight: 600;
         margin-bottom: 12px;
       }
       .detail-name {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 17px;
         font-weight: 600;
         color: var(--ink);

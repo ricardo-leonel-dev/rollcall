@@ -110,7 +110,7 @@ import { AuthService } from '../../../core/services/auth.service';
         color: white;
       }
       h2 {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         color: var(--ink);
         font-size: 26px;
         font-weight: 600;
@@ -289,7 +289,7 @@ import { AuthService } from '../../../core/services/auth.service';
           <div class="field-wrap">
             <mat-form-field appearance="outline">
               <mat-label>Usuario</mat-label>
-              <mat-icon matPrefix style="color:#94a3b8;margin-right:4px">person_outline</mat-icon>
+              <mat-icon matPrefix style="color:#94a3b8;margin-right:4px">person</mat-icon>
               <input
                 matInput
                 [(ngModel)]="username"
@@ -302,7 +302,7 @@ import { AuthService } from '../../../core/services/auth.service';
           <div class="field-wrap">
             <mat-form-field appearance="outline">
               <mat-label>Contraseña</mat-label>
-              <mat-icon matPrefix style="color:#94a3b8;margin-right:4px">lock_outline</mat-icon>
+              <mat-icon matPrefix style="color:#94a3b8;margin-right:4px">lock</mat-icon>
               <input
                 matInput
                 [(ngModel)]="password"

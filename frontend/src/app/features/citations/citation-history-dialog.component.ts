@@ -32,7 +32,7 @@ export interface CitationHistoryDialogData {
         color: var(--muted-strong);
       }
       .title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 18px;
         font-weight: 700;
         color: var(--ink);

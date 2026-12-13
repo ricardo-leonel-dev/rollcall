@@ -82,7 +82,7 @@ let nextLocalId = 1;
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 11px;
         font-weight: 700;
         color: var(--paper);
@@ -115,7 +115,7 @@ let nextLocalId = 1;
         margin-bottom: 12px;
       }
       .quarter-ordinal {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-weight: 700;
         font-size: 20px;
         color: var(--accent);
@@ -123,7 +123,7 @@ let nextLocalId = 1;
         flex-shrink: 0;
       }
       .quarter-title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 15px;
         font-weight: 700;
         color: var(--ink);
@@ -169,7 +169,7 @@ let nextLocalId = 1;
     `,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">
       Configurar períodos
       <span style="font-size:13px;color:var(--muted-strong);font-weight:500;margin-left:8px">
         {{ data.academicYear.name }}
@@ -200,7 +200,7 @@ let nextLocalId = 1;
             <span class="quarter-ordinal">{{ formatOrdinal(draft, i) }}</span>
             @if (failingDraftId() === draft.localId && !draft.deleted) {
               <span class="quarter-server-tag" title="Esta fila fue rechazada por el servidor">
-                <mat-icon>error_outline</mat-icon>
+                <mat-icon>error</mat-icon>
                 Error del servidor
               </span>
             }
@@ -212,7 +212,7 @@ let nextLocalId = 1;
               title="Quitar"
               (click)="markDeleted(draft)"
             >
-              <mat-icon>delete_outline</mat-icon>
+              <mat-icon>delete</mat-icon>
             </button>
           </div>
           <div class="quarter-card-body">
@@ -263,7 +263,7 @@ let nextLocalId = 1;
             @if (validationErrors().get(draft.localId); as err) {
               @if (!draft.deleted) {
                 <div class="invalid-msg">
-                  <mat-icon style="font-size:16px;width:16px;height:16px">error_outline</mat-icon>
+                  <mat-icon style="font-size:16px;width:16px;height:16px">error</mat-icon>
                   {{ err }}
                 </div>
               }

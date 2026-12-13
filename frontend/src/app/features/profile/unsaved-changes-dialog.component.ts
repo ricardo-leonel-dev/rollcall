@@ -38,7 +38,7 @@ import { MatIconModule } from '@angular/material/icon';
         height: 22px;
       }
       .title {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 18px;
         font-weight: 700;
         color: var(--ink);
@@ -64,7 +64,7 @@ import { MatIconModule } from '@angular/material/icon';
     <div class="wrap">
       <div class="head">
         <div class="icon-circle">
-          <mat-icon>warning_amber</mat-icon>
+          <mat-icon>warning</mat-icon>
         </div>
         <div>
           <h2 class="title">Tienes cambios sin guardar</h2>

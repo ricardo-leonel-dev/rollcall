@@ -63,7 +63,7 @@ import { CitationDialogComponent } from './citation-dialog.component';
         border: none;
         outline: none;
         background: transparent;
-        font-family: Nunito, sans-serif;
+        font-family: var(--font-sans);
         font-size: 13px;
         color: var(--ink-soft);
         width: 150px;
@@ -286,7 +286,7 @@ import { CitationDialogComponent } from './citation-dialog.component';
                         (click)="deleteCitation(row)"
                         matTooltip="Eliminar"
                       >
-                        <mat-icon>delete_outline</mat-icon>
+                        <mat-icon>delete</mat-icon>
                       </button>
                     }
                     <button
@@ -294,7 +294,7 @@ import { CitationDialogComponent } from './citation-dialog.component';
                       (click)="onAddCitation(row)"
                       matTooltip="Agregar citación"
                     >
-                      <mat-icon>add_circle_outline</mat-icon>
+                      <mat-icon>add_circle</mat-icon>
                     </button>
                     <button mat-icon-button [matMenuTriggerFor]="rowMenu" matTooltip="Más acciones">
                       <mat-icon>more_vert</mat-icon>

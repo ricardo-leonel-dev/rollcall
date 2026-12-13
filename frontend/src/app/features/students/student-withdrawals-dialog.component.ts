@@ -48,7 +48,7 @@ export interface StudentWithdrawalsDialogData {
         gap: 12px;
       }
       .entry-date {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-weight: 700;
         font-size: 15px;
         color: var(--ink);
@@ -82,9 +82,7 @@ export interface StudentWithdrawalsDialogData {
     `,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
-      Retiros de {{ data.studentName }}
-    </h2>
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">Retiros de {{ data.studentName }}</h2>
     <mat-dialog-content>
       @if (loading()) {
         <div class="spinner-center" style="padding:40px 0"><div class="spinner"></div></div>

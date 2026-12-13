@@ -220,7 +220,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
         border-right: none;
       }
       .timeline-segment-name {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 11px;
         font-weight: 700;
         color: var(--ink);
@@ -245,7 +245,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
         transform: translateX(-50%);
         background: var(--ink);
         color: var(--paper);
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 9px;
         font-weight: 800;
         letter-spacing: 0.08em;
@@ -254,7 +254,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
         white-space: nowrap;
       }
       .period-chip-empty {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-weight: 400;
         font-size: 12px;
         color: var(--muted-strong);
@@ -344,7 +344,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
         background: var(--border);
       }
       .users-folio-text {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 11px;
         font-weight: 600;
         letter-spacing: 0.06em;
@@ -393,7 +393,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
       .courses-folio-text,
       .citation-reasons-folio-text,
       .withdrawal-reasons-folio-text {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 11px;
         font-weight: 600;
         letter-spacing: 0.06em;
@@ -427,7 +427,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
         min-height: 24px;
       }
       .inst-stats {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 12px;
         color: var(--muted-strong);
         margin-top: 2px;
@@ -609,7 +609,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                   style="color:#b91c1c"
                   (click)="deactivateInstitution(inst.id)"
                 >
-                  <mat-icon>delete_outline</mat-icon>
+                  <mat-icon>delete</mat-icon>
                 </button>
               </div>
             </div>
@@ -716,7 +716,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                     aria-label="Eliminar año lectivo"
                     (click)="deleteYear(y.id)"
                   >
-                    <mat-icon>delete_outline</mat-icon>
+                    <mat-icon>delete</mat-icon>
                   </button>
                 }
               </div>
@@ -785,7 +785,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                           aria-label="Eliminar curso"
                           (click)="deleteCourse(c.id)"
                         >
-                          <mat-icon>delete_outline</mat-icon>
+                          <mat-icon>delete</mat-icon>
                         </button>
                       }
                     </td>
@@ -821,7 +821,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                       aria-label="Eliminar curso"
                       (click)="deleteCourse(c.id)"
                     >
-                      <mat-icon>delete_outline</mat-icon>
+                      <mat-icon>delete</mat-icon>
                     </button>
                   }
                 </div>
@@ -887,7 +887,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                         style="color:#b91c1c"
                         (click)="deleteCitationReason(r.id)"
                       >
-                        <mat-icon>delete_outline</mat-icon>
+                        <mat-icon>delete</mat-icon>
                       </button>
                     </td>
                   </tr>
@@ -922,7 +922,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                     style="color:#b91c1c"
                     (click)="deleteCitationReason(r.id)"
                   >
-                    <mat-icon>delete_outline</mat-icon>
+                    <mat-icon>delete</mat-icon>
                   </button>
                 </div>
               </div>
@@ -990,7 +990,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                               aria-label="Eliminar motivo"
                               (click)="deleteWithdrawalReason(r.id)"
                             >
-                              <mat-icon>delete_outline</mat-icon>
+                              <mat-icon>delete</mat-icon>
                             </button>
                           }
                         </td>
@@ -1027,7 +1027,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                         aria-label="Eliminar motivo"
                         (click)="deleteWithdrawalReason(r.id)"
                       >
-                        <mat-icon>delete_outline</mat-icon>
+                        <mat-icon>delete</mat-icon>
                       </button>
                     }
                   </div>
@@ -1168,7 +1168,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                           title="Eliminar"
                           (click)="deleteUser(u.id)"
                         >
-                          <mat-icon>delete_outline</mat-icon>
+                          <mat-icon>delete</mat-icon>
                         </button>
                       </div>
                     </td>
@@ -1246,7 +1246,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                     </button>
                   }
                   <button mat-icon-button style="color:#b91c1c" (click)="deleteUser(u.id)">
-                    <mat-icon>delete_outline</mat-icon>
+                    <mat-icon>delete</mat-icon>
                   </button>
                 </div>
               </div>
@@ -1397,7 +1397,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
                   <div
-                    style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)"
+                    style="font-family:var(--font-sans);font-size:20px;font-weight:600;color:var(--ink)"
                   >
                     {{ result.coursesProcessed }}
                   </div>
@@ -1405,7 +1405,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
                   <div
-                    style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)"
+                    style="font-family:var(--font-sans);font-size:20px;font-weight:600;color:var(--ink)"
                   >
                     {{ result.studentsCreated }}
                   </div>
@@ -1413,7 +1413,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
                   <div
-                    style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)"
+                    style="font-family:var(--font-sans);font-size:20px;font-weight:600;color:var(--ink)"
                   >
                     {{ result.studentsUpdated }}
                   </div>
@@ -1421,7 +1421,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
                   <div
-                    style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)"
+                    style="font-family:var(--font-sans);font-size:20px;font-weight:600;color:var(--ink)"
                   >
                     {{ result.enrollmentsCreated }}
                   </div>
@@ -1429,7 +1429,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
                   <div
-                    style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)"
+                    style="font-family:var(--font-sans);font-size:20px;font-weight:600;color:var(--ink)"
                   >
                     {{ result.enrollmentsUpdated }}
                   </div>
@@ -1439,7 +1439,7 @@ export const ADMIN_TAB_TITLE: Record<string, string> = {
                 </div>
                 <div style="background:var(--paper);border-radius:8px;padding:10px 14px">
                   <div
-                    style="font-family:'Nunito',sans-serif;font-size:20px;font-weight:600;color:var(--ink)"
+                    style="font-family:var(--font-sans);font-size:20px;font-weight:600;color:var(--ink)"
                   >
                     {{ result.guardiansUpdated }}
                   </div>
@@ -1756,7 +1756,7 @@ export class AdminComponent implements OnInit {
             message: `Rango propuesto del año lectivo: ${proposedRange}\n\nTrimestres afectados:\n${detail}\n\nSi continúas, el año lectivo se guardará con las nuevas fechas y se abrirá la ventana para ajustar los trimestres.`,
             confirmLabel: 'Ajustar trimestres',
             severity: 'primary',
-            icon: 'warning_amber',
+            icon: 'warning',
           },
         })
         .afterClosed(),

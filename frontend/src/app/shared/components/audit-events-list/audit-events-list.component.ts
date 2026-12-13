@@ -26,7 +26,7 @@ import { auditEventMeta } from '../../utils/timeline-meta.util';
       <div class="spinner-center"><div class="spinner"></div></div>
     } @else if (state() === 'error') {
       <div class="audit-error">
-        <mat-icon class="audit-error-icon">error_outline</mat-icon>
+        <mat-icon class="audit-error-icon">error</mat-icon>
         <div class="audit-error-text">{{ error() }}</div>
         @if (canRetry()) {
           <button mat-stroked-button (click)="retry.emit()">
@@ -37,7 +37,7 @@ import { auditEventMeta } from '../../utils/timeline-meta.util';
       </div>
     } @else if (state() === 'empty') {
       <div class="empty-state">
-        <mat-icon class="material-icons-round">policy</mat-icon>
+        <mat-icon class="material-symbols-rounded">policy</mat-icon>
         <div>{{ emptyText() }}</div>
       </div>
     } @else {
@@ -94,7 +94,7 @@ import { auditEventMeta } from '../../utils/timeline-meta.util';
 
       @if (error(); as message) {
         <div class="audit-page-error">
-          <mat-icon>error_outline</mat-icon>
+          <mat-icon>error</mat-icon>
           <span>{{ message }}</span>
           <button mat-button (click)="retry.emit()">Reintentar</button>
         </div>

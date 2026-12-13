@@ -78,12 +78,12 @@ const AUDIT_PAGE_SIZE = 50;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 20px;
         font-weight: 600;
       }
       .dlg-name {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 17px;
         font-weight: 600;
         color: var(--ink);
@@ -122,7 +122,7 @@ const AUDIT_PAGE_SIZE = 50;
         justify-content: center;
       }
       .summary-total {
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 20px;
         font-weight: 700;
         color: var(--ink);

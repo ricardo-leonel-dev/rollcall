@@ -129,7 +129,7 @@ export const SECTIONS: SectionItem[] = [
       },
       {
         route: '/admin',
-        icon: 'class',
+        icon: 'menu_book',
         label: 'Cursos',
         moduleKey: 'admin',
         queryParams: { tab: 'courses' },

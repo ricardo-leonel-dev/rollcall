@@ -21,7 +21,7 @@ bootstrapApplication(AppComponent, {
     provideNativeDateAdapter(),
     { provide: MAT_DATE_LOCALE, useValue: 'es' },
     provideAppInitializer(() => {
-      inject(MatIconRegistry).setDefaultFontSetClass('material-icons-round');
+      inject(MatIconRegistry).setDefaultFontSetClass('material-symbols-rounded');
     }),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),

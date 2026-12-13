@@ -15,7 +15,7 @@ import { QuarterContextService } from '../../../core/services/quarter-context.se
       .quarter-selector-placeholder,
       .quarter-selector-note {
         color: var(--muted-strong);
-        font-family: 'Nunito', sans-serif;
+        font-family: var(--font-sans);
         font-size: 12px;
         display: inline-flex;
         align-items: center;

@@ -279,7 +279,7 @@ const MAX_FILES = 5;
     `,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">
       {{ isEdit ? 'Editar citación' : 'Agendar citación' }}
     </h2>
     <mat-dialog-content>

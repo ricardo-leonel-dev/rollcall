@@ -90,7 +90,7 @@ export type WithdrawalVisibilityDialogResult = 'updated' | 'stale' | false;
     `,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">Cambiar visibilidad</h2>
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">Cambiar visibilidad</h2>
     <mat-dialog-content>
       <div class="who-name">{{ data.item.studentName }}</div>
       <div class="who-course">{{ data.item.courseName }} · {{ data.item.academicYear }}</div>

@@ -121,7 +121,7 @@ interface FlatNode {
     `,
   ],
   template: `
-    <h2 mat-dialog-title style="font-family:'Nunito',sans-serif">
+    <h2 mat-dialog-title style="font-family:var(--font-sans)">
       Permisos — {{ data.user.fullName || data.user.username }}
     </h2>
 

@@ -205,7 +205,7 @@ interface StudentFilter {
         border: none;
         outline: none;
         background: transparent;
-        font-family: Nunito, sans-serif;
+        font-family: var(--font-sans);
         font-size: 13px;
         color: var(--ink-soft);
         width: 150px;
@@ -349,7 +349,7 @@ interface StudentFilter {
                   <span
                     style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--paper);border:1px solid var(--border);color:var(--ink-soft);border-radius:10px;font-size:13px;font-weight:600;cursor:pointer"
                   >
-                    <mat-icon style="font-size:16px;width:16px;height:16px">camera_alt</mat-icon>
+                    <mat-icon style="font-size:16px;width:16px;height:16px">photo_camera</mat-icon>
                     Cámara
                   </span>
                 </label>
@@ -471,7 +471,7 @@ interface StudentFilter {
                   <div
                     style="font-weight:600;color:#b45309;margin-bottom:10px;display:flex;align-items:center;gap:6px"
                   >
-                    <mat-icon style="font-size:18px;width:18px;height:18px">warning_amber</mat-icon>
+                    <mat-icon style="font-size:18px;width:18px;height:18px">warning</mat-icon>
                     {{ photoPreview()!.notFound.length }} nombre(s) no encontrado(s) en el curso
                   </div>
                   @for (name of photoPreview()!.notFound; track name) {
@@ -635,7 +635,7 @@ interface StudentFilter {
                     style="font-size:13px;color:#b45309;background:#fef3c7;border-radius:8px;padding:8px 12px;margin-top:4px;display:flex;align-items:center;gap:6px"
                   >
                     <mat-icon style="font-size:15px;width:15px;height:15px;flex-shrink:0"
-                      >warning_amber</mat-icon
+                      >warning</mat-icon
                     >
                     Selecciona un curso para poder registrar una inasistencia por voz
                   </div>
@@ -722,7 +722,7 @@ interface StudentFilter {
                         <mat-icon
                           style="font-size:14px;width:14px;height:14px;vertical-align:middle;color:#b45309"
                           matTooltip="Confianza baja — revisa los datos"
-                          >warning_amber</mat-icon
+                          >warning</mat-icon
                         >
                       }
                     </span>
@@ -937,7 +937,7 @@ interface StudentFilter {
                           (click)="deleteAbsence(a)"
                           matTooltip="Eliminar"
                         >
-                          <mat-icon>delete_outline</mat-icon>
+                          <mat-icon>delete</mat-icon>
                         </button>
                         <button
                           mat-icon-button
