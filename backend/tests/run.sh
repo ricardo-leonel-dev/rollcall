@@ -46,6 +46,7 @@ rm -rf /tmp/test-build
   tests/drop-roster-number.test.ts \
   tests/roster-import-transaction.test.ts \
   tests/roster-workbook-reader.test.ts \
+  tests/roster-import-size-limit.test.ts \
   tests/roles-write-superadmin-only.test.ts \
   tests/permissions-me.test.ts \
   tests/jwt-secret-required.test.ts \
@@ -94,6 +95,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/drop-roster-number.test.js \
   /tmp/test-build/tests/roster-import-transaction.test.js \
   /tmp/test-build/tests/roster-workbook-reader.test.js \
+  /tmp/test-build/tests/roster-import-size-limit.test.js \
   /tmp/test-build/tests/roles-write-superadmin-only.test.js \
   /tmp/test-build/tests/permissions-me.test.js \
   /tmp/test-build/tests/jwt-secret-required.test.js \

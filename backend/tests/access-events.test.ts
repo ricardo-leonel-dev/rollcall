@@ -8,6 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import http from 'http';
 import { randomBytes } from 'node:crypto';
+import zlib from 'node:zlib';
 import express from 'express';
 import bcrypt from 'bcrypt';
 import { AddressInfo } from 'net';
@@ -465,6 +466,45 @@ async function buildWorkbook(sheets: Array<{ name: string; rows: RosterRow[] }>)
       ]),
     ],
   })));
+}
+
+// A workbook whose directory declares 1 KB for an entry that really
+// inflates to 101 MB of zeros: the reader would hold all of it in memory
+// before noticing that the entry is not the size it declared.
+function bombWorkbook(): Buffer {
+  const zeros = Buffer.alloc(101 * 1024 * 1024);
+  const compressed = zlib.deflateRawSync(zeros);
+  const crc = zlib.crc32(zeros);
+  const nameBytes = Buffer.from('xl/worksheets/sheet1.xml', 'utf8');
+
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(1024, 22);
+  local.writeUInt16LE(nameBytes.length, 26);
+
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(crc, 16);
+  central.writeUInt32LE(compressed.length, 20);
+  central.writeUInt32LE(1024, 24);
+  central.writeUInt16LE(nameBytes.length, 28);
+  central.writeUInt32LE(0, 42);
+
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + nameBytes.length, 12);
+  end.writeUInt32LE(local.length + nameBytes.length + compressed.length, 16);
+
+  return Buffer.concat([local, nameBytes, compressed, central, nameBytes, end]);
 }
 
 function rosterForm(buffer: Buffer, fileName: string): FormData {
@@ -1210,6 +1250,17 @@ test('R6: an import records the summary of the report, and a rejected one record
     assert.equal(last.payload.ip, '203.0.113.7');
     assert.equal(last.payload.userAgent, 'TestAgent/4.0');
   });
+
+  // R4b: a file whose entries inflate over the limit is refused with its own
+  // message and records nothing.
+  const beforeBomb = await countEvents();
+  const bomb = await request('POST', '/api/import/roster', {
+    token: fx.adminA.token,
+    form: rosterForm(bombWorkbook(), 'bomba.xlsx'),
+  });
+  assert.equal(bomb.status, 400);
+  assert.equal(bomb.body.error, 'El archivo es demasiado grande una vez descomprimido (máximo 100 MB)');
+  assert.equal(await countEvents(), beforeBomb, 'the refused file recorded no event');
 });
 
 // ─────────────────────────────────────────────────────────────────────

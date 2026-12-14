@@ -9,6 +9,7 @@ import { AcademicYear } from '../entities/AcademicYear';
 import { buildWhatsappLink } from './guardian.service';
 import { enrollmentSnapshot, lockOwner } from './enrollment.service';
 import { recordEvents } from './domain-event.service';
+import { assertWorkbookWithinLimits } from './workbook-zip-guard';
 import type { DomainEventInput } from './domain-event.service';
 import { NO_CLIENT, ClientInfo } from '../middleware/client-info';
 
@@ -115,6 +116,8 @@ export async function readWorkbookRows(buffer: Buffer): Promise<WorkbookSheet[]>
     || signature[2] !== 0x03 || signature[3] !== 0x04) {
     throw invalidWorkbook();
   }
+
+  assertWorkbookWithinLimits(buffer, INVALID_WORKBOOK);
 
   const workbook = new ExcelJS.Workbook();
   try {
