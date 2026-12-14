@@ -25,6 +25,7 @@
    `important` reproduces the v3 `important: true`: every utility was
    !important, and that is what the Material overrides below rely on. */
 @import 'tailwindcss' important;
+@import './styles/ds.css';
 
 /* The dark: variant follows the data-theme attribute of the root, not the
    prefers-color-scheme media query: the theme is a choice of the user. */
@@ -258,6 +259,42 @@
   ::placeholder {
     color: var(--color-gray-400, #9ca3af);
     opacity: 1;
+  }
+}
+
+/* ─── Visible focus (docs/design-system.md section 6) ───────────────────
+   One ring for every control: 3px acc with a 2px offset. It is a normal
+   declaration in @layer base, so a template that removes the outline on
+   purpose (outline: none, focus:outline-none) still wins until its screen
+   migrates. The inputs of a form field do not draw it: the field already
+   shows focus with its own outline, and inside ds-field and ds-search the
+   ring is drawn on the container instead. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-acc);
+    outline-offset: 2px;
+  }
+
+  .mat-mdc-form-field:not(.ds-field) :is(input, textarea, select, .mat-mdc-select):focus-visible,
+  .ds-field :is(input, textarea, select, .mat-mdc-select):focus-visible {
+    outline: none;
+  }
+}
+
+/* ─── Reduced motion (docs/design-system.md section 6) ──────────────────
+   0.01ms instead of 0s keeps animationend and transitionend firing, which
+   Material's dialog and other overlays wait for. Important in @layer base,
+   so it wins over every transition and animation, layered or not. */
+@media (prefers-reduced-motion: reduce) {
+  @layer base {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
