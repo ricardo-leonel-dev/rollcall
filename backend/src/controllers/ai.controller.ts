@@ -4,9 +4,10 @@ import { requirePermission } from '../middleware/role.middleware';
 import { requireInstitution } from '../middleware/institution.middleware';
 import { voiceAbsenceQueue } from '../queues/voice-absence.queue';
 import { photoAbsenceQueue } from '../queues/photo-absence.queue';
+import { createUpload } from '../middleware/upload.middleware';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
+const upload = createUpload({ storage: multer.memoryStorage(), maxBytes: 25 * 1024 * 1024 });
 
 router.use(requireInstitution);
 

@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import * as authService from '../services/auth.service';
 import { authMiddleware } from '../middleware/auth.middleware';
+import { createUpload } from '../middleware/upload.middleware';
 import { clientInfo } from '../middleware/client-info';
 
 const router = Router();
@@ -15,9 +16,9 @@ const avatarStorage = multer.diskStorage({
     cb(null, `${req.user!.id}-${Date.now()}${ext}`);
   },
 });
-const uploadAvatar = multer({
+const uploadAvatar = createUpload({
   storage: avatarStorage,
-  limits: { fileSize: 2 * 1024 * 1024 },
+  maxBytes: 2 * 1024 * 1024,
   fileFilter: (_req, file, cb) => {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
       cb(new Error('Solo se permiten imágenes JPG, PNG o WEBP'));

@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import { requirePermission } from '../middleware/role.middleware';
 import { requireInstitution } from '../middleware/institution.middleware';
+import { createUpload } from '../middleware/upload.middleware';
 import * as svc from '../services/citation.service';
 
 const router = Router();
@@ -22,9 +23,10 @@ const ALLOWED_MIME = [
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ];
-const uploadAttachments = multer({
+const uploadAttachments = createUpload({
   storage: attachmentStorage,
-  limits: { fileSize: 8 * 1024 * 1024, files: 5 },
+  maxBytes: 8 * 1024 * 1024,
+  maxFiles: 5,
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_MIME.includes(file.mimetype)) {
       cb(Object.assign(new Error('Solo se permiten imágenes (JPG/PNG/WEBP), PDF o Word (.doc/.docx)'), { status: 400 }));
