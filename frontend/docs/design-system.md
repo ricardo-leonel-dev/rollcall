@@ -162,3 +162,162 @@ Menú lateral contraído (solo íconos) por defecto.
   `[data-theme="dark"]` para el oscuro, expuestas también en la configuración de Tailwind.
 - Nada de colores sueltos en los componentes: todo sale de un token. Si falta uno, se agrega acá primero.
 - Las features de pantalla (F2–F23) solo consumen tokens y componentes de F0/F1; no definen estilos base propios.
+
+## 9. Uso
+
+Las clases de esta sección son opcionales: se agregan al markup de una pantalla que ya migró y no
+cambian nada de las pantallas que no las usan. No mezcles una clase de esta sección con una clase
+heredada del mismo elemento (`.card`, `.icon-btn`, `.badge-info`): la mezcla no está soportada.
+
+### Botones
+
+`ds-btn` convierte un `<button>` o un `<a>` en una pastilla de 44px de alto. Siempre lleva una
+variante.
+
+```html
+<button class="ds-btn ds-btn--primary">Guardar</button>
+<a class="ds-btn ds-btn--soft" href="/reportes">Reportes</a>
+<button class="ds-btn ds-btn--ghost">Cancelar</button>
+<button class="ds-btn ds-btn--danger">Eliminar</button>
+<button class="ds-btn ds-btn--primary ds-btn--lg">Ingresar</button>
+```
+
+- Modificadores: `ds-btn--primary`, `ds-btn--soft`, `ds-btn--ghost`, `ds-btn--danger` y
+  `ds-btn--lg` (54px de alto, para el login).
+- Deshabilitado: el atributo `disabled` o `aria-disabled="true"` dejan el control al 50% y sin hover.
+- Íconos: un `<span class="material-symbols-rounded" aria-hidden="true">` dentro del botón se
+  ajusta a 20px.
+
+`ds-icon-btn` es el botón de solo ícono, circular y transparente; `ds-icon-btn--sm` lo achica a
+40px. Siempre lleva `aria-label`.
+
+```html
+<button class="ds-icon-btn" aria-label="Cerrar">
+  <span class="material-symbols-rounded" aria-hidden="true">close</span>
+</button>
+```
+
+### Campos
+
+`ds-label` es la etiqueta que va arriba del campo. `ds-input` viste un `input`, un `select` o un
+`textarea` nativo: 52px de alto, fondo `fill` y radio 14px. El mensaje de error va en
+`ds-field-error`.
+
+```html
+<label class="ds-label" for="motivo">Motivo</label>
+<input class="ds-input" id="motivo" />
+<textarea class="ds-input"></textarea>
+<select class="ds-input">
+  <option>Falta</option>
+</select>
+<p class="ds-field-error">Ingresa un motivo.</p>
+```
+
+- Inválido: `aria-invalid="true"` sobre el campo dibuja el borde interior de 2px.
+- El `textarea` crece con su contenido, con un mínimo de 104px.
+
+`ds-search` es el buscador: una pastilla de 40px con el ícono de lupa a la izquierda. El anillo de
+foco lo dibuja el contenedor.
+
+```html
+<label class="ds-search">
+  <span class="material-symbols-rounded" aria-hidden="true">search</span>
+  <input type="search" placeholder="Buscar" />
+</label>
+```
+
+`ds-field` se aplica a un `mat-form-field` de Material (apariencia `fill`, sin `mat-label`): el
+campo toma 52px, fondo `fill` y radio 14px, y la etiqueta sigue siendo `ds-label` por fuera.
+
+```html
+<label class="ds-label" for="nombre">Nombre</label>
+<mat-form-field class="ds-field" appearance="fill">
+  <input matInput id="nombre" [formControl]="nombre" />
+  <mat-error>El nombre es obligatorio.</mat-error>
+</mat-form-field>
+```
+
+### Selector segmentado y pestañas
+
+`app-segmented` es el único componente con comportamiento: un grupo de opciones que se selecciona
+con clic o con teclado (flechas, Inicio y Fin). Usa `role="radiogroup"` en la variante `segmented`
+y `role="tablist"` en la variante `tabs`; sus clases internas no se usan desde una pantalla.
+
+```html
+<app-segmented
+  [options]="opciones"
+  [value]="periodo()"
+  (valueChange)="periodo.set($event)"
+  ariaLabel="Período"
+  variant="segmented"
+/>
+```
+
+| Input       | Tipo                            | Uso                                                                    |
+| ----------- | ------------------------------- | ---------------------------------------------------------------------- |
+| `options`   | `readonly SegmentedOption<T>[]` | obligatorio; cada opción se dibuja como un botón                       |
+| `value`     | `T \| null` (model)             | opcional (por defecto `null`); valor seleccionado; emite `valueChange` |
+| `ariaLabel` | `string`                        | obligatorio; nombre accesible del grupo                                |
+| `variant`   | `segmented \| tabs`             | opcional; por defecto `segmented`                                      |
+
+Cada `SegmentedOption` tiene `value`, `label`, `icon` (nombre de un `material-symbols-rounded`),
+`disabled` y `controls` (id del panel que muestra la pestaña, solo en `tabs`).
+
+### Chips y marcas
+
+`ds-chip` es la pastilla de estado; `ds-chip--justified`, `ds-chip--pending` y `ds-chip--dev` son
+sus variantes.
+
+```html
+<span class="ds-chip ds-chip--justified">
+  <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
+  Justificada
+</span>
+<span class="ds-chip ds-chip--pending">Pendiente</span>
+<span class="ds-chip ds-chip--dev">En desarrollo</span>
+```
+
+`ds-type-mark` antepone un cuadrado de color al texto: `ds-type-mark--f` para Falta y
+`ds-type-mark--at` para Atraso.
+
+```html
+<span class="ds-type-mark ds-type-mark--f">Falta</span>
+<span class="ds-type-mark ds-type-mark--at">Atraso</span>
+```
+
+`ds-context-pill` es la pastilla de contexto (año lectivo e institución): ícono, texto y flecha.
+
+```html
+<button class="ds-context-pill">
+  <span class="material-symbols-rounded" aria-hidden="true">school</span>
+  2026 · Colegio Norte
+  <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+</button>
+```
+
+### Superficies
+
+`ds-card` es la tarjeta: fondo `card`, radio 22px y sombra `shadow-card`.
+
+```html
+<section class="ds-card">Contenido</section>
+```
+
+`ds-dialog` se pasa como `panelClass` de un `MatDialog` — por ejemplo
+`dialog.open(DetalleComponent, { panelClass: "ds-dialog" })` —: la superficie toma radio 24px, el
+título 19px/600 y las acciones quedan a la derecha.
+
+`ds-avatar` es el círculo de iniciales, de 40px por defecto; el tamaño se cambia con la variable
+`--ds-avatar-size`, y con una `<img>` adentro muestra la foto elegida.
+
+```html
+<span class="ds-avatar">AB</span>
+<span class="ds-avatar" style="--ds-avatar-size: 64px"><img src="foto.png" alt="" /></span>
+```
+
+### Foco y movimiento
+
+- Todo control con `:focus-visible` lleva un anillo de 3px en `acc` con 2px de offset; en
+  `ds-search` y en `ds-field` el anillo lo dibuja el contenedor.
+- Las transiciones de botones, botones de ícono, `ds-context-pill` y opciones segmentadas duran
+  120ms; con `prefers-reduced-motion` toda animación y transición baja a 0.01ms.

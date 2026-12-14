@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "dom"],
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "rootDir": "../../..",
+    "outDir": "../../../.angular/ds-harness-aot",
+    "declaration": false,
+    "sourceMap": false
+  },
+  "angularCompilerOptions": {
+    "strictTemplates": true
+  },
+  "files": ["main.ts"]
+}
