@@ -9,6 +9,17 @@ interface HttpError extends Error {
   conflict?: unknown;
 }
 
+function megabytes(value: unknown): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
+  const mb = value / (1024 * 1024);
+  return String(Number.isInteger(mb) ? mb : Math.round(mb * 100) / 100);
+}
+
+function wholeNumber(value: unknown): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
+  return String(value);
+}
+
 export function errorMiddleware(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   if (res.headersSent) return;
 
@@ -25,14 +36,30 @@ export function errorMiddleware(err: unknown, req: Request, res: Response, _next
 
   // Multer-thrown errors (LIMIT_FILE_SIZE, LIMIT_FILE_COUNT, LIMIT_UNEXPECTED_FILE, etc.)
   // — surface as 4xx, not 500. The client did something the server can name.
+  // The limit itself comes from the upload that refused the request
+  // (createUpload attaches limitBytes/limitFiles); an error without one — a
+  // plain multer instance — answers without a number.
   if (err instanceof multer.MulterError) {
     const detail = err.message;
+    const { limitBytes, limitFiles } = err as multer.MulterError & { limitBytes?: unknown; limitFiles?: unknown };
     if (err.code === 'LIMIT_FILE_SIZE') {
-      res.status(400).json({ error: 'El archivo excede el tamaño máximo permitido (8 MB)', detail });
+      const mb = megabytes(limitBytes);
+      res.status(400).json({
+        error: mb === null
+          ? 'El archivo excede el tamaño máximo permitido'
+          : `El archivo excede el tamaño máximo permitido (${mb} MB)`,
+        detail,
+      });
       return;
     }
     if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
-      res.status(400).json({ error: 'Se excedió el número máximo de archivos permitidos (5)', detail });
+      const max = wholeNumber(limitFiles);
+      res.status(400).json({
+        error: max === null
+          ? 'Se excedió el número máximo de archivos permitidos'
+          : `Se excedió el número máximo de archivos permitidos (${max})`,
+        detail,
+      });
       return;
     }
     res.status(400).json({ error: 'Solicitud de archivo inválida', detail });

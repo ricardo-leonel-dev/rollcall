@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
 import { requirePermission } from '../middleware/role.middleware';
+import { createUpload } from '../middleware/upload.middleware';
 import * as svc from '../services/institution.service';
 
 const router = Router();
@@ -15,9 +16,9 @@ const logoStorage = multer.diskStorage({
     cb(null, `${req.params.id}-${Date.now()}${ext}`);
   },
 });
-const uploadLogo = multer({
+const uploadLogo = createUpload({
   storage: logoStorage,
-  limits: { fileSize: 2 * 1024 * 1024 },
+  maxBytes: 2 * 1024 * 1024,
   fileFilter: (_req, file, cb) => {
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'].includes(file.mimetype)) {
       cb(new Error('Solo se permiten imágenes JPG, PNG, WEBP o SVG'));

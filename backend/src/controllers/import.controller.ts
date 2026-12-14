@@ -4,9 +4,10 @@ import { requirePermission } from '../middleware/role.middleware';
 import { requireInstitution } from '../middleware/institution.middleware';
 import * as svc from '../services/import.service';
 import { clientInfo } from '../middleware/client-info';
+import { createUpload } from '../middleware/upload.middleware';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+const upload = createUpload({ storage: multer.memoryStorage(), maxBytes: 20 * 1024 * 1024 });
 
 router.use(requireInstitution);
 
