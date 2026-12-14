@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -484,6 +485,78 @@ func xmlEscAttr(s string) string {
 
 // ── mergeWorkbooks ────────────────────────────────────────────────────────────
 
+var (
+	reSheetElem  = regexp.MustCompile(`<sheet\b[^>]*>`)
+	reRelElem    = regexp.MustCompile(`(?s)<Relationship\b[^>]*>`)
+	reAttrRelID  = regexp.MustCompile(`\sr:id="([^"]*)"`)
+	reAttrID     = regexp.MustCompile(`\sId="([^"]*)"`)
+	reAttrType   = regexp.MustCompile(`\sType="([^"]*)"`)
+	reAttrTarget = regexp.MustCompile(`\sTarget="([^"]*)"`)
+)
+
+func attrValue(re *regexp.Regexp, elem []byte) string {
+	if m := re.FindSubmatch(elem); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+// resolvePart turns a relationship target into a zip entry name, relative to
+// the directory of the part that declares it.
+func resolvePart(fromDir, target string) string {
+	if strings.HasPrefix(target, "/") {
+		return strings.TrimPrefix(path.Clean(target), "/")
+	}
+	return path.Clean(path.Join(fromDir, target))
+}
+
+// extraWorksheetPart returns the zip path of the worksheet that the extra
+// lists first in xl/workbook.xml, resolved through xl/_rels/workbook.xml.rels,
+// plus the path of the rels part of that worksheet. ok is false when the extra
+// has no worksheet relationship or its target part is missing or empty.
+func extraWorksheetPart(extra map[string][]byte) (sheetPart, relsPart string, ok bool) {
+	wb := extra["xl/workbook.xml"]
+	rels := extra["xl/_rels/workbook.xml.rels"]
+	if wb == nil || rels == nil {
+		return "", "", false
+	}
+	sheetElem := reSheetElem.Find(wb)
+	if sheetElem == nil {
+		return "", "", false
+	}
+	rID := attrValue(reAttrRelID, sheetElem)
+	if rID == "" {
+		return "", "", false
+	}
+	target := ""
+	for _, elem := range reRelElem.FindAll(rels, -1) {
+		if attrValue(reAttrID, elem) != rID || !strings.HasSuffix(attrValue(reAttrType, elem), "/worksheet") {
+			continue
+		}
+		target = attrValue(reAttrTarget, elem)
+		break
+	}
+	if target == "" {
+		return "", "", false
+	}
+	sheetPart = resolvePart("xl", target)
+	if len(extra[sheetPart]) == 0 {
+		return "", "", false
+	}
+	relsPart = path.Join(path.Dir(sheetPart), "_rels", path.Base(sheetPart)+".rels")
+	return sheetPart, relsPart, true
+}
+
+// nextFreePartNumber returns the smallest n >= 1 whose formatted part name is
+// not taken yet.
+func nextFreePartNumber(exists func(string) bool, pattern string) int {
+	for n := 1; ; n++ {
+		if !exists(fmt.Sprintf(pattern, n)) {
+			return n
+		}
+	}
+}
+
 // mergeWorkbooks inserts each extra single-sheet xlsx into basePath as additional sheets.
 func mergeWorkbooks(basePath string, extraPaths []string, extraSheetNames []string) error {
 	entries, err := readZipEntries(basePath)
@@ -511,9 +584,20 @@ func mergeWorkbooks(basePath string, extraPaths []string, extraSheetNames []stri
 		}
 	}
 
-	for i, extraPath := range extraPaths {
-		sheetNum := i + 2 // base already occupies sheet1
+	exists := func(name string) bool {
+		_, ok := idx[name]
+		return ok
+	}
 
+	// Every extra is validated before anything is written, so a rejected extra
+	// leaves the base workbook untouched even when it is not the first one.
+	type extraWorkbook struct {
+		entries   map[string][]byte
+		sheetPart string
+		relsPart  string
+	}
+	extras := make([]extraWorkbook, 0, len(extraPaths))
+	for _, extraPath := range extraPaths {
 		extraEntries, err := readZipEntries(extraPath)
 		if err != nil {
 			return fmt.Errorf("mergeWorkbooks: read extra %s: %w", extraPath, err)
@@ -522,6 +606,16 @@ func mergeWorkbooks(basePath string, extraPaths []string, extraSheetNames []stri
 		for _, e := range extraEntries {
 			extra[e.name] = e.content
 		}
+		sheetPart, relsPart, ok := extraWorksheetPart(extra)
+		if !ok {
+			return fmt.Errorf("mergeWorkbooks: extra %s has no worksheet", extraPath)
+		}
+		extras = append(extras, extraWorkbook{entries: extra, sheetPart: sheetPart, relsPart: relsPart})
+	}
+
+	for i, x := range extras {
+		extra := x.entries
+		sheetNum := nextFreePartNumber(exists, "xl/worksheets/sheet%d.xml")
 
 		// Merge shared strings and build index remapping
 		var remapping map[int]int
@@ -535,30 +629,55 @@ func mergeWorkbooks(basePath string, extraPaths []string, extraSheetNames []stri
 
 		// Add sheet XML (with remapped shared-string refs)
 		newSheetFile := fmt.Sprintf("xl/worksheets/sheet%d.xml", sheetNum)
-		sheetXML := extra["xl/worksheets/sheet1.xml"]
+		sheetXML := extra[x.sheetPart]
 		if remapping != nil {
 			sheetXML = remapSharedStringRefs(sheetXML, remapping)
 		}
 		set(newSheetFile, sheetXML)
 
-		// Copy sheet rels (comments / VML drawings) if present
-		if sheetRels := extra["xl/worksheets/_rels/sheet1.xml.rels"]; sheetRels != nil {
-			newComment := fmt.Sprintf("comments%d.xml", sheetNum)
-			newVml := fmt.Sprintf("vmlDrawing%d.vml", sheetNum)
-			sheetRels = bytes.ReplaceAll(sheetRels, []byte("comments1.xml"), []byte(newComment))
-			sheetRels = bytes.ReplaceAll(sheetRels, []byte("vmlDrawing1.vml"), []byte(newVml))
+		// Copy sheet rels, giving the comments and VML drawing of the extra their
+		// own free part names in the base; the other targets keep pointing at the
+		// base parts of the same name.
+		if sheetRels := extra[x.relsPart]; sheetRels != nil {
+			sheetDir := path.Dir(x.sheetPart)
+			newTargets := map[string]string{}
+			for _, elem := range reRelElem.FindAll(sheetRels, -1) {
+				relType := attrValue(reAttrType, elem)
+				var pattern string
+				switch {
+				case strings.HasSuffix(relType, "/comments"):
+					pattern = "xl/comments%d.xml"
+				case strings.HasSuffix(relType, "/vmlDrawing"):
+					pattern = "xl/drawings/vmlDrawing%d.vml"
+				default:
+					continue
+				}
+				target := attrValue(reAttrTarget, elem)
+				if _, done := newTargets[target]; done {
+					continue
+				}
+				oldPart := resolvePart(sheetDir, target)
+				if len(extra[oldPart]) == 0 {
+					continue
+				}
+				newPart := fmt.Sprintf(pattern, nextFreePartNumber(exists, pattern))
+				set(newPart, extra[oldPart])
+				newTargets[target] = path.Join(path.Dir(target), path.Base(newPart))
+				if strings.HasSuffix(relType, "/comments") {
+					ct := get("[Content_Types].xml")
+					override := fmt.Sprintf(`<Override PartName="/%s" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`, newPart)
+					ct = bytes.Replace(ct, []byte("</Types>"), []byte(override+"</Types>"), 1)
+					set("[Content_Types].xml", ct)
+				}
+			}
+			sheetRels = reRelElem.ReplaceAllFunc(sheetRels, func(elem []byte) []byte {
+				newTarget, ok := newTargets[attrValue(reAttrTarget, elem)]
+				if !ok {
+					return elem
+				}
+				return reAttrTarget.ReplaceAll(elem, []byte(` Target="`+newTarget+`"`))
+			})
 			set(fmt.Sprintf("xl/worksheets/_rels/sheet%d.xml.rels", sheetNum), sheetRels)
-		}
-		if commentsXML := extra["xl/comments1.xml"]; commentsXML != nil {
-			newKey := fmt.Sprintf("xl/comments%d.xml", sheetNum)
-			set(newKey, commentsXML)
-			ct := get("[Content_Types].xml")
-			override := fmt.Sprintf(`<Override PartName="/xl/comments%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`, sheetNum)
-			ct = bytes.Replace(ct, []byte("</Types>"), []byte(override+"</Types>"), 1)
-			set("[Content_Types].xml", ct)
-		}
-		if vmlXML := extra["xl/drawings/vmlDrawing1.vml"]; vmlXML != nil {
-			set(fmt.Sprintf("xl/drawings/vmlDrawing%d.vml", sheetNum), vmlXML)
 		}
 
 		// [Content_Types].xml — add Override for new sheet

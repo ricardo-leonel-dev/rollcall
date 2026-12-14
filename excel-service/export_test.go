@@ -2697,3 +2697,204 @@ func TestWriteZip_RemovesDstOnError(t *testing.T) {
 		t.Fatalf("zip after failed writeZip: stat err = %v, want not-exist (partial zip left in OUTPUT_DIR)", err)
 	}
 }
+
+// ── single-course quarter export, quarters 2 and 3 ───────────────────────────
+
+func TestProcessCourse_SingleTrimesterGoldenPerQuarter(t *testing.T) {
+	names := templateSheetNames(t)
+	if len(names) != 3 {
+		t.Fatalf("template sheets: got %v, want 3 trimester sheets", names)
+	}
+	// Un mes por hoja, en orden cronologico: MAYO, AGOSTO y NOVIEMBRE.
+	sheetMonths := []string{"MAYO", "AGOSTO", "NOVIEMBRE"}
+	cases := []struct {
+		name   string
+		index  int
+		golden string
+	}{
+		{name: "quarter 2", index: 1, golden: "testdata/single_trimester_golden_q2.txt"},
+		{name: "quarter 3", index: 2, golden: "testdata/single_trimester_golden_q3.txt"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			days, _ := probeSheetMonth(t, names[tc.index], sheetMonths[tc.index], 5)
+			cd := visibleCourseData(goldenCourseData(days), days[0])
+			p, err := processCourse("plantilla_asistencia.xlsx", t.TempDir(), "goldenq", cd, names[tc.index], tc.index, days,
+				[]Signer{{Name: "Juan Perez", Title: "Rector", Label: "RECTOR"}})
+			if err != nil {
+				t.Fatalf("processCourse: %v", err)
+			}
+			got := dumpWorkbook(t, p)
+			if *updateGolden {
+				if err := os.WriteFile(tc.golden, []byte(got), 0o644); err != nil {
+					t.Fatalf("write golden: %v", err)
+				}
+				return
+			}
+			want, err := os.ReadFile(tc.golden)
+			if err != nil {
+				t.Fatalf("read golden (run with -update to generate it): %v", err)
+			}
+			if got != string(want) {
+				t.Fatalf("the single-trimester output for %s changed:\n--- got ---\n%s\n--- want ---\n%s", tc.name, got, want)
+			}
+		})
+	}
+}
+
+// ── multi-course quarter export ──────────────────────────────────────────────
+
+var mergeRosters = [][]string{
+	{"ANA", "BETO"},
+	{"CARLA", "DIEGO"},
+	{"ELENA", "FIDEL"},
+}
+
+var mergeSheetNames = []string{"CURSO A", "CURSO B", "CURSO C"}
+
+var mergeSheetMonths = []string{"MAYO", "AGOSTO", "NOVIEMBRE"}
+
+// buildMergeCourse writes one course into a fresh copy of the template for the
+// given quarter and returns its path plus the dump of its single sheet.
+func buildMergeCourse(t *testing.T, q, course int) (string, string) {
+	t.Helper()
+	names := templateSheetNames(t)
+	days, _ := probeSheetMonth(t, names[q], mergeSheetMonths[q], 3)
+	cd := courseData{
+		id: course + 1, name: mergeSheetNames[course], fullName: "PRIMERO BS", section: "A", shift: "MAÑANA",
+	}
+	for i, student := range mergeRosters[course] {
+		cd.roster = append(cd.roster, rosterStudent{enrollmentID: i + 1, studentName: student})
+	}
+	cd.records = []absenceRecord{
+		{enrollmentID: 1, date: days[0], typ: "F", notes: "falta"},
+		{enrollmentID: 2, date: days[1], typ: "AT", notes: "atraso"},
+	}
+	p, err := processCourse("plantilla_asistencia.xlsx", t.TempDir(), fmt.Sprintf("merge%d", course), cd,
+		mergeSheetNames[course], q, days, []Signer{{Name: "Juan Perez", Title: "Rector", Label: "RECTOR"}})
+	if err != nil {
+		t.Fatalf("processCourse(course %d): %v", course, err)
+	}
+	f, err := excelize.OpenFile(p)
+	if err != nil {
+		t.Fatalf("open %s: %v", p, err)
+	}
+	defer f.Close()
+	return p, dumpSheetCells(t, f, mergeSheetNames[course])
+}
+
+func TestMergeWorkbooks_QuarterSheets(t *testing.T) {
+	if names := templateSheetNames(t); len(names) != 3 {
+		t.Fatalf("template sheets: got %v, want 3 trimester sheets", names)
+	}
+	for _, q := range []int{0, 1, 2} {
+		for _, courses := range []int{2, 3} {
+			t.Run(fmt.Sprintf("quarter %d with %d courses", q+1, courses), func(t *testing.T) {
+				paths := make([]string, courses)
+				dumps := make([]string, courses)
+				for c := 0; c < courses; c++ {
+					paths[c], dumps[c] = buildMergeCourse(t, q, c)
+				}
+
+				if err := mergeWorkbooks(paths[0], paths[1:], mergeSheetNames[1:courses]); err != nil {
+					t.Fatalf("mergeWorkbooks: %v", err)
+				}
+				if err := stripExternalLinks(paths[0]); err != nil {
+					t.Fatalf("stripExternalLinks: %v", err)
+				}
+
+				f, err := excelize.OpenFile(paths[0])
+				if err != nil {
+					t.Fatalf("open merged %s: %v", paths[0], err)
+				}
+				defer f.Close()
+
+				if got := f.GetSheetList(); !reflect.DeepEqual(got, mergeSheetNames[:courses]) {
+					t.Fatalf("sheets: got %v, want %v (one sheet per course, in request order)", got, mergeSheetNames[:courses])
+				}
+				for c := 0; c < courses; c++ {
+					sheet := mergeSheetNames[c]
+					if got := dumpSheetCells(t, f, sheet); got != dumps[c] {
+						t.Fatalf("sheet %s differs from its single-course export:\n--- got ---\n%s\n--- want ---\n%s", sheet, got, dumps[c])
+					}
+					rows, err := f.GetRows(sheet)
+					if err != nil {
+						t.Fatalf("GetRows(%s): %v", sheet, err)
+					}
+					if len(rows) == 0 {
+						t.Fatalf("sheet %s reads 0 rows", sheet)
+					}
+					got := map[string]bool{}
+					for row := rosterFirstRow; row <= rosterLastRow && row <= len(rows); row++ {
+						cells := rows[row-1]
+						if len(cells) > 1 && strings.TrimSpace(cells[1]) != "" {
+							got[strings.TrimSpace(cells[1])] = true
+						}
+					}
+					want := map[string]bool{}
+					for _, student := range mergeRosters[c] {
+						want[student] = true
+					}
+					if !reflect.DeepEqual(got, want) {
+						t.Fatalf("sheet %s column B rows %d-%d: got %v, want %v (only its own course's students)", sheet, rosterFirstRow, rosterLastRow, got, want)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestMergeWorkbooks_ExtraWithoutWorksheet(t *testing.T) {
+	const q = 1
+	base, _ := buildMergeCourse(t, q, 0)
+	extra, _ := buildMergeCourse(t, q, 1)
+
+	entries, err := readZipEntries(extra)
+	if err != nil {
+		t.Fatalf("readZipEntries(%s): %v", extra, err)
+	}
+	kept := make([]zipEntry, 0, len(entries))
+	dropped := 0
+	for _, e := range entries {
+		if strings.HasPrefix(e.name, "xl/worksheets/sheet") && strings.HasSuffix(e.name, ".xml") {
+			dropped++
+			continue
+		}
+		kept = append(kept, e)
+	}
+	if dropped == 0 {
+		t.Fatalf("%s has no xl/worksheets/sheet*.xml part to drop", extra)
+	}
+	if err := writeZipEntries(extra, kept); err != nil {
+		t.Fatalf("writeZipEntries(%s): %v", extra, err)
+	}
+
+	before, err := os.ReadFile(base)
+	if err != nil {
+		t.Fatalf("read base: %v", err)
+	}
+
+	err = mergeWorkbooks(base, []string{extra}, []string{mergeSheetNames[1]})
+	if err == nil {
+		t.Fatalf("mergeWorkbooks with an extra without worksheet: got nil error, want an error naming %s", extra)
+	}
+	if !strings.Contains(err.Error(), extra) {
+		t.Fatalf("error %q does not name the extra file %s", err, extra)
+	}
+
+	after, err := os.ReadFile(base)
+	if err != nil {
+		t.Fatalf("read base after merge: %v", err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatalf("the base workbook was modified by a rejected merge")
+	}
+	f, err := excelize.OpenFile(base)
+	if err != nil {
+		t.Fatalf("open base after rejected merge: %v", err)
+	}
+	defer f.Close()
+	if got := f.GetSheetList(); !reflect.DeepEqual(got, mergeSheetNames[:1]) {
+		t.Fatalf("base sheets after rejected merge: got %v, want %v", got, mergeSheetNames[:1])
+	}
+}
