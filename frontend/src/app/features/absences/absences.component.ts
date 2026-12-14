@@ -2,6 +2,7 @@ import {
   Component,
   ChangeDetectionStrategy,
   signal,
+  computed,
   inject,
   OnInit,
   OnDestroy,
@@ -31,9 +32,19 @@ import {
   Quarter,
 } from '../../core/models/index';
 import { dateToDateString, dateStringToDate } from '../../shared/utils/date.util';
+import {
+  type AbsencesTabKey,
+  absencesDefaultTab,
+  absencesTabAt,
+  absencesTabIndex,
+  absencesTabOpensVoiceHistory,
+  absencesVisibleTabs,
+  resolveAbsencesTab,
+} from './absences-tabs.util';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { QuarterContextService } from '../../core/services/quarter-context.service';
+import { AuthService } from '../../core/services/auth.service';
 import { QuarterSelectorComponent } from '../../shared/components/quarter-selector/quarter-selector.component';
 import { NotificationTemplateService } from '../../core/services/notification-template.service';
 import { WhatsappIconComponent } from '../../shared/components/whatsapp-icon/whatsapp-icon.component';
@@ -291,223 +302,230 @@ interface StudentFilter {
     </div>
 
     <mat-tab-group
-      [(selectedIndex)]="selectedTabIndex"
-      (selectedTabChange)="onTabChange($event.index)"
+      [selectedIndex]="selectedIndex()"
+      (selectedIndexChange)="onTabChange($event)"
       style="background:var(--paper);border-radius:16px;border:1px solid var(--border);overflow:hidden"
     >
       <!-- TAB FOTO -->
-      <mat-tab>
-        <ng-template mat-tab-label>
-          <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
-            >photo_camera</mat-icon
-          >
-          Desde foto
-        </ng-template>
-        <div class="tab-content" style="padding:20px">
-          <mat-form-field appearance="outline" style="width:200px;margin-bottom:16px">
-            <mat-label>Fecha (opcional)</mat-label>
-            <input matInput [matDatepicker]="pickerPhoto" [(ngModel)]="photoDate" />
-            <mat-datepicker-toggle matIconSuffix [for]="pickerPhoto"></mat-datepicker-toggle>
-            <mat-datepicker #pickerPhoto></mat-datepicker>
-          </mat-form-field>
-
-          @if (photoState() === 'idle') {
-            <div class="upload-zone" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
-              <mat-icon
-                style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px"
-                >cloud_upload</mat-icon
-              >
-              <div style="font-weight:600;color:var(--ink-soft);margin-bottom:4px">
-                Arrastra la foto aquí
-              </div>
-              <div style="font-size:13px;color:var(--muted);margin-bottom:16px">
-                o usa los botones para seleccionar
-              </div>
-              <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-                <label>
-                  <input
-                    type="file"
-                    style="display:none"
-                    accept="image/*"
-                    (change)="onFileSelect($event)"
-                  />
-                  <span
-                    style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--accent);color:white;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer"
-                  >
-                    <mat-icon style="font-size:16px;width:16px;height:16px">upload_file</mat-icon>
-                    Subir imagen
-                  </span>
-                </label>
-                <label class="md:hidden">
-                  <input
-                    type="file"
-                    style="display:none"
-                    accept="image/*"
-                    capture="environment"
-                    (change)="onFileSelect($event)"
-                  />
-                  <span
-                    style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--paper);border:1px solid var(--border);color:var(--ink-soft);border-radius:10px;font-size:13px;font-weight:600;cursor:pointer"
-                  >
-                    <mat-icon style="font-size:16px;width:16px;height:16px">photo_camera</mat-icon>
-                    Cámara
-                  </span>
-                </label>
-              </div>
-            </div>
-          }
-
-          @if (photoState() === 'processing') {
-            <div
-              style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px;margin-top:8px"
+      @if (isSuperAdmin()) {
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >photo_camera</mat-icon
             >
-              <div class="spinner" style="flex-shrink:0"></div>
-              <div>
-                <div style="font-weight:600;color:var(--ink-soft)">Analizando imagen con IA…</div>
-                <div style="font-size:13px;color:var(--muted)">
-                  Esto puede tardar varios minutos
+            Desde foto
+            <span class="ds-chip ds-chip--dev" style="margin-left:8px">En desarrollo</span>
+          </ng-template>
+          <div class="tab-content" style="padding:20px">
+            <mat-form-field appearance="outline" style="width:200px;margin-bottom:16px">
+              <mat-label>Fecha (opcional)</mat-label>
+              <input matInput [matDatepicker]="pickerPhoto" [(ngModel)]="photoDate" />
+              <mat-datepicker-toggle matIconSuffix [for]="pickerPhoto"></mat-datepicker-toggle>
+              <mat-datepicker #pickerPhoto></mat-datepicker>
+            </mat-form-field>
+
+            @if (photoState() === 'idle') {
+              <div class="upload-zone" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
+                <mat-icon
+                  style="font-size:48px;width:48px;height:48px;color:var(--border);margin-bottom:12px"
+                  >cloud_upload</mat-icon
+                >
+                <div style="font-weight:600;color:var(--ink-soft);margin-bottom:4px">
+                  Arrastra la foto aquí
+                </div>
+                <div style="font-size:13px;color:var(--muted);margin-bottom:16px">
+                  o usa los botones para seleccionar
+                </div>
+                <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+                  <label>
+                    <input
+                      type="file"
+                      style="display:none"
+                      accept="image/*"
+                      (change)="onFileSelect($event)"
+                    />
+                    <span
+                      style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--accent);color:white;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer"
+                    >
+                      <mat-icon style="font-size:16px;width:16px;height:16px">upload_file</mat-icon>
+                      Subir imagen
+                    </span>
+                  </label>
+                  <label class="md:hidden">
+                    <input
+                      type="file"
+                      style="display:none"
+                      accept="image/*"
+                      capture="environment"
+                      (change)="onFileSelect($event)"
+                    />
+                    <span
+                      style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--paper);border:1px solid var(--border);color:var(--ink-soft);border-radius:10px;font-size:13px;font-weight:600;cursor:pointer"
+                    >
+                      <mat-icon style="font-size:16px;width:16px;height:16px"
+                        >photo_camera</mat-icon
+                      >
+                      Cámara
+                    </span>
+                  </label>
                 </div>
               </div>
-            </div>
-          }
+            }
 
-          @if (photoState() === 'preview' && photoPreview()) {
-            <div style="margin-top:8px">
-              <!-- Encabezado -->
+            @if (photoState() === 'processing') {
               <div
-                style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"
+                style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px;margin-top:8px"
               >
-                <div style="font-size:13px;color:var(--muted-strong)">
-                  <mat-icon
-                    style="font-size:15px;width:15px;height:15px;vertical-align:middle;margin-right:4px"
-                    >calendar_today</mat-icon
-                  >
-                  Fecha: <strong style="color:var(--ink-soft)">{{ photoPreview()!.date }}</strong>
-                  &nbsp;·&nbsp;
-                  <strong style="color:var(--ink-soft)">{{
-                    photoPreview()!.matched.length
-                  }}</strong>
-                  de {{ photoPreview()!.total }} detectados coinciden
+                <div class="spinner" style="flex-shrink:0"></div>
+                <div>
+                  <div style="font-weight:600;color:var(--ink-soft)">Analizando imagen con IA…</div>
+                  <div style="font-size:13px;color:var(--muted)">
+                    Esto puede tardar varios minutos
+                  </div>
                 </div>
-                <button
-                  mat-icon-button
-                  (click)="cancelPhoto()"
-                  matTooltip="Descartar resultado"
-                  style="color:var(--muted)"
-                >
-                  <mat-icon>close</mat-icon>
-                </button>
               </div>
+            }
 
-              <!-- Lista de matches -->
-              @if (photoPreview()!.matched.length) {
+            @if (photoState() === 'preview' && photoPreview()) {
+              <div style="margin-top:8px">
+                <!-- Encabezado -->
                 <div
-                  style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:12px"
+                  style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"
                 >
-                  @for (item of photoPreview()!.matched; track item.enrollmentId) {
-                    <div
-                      style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border-soft);"
-                      [style.opacity]="photoSelected().has(item.enrollmentId) ? '1' : '0.45'"
+                  <div style="font-size:13px;color:var(--muted-strong)">
+                    <mat-icon
+                      style="font-size:15px;width:15px;height:15px;vertical-align:middle;margin-right:4px"
+                      >calendar_today</mat-icon
                     >
-                      <button
-                        mat-icon-button
-                        (click)="togglePhotoItem(item.enrollmentId)"
-                        style="flex-shrink:0;color:var(--accent);width:32px;height:32px"
-                      >
-                        <mat-icon style="font-size:20px;width:20px;height:20px">
-                          {{
-                            photoSelected().has(item.enrollmentId)
-                              ? 'check_box'
-                              : 'check_box_outline_blank'
-                          }}
-                        </mat-icon>
-                      </button>
-                      <div style="flex:1;min-width:0">
-                        <div
-                          style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
-                        >
-                          {{ item.studentName }}
-                        </div>
-                        @if (item.ocrName.toUpperCase() !== item.studentName.toUpperCase()) {
-                          <div style="font-size:11px;color:var(--muted);font-style:italic">
-                            OCR: {{ item.ocrName }}
-                          </div>
-                        }
-                      </div>
-                      <span [class]="'badge-' + item.type" style="flex-shrink:0">
-                        {{ item.type === 'F' ? 'Falta' : 'Atraso' }}
-                      </span>
-                      <div style="flex-shrink:0;width:56px">
-                        <div class="confidence-bar">
-                          <div
-                            class="confidence-bar-fill"
-                            [style.width]="item.confidence * 100 + '%'"
-                            [style.background]="item.confidence < 0.7 ? '#f59e0b' : 'var(--accent)'"
-                          ></div>
-                        </div>
-                        <div
-                          style="font-size:10px;color:var(--muted);text-align:right;margin-top:2px"
-                        >
-                          {{ item.confidence * 100 | number: '1.0-0' }}%
-                        </div>
-                      </div>
-                    </div>
-                  }
-                </div>
-              } @else {
-                <div class="empty-state" style="padding:24px">
-                  <mat-icon style="font-size:36px;width:36px;height:36px;color:var(--border)"
-                    >person_search</mat-icon
-                  >
-                  <div style="margin-top:8px;color:var(--ink-soft)">
-                    Ningún estudiante del curso fue identificado en la foto
+                    Fecha: <strong style="color:var(--ink-soft)">{{ photoPreview()!.date }}</strong>
+                    &nbsp;·&nbsp;
+                    <strong style="color:var(--ink-soft)">{{
+                      photoPreview()!.matched.length
+                    }}</strong>
+                    de {{ photoPreview()!.total }} detectados coinciden
                   </div>
+                  <button
+                    mat-icon-button
+                    (click)="cancelPhoto()"
+                    matTooltip="Descartar resultado"
+                    style="color:var(--muted)"
+                  >
+                    <mat-icon>close</mat-icon>
+                  </button>
                 </div>
-              }
 
-              <!-- No encontrados -->
-              @if (photoPreview()!.notFound.length) {
-                <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:12px">
+                <!-- Lista de matches -->
+                @if (photoPreview()!.matched.length) {
                   <div
-                    style="font-weight:600;color:#b45309;margin-bottom:10px;display:flex;align-items:center;gap:6px"
+                    style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:12px"
                   >
-                    <mat-icon style="font-size:18px;width:18px;height:18px">warning</mat-icon>
-                    {{ photoPreview()!.notFound.length }} nombre(s) no encontrado(s) en el curso
-                  </div>
-                  @for (name of photoPreview()!.notFound; track name) {
-                    <div
-                      style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid #fef3c7"
-                    >
-                      <span style="font-size:13px;color:var(--ink-soft)">{{ name }}</span>
-                      <button
-                        mat-button
-                        color="accent"
-                        style="font-size:12px"
-                        (click)="openManualAdd(name)"
+                    @for (item of photoPreview()!.matched; track item.enrollmentId) {
+                      <div
+                        style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border-soft);"
+                        [style.opacity]="photoSelected().has(item.enrollmentId) ? '1' : '0.45'"
                       >
-                        Buscar manual
-                      </button>
+                        <button
+                          mat-icon-button
+                          (click)="togglePhotoItem(item.enrollmentId)"
+                          style="flex-shrink:0;color:var(--accent);width:32px;height:32px"
+                        >
+                          <mat-icon style="font-size:20px;width:20px;height:20px">
+                            {{
+                              photoSelected().has(item.enrollmentId)
+                                ? 'check_box'
+                                : 'check_box_outline_blank'
+                            }}
+                          </mat-icon>
+                        </button>
+                        <div style="flex:1;min-width:0">
+                          <div
+                            style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
+                          >
+                            {{ item.studentName }}
+                          </div>
+                          @if (item.ocrName.toUpperCase() !== item.studentName.toUpperCase()) {
+                            <div style="font-size:11px;color:var(--muted);font-style:italic">
+                              OCR: {{ item.ocrName }}
+                            </div>
+                          }
+                        </div>
+                        <span [class]="'badge-' + item.type" style="flex-shrink:0">
+                          {{ item.type === 'F' ? 'Falta' : 'Atraso' }}
+                        </span>
+                        <div style="flex-shrink:0;width:56px">
+                          <div class="confidence-bar">
+                            <div
+                              class="confidence-bar-fill"
+                              [style.width]="item.confidence * 100 + '%'"
+                              [style.background]="
+                                item.confidence < 0.7 ? '#f59e0b' : 'var(--accent)'
+                              "
+                            ></div>
+                          </div>
+                          <div
+                            style="font-size:10px;color:var(--muted);text-align:right;margin-top:2px"
+                          >
+                            {{ item.confidence * 100 | number: '1.0-0' }}%
+                          </div>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="empty-state" style="padding:24px">
+                    <mat-icon style="font-size:36px;width:36px;height:36px;color:var(--border)"
+                      >person_search</mat-icon
+                    >
+                    <div style="margin-top:8px;color:var(--ink-soft)">
+                      Ningún estudiante del curso fue identificado en la foto
                     </div>
-                  }
-                </div>
-              }
+                  </div>
+                }
 
-              <!-- Acciones -->
-              @if (photoPreview()!.matched.length) {
-                <div style="display:flex;gap:10px">
-                  <button mat-flat-button color="primary" (click)="confirmPhotoAbsences()">
-                    <mat-icon>check</mat-icon>
-                    Confirmar seleccionados ({{ photoSelected().size }})
-                  </button>
-                  <button mat-stroked-button (click)="cancelPhoto()">
-                    <mat-icon>close</mat-icon> Cancelar
-                  </button>
-                </div>
-              }
-            </div>
-          }
-        </div>
-      </mat-tab>
+                <!-- No encontrados -->
+                @if (photoPreview()!.notFound.length) {
+                  <div class="card" style="border-left:4px solid #f59e0b;margin-bottom:12px">
+                    <div
+                      style="font-weight:600;color:#b45309;margin-bottom:10px;display:flex;align-items:center;gap:6px"
+                    >
+                      <mat-icon style="font-size:18px;width:18px;height:18px">warning</mat-icon>
+                      {{ photoPreview()!.notFound.length }} nombre(s) no encontrado(s) en el curso
+                    </div>
+                    @for (name of photoPreview()!.notFound; track name) {
+                      <div
+                        style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid #fef3c7"
+                      >
+                        <span style="font-size:13px;color:var(--ink-soft)">{{ name }}</span>
+                        <button
+                          mat-button
+                          color="accent"
+                          style="font-size:12px"
+                          (click)="openManualAdd(name)"
+                        >
+                          Buscar manual
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+
+                <!-- Acciones -->
+                @if (photoPreview()!.matched.length) {
+                  <div style="display:flex;gap:10px">
+                    <button mat-flat-button color="primary" (click)="confirmPhotoAbsences()">
+                      <mat-icon>check</mat-icon>
+                      Confirmar seleccionados ({{ photoSelected().size }})
+                    </button>
+                    <button mat-stroked-button (click)="cancelPhoto()">
+                      <mat-icon>close</mat-icon> Cancelar
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </mat-tab>
+      }
 
       <!-- TAB MANUAL -->
       <mat-tab>
@@ -605,153 +623,156 @@ interface StudentFilter {
       </mat-tab>
 
       <!-- TAB VOZ -->
-      <mat-tab>
-        <ng-template mat-tab-label>
-          <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">mic</mat-icon>
-          Voz
-        </ng-template>
-        <div class="tab-content" style="padding:20px">
-          @if (voiceState() === 'idle' || voiceState() === 'recording') {
-            <div class="voice-zone">
-              <button
-                class="mic-btn"
-                [class.recording]="voiceState() === 'recording'"
-                (click)="voiceState() === 'idle' ? startRecording() : stopRecording()"
-              >
-                <mat-icon style="font-size:40px;width:40px;height:40px">
-                  {{ voiceState() === 'recording' ? 'stop' : 'mic' }}
-                </mat-icon>
-              </button>
-              @if (voiceState() === 'idle') {
-                <div style="font-weight:600;color:var(--ink-soft)">
-                  Habla para registrar una inasistencia
-                </div>
-                <div style="font-size:13px;color:var(--muted);max-width:320px;line-height:1.5">
-                  Ej: <em>«Agrega una falta a Juan Pérez hoy»</em><br />
-                  o bien: <em>«Atraso de Ana Torres el martes pasado»</em>
-                </div>
-                @if (!selCourse) {
-                  <div
-                    style="font-size:13px;color:#b45309;background:#fef3c7;border-radius:8px;padding:8px 12px;margin-top:4px;display:flex;align-items:center;gap:6px"
-                  >
-                    <mat-icon style="font-size:15px;width:15px;height:15px;flex-shrink:0"
-                      >warning</mat-icon
-                    >
-                    Selecciona un curso para poder registrar una inasistencia por voz
+      @if (isSuperAdmin()) {
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">mic</mat-icon>
+            Voz
+            <span class="ds-chip ds-chip--dev" style="margin-left:8px">En desarrollo</span>
+          </ng-template>
+          <div class="tab-content" style="padding:20px">
+            @if (voiceState() === 'idle' || voiceState() === 'recording') {
+              <div class="voice-zone">
+                <button
+                  class="mic-btn"
+                  [class.recording]="voiceState() === 'recording'"
+                  (click)="voiceState() === 'idle' ? startRecording() : stopRecording()"
+                >
+                  <mat-icon style="font-size:40px;width:40px;height:40px">
+                    {{ voiceState() === 'recording' ? 'stop' : 'mic' }}
+                  </mat-icon>
+                </button>
+                @if (voiceState() === 'idle') {
+                  <div style="font-weight:600;color:var(--ink-soft)">
+                    Habla para registrar una inasistencia
                   </div>
-                } @else {
-                  <div style="font-size:12px;color:var(--accent);margin-top:4px">
-                    <mat-icon style="font-size:14px;width:14px;height:14px;vertical-align:middle"
-                      >info</mat-icon
+                  <div style="font-size:13px;color:var(--muted);max-width:320px;line-height:1.5">
+                    Ej: <em>«Agrega una falta a Juan Pérez hoy»</em><br />
+                    o bien: <em>«Atraso de Ana Torres el martes pasado»</em>
+                  </div>
+                  @if (!selCourse) {
+                    <div
+                      style="font-size:13px;color:#b45309;background:#fef3c7;border-radius:8px;padding:8px 12px;margin-top:4px;display:flex;align-items:center;gap:6px"
                     >
-                    Se buscará en el curso seleccionado
+                      <mat-icon style="font-size:15px;width:15px;height:15px;flex-shrink:0"
+                        >warning</mat-icon
+                      >
+                      Selecciona un curso para poder registrar una inasistencia por voz
+                    </div>
+                  } @else {
+                    <div style="font-size:12px;color:var(--accent);margin-top:4px">
+                      <mat-icon style="font-size:14px;width:14px;height:14px;vertical-align:middle"
+                        >info</mat-icon
+                      >
+                      Se buscará en el curso seleccionado
+                    </div>
+                  }
+                } @else {
+                  <div style="font-weight:600;color:#dc2626">Grabando… pulsa para detener</div>
+                  <div
+                    style="font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink-soft);font-weight:700"
+                  >
+                    {{ voiceSeconds() }}s
                   </div>
                 }
-              } @else {
-                <div style="font-weight:600;color:#dc2626">Grabando… pulsa para detener</div>
+              </div>
+            }
+
+            @if (voiceState() === 'processing') {
+              <div
+                style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px;margin-top:8px"
+              >
+                <div class="spinner" style="flex-shrink:0"></div>
+                <div>
+                  <div style="font-weight:600;color:var(--ink-soft)">
+                    Transcribiendo y analizando…
+                  </div>
+                  <div style="font-size:13px;color:var(--muted)">Puede tardar unos segundos</div>
+                </div>
+              </div>
+            }
+
+            @if (voiceState() === 'preview' && voiceResult()) {
+              <div style="margin-top:8px">
+                <!-- Transcripción -->
                 <div
-                  style="font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink-soft);font-weight:700"
+                  style="font-size:13px;color:var(--muted-strong);font-style:italic;background:var(--paper-deep);padding:10px 14px;border-radius:8px;margin-bottom:16px;line-height:1.5"
                 >
-                  {{ voiceSeconds() }}s
+                  "{{ voiceResult()!.transcription }}"
                 </div>
-              }
-            </div>
-          }
 
-          @if (voiceState() === 'processing') {
-            <div
-              style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px;margin-top:8px"
-            >
-              <div class="spinner" style="flex-shrink:0"></div>
-              <div>
-                <div style="font-weight:600;color:var(--ink-soft)">
-                  Transcribiendo y analizando…
-                </div>
-                <div style="font-size:13px;color:var(--muted)">Puede tardar unos segundos</div>
-              </div>
-            </div>
-          }
-
-          @if (voiceState() === 'preview' && voiceResult()) {
-            <div style="margin-top:8px">
-              <!-- Transcripción -->
-              <div
-                style="font-size:13px;color:var(--muted-strong);font-style:italic;background:var(--paper-deep);padding:10px 14px;border-radius:8px;margin-bottom:16px;line-height:1.5"
-              >
-                "{{ voiceResult()!.transcription }}"
-              </div>
-
-              <!-- Resultado -->
-              <div
-                style="border-left:4px solid var(--accent);background:var(--paper-deep);border-radius:0 12px 12px 0;padding:16px 20px;margin-bottom:16px"
-              >
-                <div style="display:flex;flex-direction:column;gap:10px">
-                  <div style="display:flex;align-items:center;gap:10px">
-                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
-                      >person</mat-icon
-                    >
-                    <span style="font-size:15px;font-weight:600">{{
-                      voiceResult()!.studentName
-                    }}</span>
-                  </div>
-                  <div style="display:flex;align-items:center;gap:10px">
-                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
-                      >event_busy</mat-icon
-                    >
-                    <span [class]="'badge-' + voiceResult()!.type" style="font-size:13px">
-                      {{ voiceResult()!.type === 'F' ? 'Falta' : 'Atrasado' }}
-                    </span>
-                  </div>
-                  <div style="display:flex;align-items:center;gap:10px">
-                    <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
-                      >calendar_today</mat-icon
-                    >
-                    <span style="font-size:14px;color:var(--ink-soft)">
-                      @if (voiceResult()!.dateFrom === voiceResult()!.dateTo) {
-                        {{ voiceResult()!.dateFrom }}
-                      } @else {
-                        {{ voiceResult()!.dateFrom }} → {{ voiceResult()!.dateTo }}
-                      }
-                    </span>
-                  </div>
-                  <!-- Confianza -->
-                  <div style="display:flex;flex-direction:column;gap:4px">
-                    <span style="font-size:12px;color:var(--muted)">
-                      Confianza: {{ voiceResult()!.confidence * 100 | number: '1.0-0' }}%
-                      @if (voiceResult()!.confidence < 0.7) {
-                        <mat-icon
-                          style="font-size:14px;width:14px;height:14px;vertical-align:middle;color:#b45309"
-                          matTooltip="Confianza baja — revisa los datos"
-                          >warning</mat-icon
-                        >
-                      }
-                    </span>
-                    <div class="confidence-bar">
-                      <div
-                        class="confidence-bar-fill"
-                        [style.width]="voiceResult()!.confidence * 100 + '%'"
-                        [style.background]="
-                          voiceResult()!.confidence < 0.7 ? '#f59e0b' : 'var(--accent)'
-                        "
-                      ></div>
+                <!-- Resultado -->
+                <div
+                  style="border-left:4px solid var(--accent);background:var(--paper-deep);border-radius:0 12px 12px 0;padding:16px 20px;margin-bottom:16px"
+                >
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                        >person</mat-icon
+                      >
+                      <span style="font-size:15px;font-weight:600">{{
+                        voiceResult()!.studentName
+                      }}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                        >event_busy</mat-icon
+                      >
+                      <span [class]="'badge-' + voiceResult()!.type" style="font-size:13px">
+                        {{ voiceResult()!.type === 'F' ? 'Falta' : 'Atrasado' }}
+                      </span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <mat-icon style="color:var(--muted);font-size:18px;width:18px;height:18px"
+                        >calendar_today</mat-icon
+                      >
+                      <span style="font-size:14px;color:var(--ink-soft)">
+                        @if (voiceResult()!.dateFrom === voiceResult()!.dateTo) {
+                          {{ voiceResult()!.dateFrom }}
+                        } @else {
+                          {{ voiceResult()!.dateFrom }} → {{ voiceResult()!.dateTo }}
+                        }
+                      </span>
+                    </div>
+                    <!-- Confianza -->
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <span style="font-size:12px;color:var(--muted)">
+                        Confianza: {{ voiceResult()!.confidence * 100 | number: '1.0-0' }}%
+                        @if (voiceResult()!.confidence < 0.7) {
+                          <mat-icon
+                            style="font-size:14px;width:14px;height:14px;vertical-align:middle;color:#b45309"
+                            matTooltip="Confianza baja — revisa los datos"
+                            >warning</mat-icon
+                          >
+                        }
+                      </span>
+                      <div class="confidence-bar">
+                        <div
+                          class="confidence-bar-fill"
+                          [style.width]="voiceResult()!.confidence * 100 + '%'"
+                          [style.background]="
+                            voiceResult()!.confidence < 0.7 ? '#f59e0b' : 'var(--accent)'
+                          "
+                        ></div>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              <!-- Acciones -->
-              <div style="display:flex;gap:10px">
-                <button mat-flat-button color="primary" (click)="confirmVoiceAbsence()">
-                  <mat-icon>check</mat-icon> Confirmar
-                </button>
-                <button mat-stroked-button (click)="cancelVoice()">
-                  <mat-icon>close</mat-icon> Cancelar
-                </button>
+                <!-- Acciones -->
+                <div style="display:flex;gap:10px">
+                  <button mat-flat-button color="primary" (click)="confirmVoiceAbsence()">
+                    <mat-icon>check</mat-icon> Confirmar
+                  </button>
+                  <button mat-stroked-button (click)="cancelVoice()">
+                    <mat-icon>close</mat-icon> Cancelar
+                  </button>
+                </div>
               </div>
-            </div>
-          }
-        </div>
-      </mat-tab>
+            }
+          </div>
+        </mat-tab>
+      }
 
       <!-- TAB LISTADO -->
       <mat-tab>
@@ -969,127 +990,130 @@ interface StudentFilter {
       </mat-tab>
 
       <!-- TAB HISTORIAL VOZ -->
-      <mat-tab>
-        <ng-template mat-tab-label>
-          <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
-            >history</mat-icon
-          >
-          Historial
-        </ng-template>
-        <div class="tab-content" style="padding:16px">
-          @if (voiceLogsLoading()) {
-            <div
-              style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px"
+      @if (isSuperAdmin()) {
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px"
+              >history</mat-icon
             >
-              <div class="spinner"></div>
-              <div>
-                <div style="font-weight:600;color:var(--ink)">Cargando historial</div>
-                <div style="font-size:13px;color:var(--muted-strong)">
-                  Recuperando registros de voz...
+            Historial
+            <span class="ds-chip ds-chip--dev" style="margin-left:8px">En desarrollo</span>
+          </ng-template>
+          <div class="tab-content" style="padding:16px">
+            @if (voiceLogsLoading()) {
+              <div
+                style="display:flex;align-items:center;gap:16px;padding:20px;background:var(--paper-deep);border-radius:12px"
+              >
+                <div class="spinner"></div>
+                <div>
+                  <div style="font-weight:600;color:var(--ink)">Cargando historial</div>
+                  <div style="font-size:13px;color:var(--muted-strong)">
+                    Recuperando registros de voz...
+                  </div>
                 </div>
               </div>
-            </div>
-          } @else if (!voiceLogs().length) {
-            <div class="empty-state">
-              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)"
-                >record_voice_over</mat-icon
-              >
-              <p style="color:var(--ink-soft);margin-top:8px">No hay registros de voz todavía</p>
-            </div>
-          } @else {
-            <div class="data-table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Fecha y hora</th>
-                    <th>Lo que dijo</th>
-                    <th>Estudiante</th>
-                    <th>Tipo</th>
-                    <th>Confianza</th>
-                    <th>Resultado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (log of voiceLogs(); track log.id) {
+            } @else if (!voiceLogs().length) {
+              <div class="empty-state">
+                <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)"
+                  >record_voice_over</mat-icon
+                >
+                <p style="color:var(--ink-soft);margin-top:8px">No hay registros de voz todavía</p>
+              </div>
+            } @else {
+              <div class="data-table-wrap">
+                <table class="data-table">
+                  <thead>
                     <tr>
-                      <td style="white-space:nowrap;color:var(--muted-strong)">
-                        {{ log.created_at | date: 'dd/MM/yy HH:mm' }}
-                      </td>
-                      <td>
-                        @if (log.transcription) {
-                          <mat-icon
-                            style="font-size:13px;width:13px;height:13px;color:var(--accent);vertical-align:middle;margin-right:3px"
-                            >format_quote</mat-icon
-                          >
-                          <span
-                            style="font-style:italic;color:var(--muted-strong);font-size:13px"
-                            >{{
-                              log.transcription.length > 45
-                                ? (log.transcription | slice: 0 : 45) + '…'
-                                : log.transcription
-                            }}</span
-                          >
-                        } @else {
-                          <span style="color:var(--muted)">—</span>
-                        }
-                      </td>
-                      <td style="font-weight:500">{{ log.student_name ?? '—' }}</td>
-                      <td>
-                        @if (log.absence_type) {
-                          <span [class]="'badge-' + log.absence_type">{{
-                            log.absence_type === 'F' ? 'Falta' : 'Atraso'
-                          }}</span>
-                        } @else {
-                          <span style="color:var(--muted)">—</span>
-                        }
-                      </td>
-                      <td>
-                        @if (log.confidence !== null) {
-                          <div style="display:flex;align-items:center;gap:6px">
-                            <div class="confidence-bar" style="width:64px;max-width:64px">
-                              <div
-                                class="confidence-bar-fill"
-                                [style.width.%]="(log.confidence ?? 0) * 100"
-                                [style.background]="
-                                  (log.confidence ?? 0) >= 0.7 ? 'var(--accent)' : '#f59e0b'
-                                "
-                              ></div>
-                            </div>
-                            <span style="font-size:11px;color:var(--muted-strong)"
-                              >{{ ((log.confidence ?? 0) * 100).toFixed(0) }}%</span
-                            >
-                          </div>
-                        } @else {
-                          <span style="color:var(--muted)">—</span>
-                        }
-                      </td>
-                      <td>
-                        @if (log.status === 'failed') {
-                          <span class="badge" style="background:#fee2e2;color:#b91c1c"
-                            >Fallido</span
-                          >
-                        } @else if (log.confirmed === true) {
-                          <span class="badge" style="background:#dcfce7;color:#15803d"
-                            >Confirmado</span
-                          >
-                        } @else if (log.confirmed === false) {
-                          <span class="badge" style="background:#f1f5f9;color:#64748b"
-                            >Descartado</span
-                          >
-                        } @else {
-                          <span class="badge" style="background:#fef9c3;color:#92400e"
-                            >Pendiente</span
-                          >
-                        }
-                      </td>
+                      <th>Fecha y hora</th>
+                      <th>Lo que dijo</th>
+                      <th>Estudiante</th>
+                      <th>Tipo</th>
+                      <th>Confianza</th>
+                      <th>Resultado</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
-        </div>
-      </mat-tab>
+                  </thead>
+                  <tbody>
+                    @for (log of voiceLogs(); track log.id) {
+                      <tr>
+                        <td style="white-space:nowrap;color:var(--muted-strong)">
+                          {{ log.created_at | date: 'dd/MM/yy HH:mm' }}
+                        </td>
+                        <td>
+                          @if (log.transcription) {
+                            <mat-icon
+                              style="font-size:13px;width:13px;height:13px;color:var(--accent);vertical-align:middle;margin-right:3px"
+                              >format_quote</mat-icon
+                            >
+                            <span
+                              style="font-style:italic;color:var(--muted-strong);font-size:13px"
+                              >{{
+                                log.transcription.length > 45
+                                  ? (log.transcription | slice: 0 : 45) + '…'
+                                  : log.transcription
+                              }}</span
+                            >
+                          } @else {
+                            <span style="color:var(--muted)">—</span>
+                          }
+                        </td>
+                        <td style="font-weight:500">{{ log.student_name ?? '—' }}</td>
+                        <td>
+                          @if (log.absence_type) {
+                            <span [class]="'badge-' + log.absence_type">{{
+                              log.absence_type === 'F' ? 'Falta' : 'Atraso'
+                            }}</span>
+                          } @else {
+                            <span style="color:var(--muted)">—</span>
+                          }
+                        </td>
+                        <td>
+                          @if (log.confidence !== null) {
+                            <div style="display:flex;align-items:center;gap:6px">
+                              <div class="confidence-bar" style="width:64px;max-width:64px">
+                                <div
+                                  class="confidence-bar-fill"
+                                  [style.width.%]="(log.confidence ?? 0) * 100"
+                                  [style.background]="
+                                    (log.confidence ?? 0) >= 0.7 ? 'var(--accent)' : '#f59e0b'
+                                  "
+                                ></div>
+                              </div>
+                              <span style="font-size:11px;color:var(--muted-strong)"
+                                >{{ ((log.confidence ?? 0) * 100).toFixed(0) }}%</span
+                              >
+                            </div>
+                          } @else {
+                            <span style="color:var(--muted)">—</span>
+                          }
+                        </td>
+                        <td>
+                          @if (log.status === 'failed') {
+                            <span class="badge" style="background:#fee2e2;color:#b91c1c"
+                              >Fallido</span
+                            >
+                          } @else if (log.confirmed === true) {
+                            <span class="badge" style="background:#dcfce7;color:#15803d"
+                              >Confirmado</span
+                            >
+                          } @else if (log.confirmed === false) {
+                            <span class="badge" style="background:#f1f5f9;color:#64748b"
+                              >Descartado</span
+                            >
+                          } @else {
+                            <span class="badge" style="background:#fef9c3;color:#92400e"
+                              >Pendiente</span
+                            >
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        </mat-tab>
+      }
     </mat-tab-group>
   `,
 })
@@ -1101,6 +1125,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   readonly academicYearContext = inject(AcademicYearContextService);
   private readonly quarterContext = inject(QuarterContextService);
+  private readonly auth = inject(AuthService);
 
   readonly courses = signal<Course[]>([]);
   readonly enrollments = signal<Enrollment[]>([]);
@@ -1121,7 +1146,10 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   readonly studentFilter = signal<StudentFilter | null>(null);
   private readonly templateService = inject(NotificationTemplateService);
 
-  selectedTabIndex = 0;
+  readonly isSuperAdmin = this.auth.isSuperAdmin;
+  readonly visibleTabs = computed(() => absencesVisibleTabs(this.isSuperAdmin()));
+  readonly selectedTab = signal<AbsencesTabKey>(absencesDefaultTab(this.visibleTabs()));
+  readonly selectedIndex = computed(() => absencesTabIndex(this.visibleTabs(), this.selectedTab()));
   private currentVoiceJobId: string | null = null;
   private photoPollingActive = false;
   private voiceLogsLoaded = false;
@@ -1163,8 +1191,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       params.has('photoDate') ||
       params.has('studentId')
     ) {
-      const tab = Number(params.get('tab') ?? '1');
-      this.selectedTabIndex = tab >= 0 && tab <= 4 ? tab : 1;
+      this.selectedTab.set(resolveAbsencesTab(params.get('tab'), this.visibleTabs()));
       const course = params.get('course');
       if (course) this.selCourse = Number(course);
       this.studentSearch = params.get('student') ?? '';
@@ -1199,7 +1226,8 @@ export class AbsencesComponent implements OnInit, OnDestroy {
 
   private serializeFiltersToQueryParams(): Params {
     const p: Params = {};
-    if (this.selectedTabIndex !== 0) p['tab'] = this.selectedTabIndex;
+    if (this.selectedTab() !== absencesDefaultTab(this.visibleTabs()))
+      p['tab'] = this.selectedTab();
     if (this.selCourse !== null) p['course'] = this.selCourse;
     if (this.studentSearch) p['student'] = this.studentSearch;
     if (this.dateFrom) p['dateFrom'] = dateToDateString(this.dateFrom);
@@ -1304,9 +1332,9 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       .slice(0, 8);
   }
 
-  displayEnrollment(e: Enrollment | string): string {
+  displayEnrollment(e: Enrollment | string | null): string {
     if (typeof e === 'string') return e;
-    return e.fullName;
+    return e?.fullName ?? '';
   }
 
   selectStudentFilter(enrollment: Enrollment): void {
@@ -1354,7 +1382,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     this.voiceLogsLoaded = false; // fuerza refresh del Historial en la próxima visita
     this.onFiltersChange(); // Foto / Manual / Listado
     this.loadTodayAbsences(); // badges "marcado hoy" del Manual
-    if (this.selectedTabIndex === 4) this.loadVoiceLogs(); // Historial si está abierto
+    if (absencesTabOpensVoiceHistory(this.selectedTab(), this.visibleTabs())) this.loadVoiceLogs(); // Historial si está abierto
   }
 
   private applyDefaultQuarter(): void {
@@ -1881,10 +1909,13 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   }
 
   onTabChange(index: number): void {
-    if (index === 4) this.loadVoiceLogs();
+    const tab = absencesTabAt(this.visibleTabs(), index);
+    this.selectedTab.set(tab);
+    if (absencesTabOpensVoiceHistory(tab, this.visibleTabs())) this.loadVoiceLogs();
   }
 
   loadVoiceLogs(): void {
+    if (!absencesTabOpensVoiceHistory(this.selectedTab(), this.visibleTabs())) return;
     if (this.voiceLogsLoaded) return;
     this.voiceLogsLoading.set(true);
     this.http.get<{ data: VoiceLog[] }>('/api/jobs/voice-logs').subscribe({
@@ -1936,7 +1967,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       dateTo: sortedDates[sortedDates.length - 1],
     });
     this.studentSearch = target.studentName;
-    this.selectedTabIndex = 3;
+    this.selectedTab.set('listado');
     await this.loadAbsences();
     const dates = new Set(target.dates);
     const rows = document.querySelectorAll<HTMLElement>('tr[data-enrollment-id]');
