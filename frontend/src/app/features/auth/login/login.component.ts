@@ -1,356 +1,417 @@
 import { Component, ChangeDetectionStrategy, signal, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { AuthService } from '../../../core/services/auth.service';
+import { ThemeService } from '../../../core/services/theme.service';
 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    FormsModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatButtonModule,
-    MatIconModule,
-    MatProgressSpinnerModule,
-    MatCheckboxModule,
-  ],
+  imports: [FormsModule, MatProgressSpinnerModule],
   styles: [
     `
       :host {
-        display: flex;
+        display: block;
         min-height: 100vh;
-        background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
+        background: var(--color-bg);
+        color: var(--color-ink);
       }
-      .left-panel {
-        display: none;
-        flex: 1;
+
+      .login-shell {
+        position: relative;
+        display: grid;
+        grid-template-columns: 5fr 6fr;
+        min-height: 100vh;
+      }
+
+      .brand-panel {
+        display: flex;
         flex-direction: column;
-        justify-content: center;
-        padding: 60px;
-        color: white;
+        justify-content: space-between;
+        gap: 40px;
+        padding: 64px 72px;
+        background: var(--color-brand-panel);
+        color: var(--color-on-brand-panel);
       }
-      @media (min-width: 900px) {
-        .left-panel {
-          display: flex;
-        }
-      }
-      .feature-item {
+
+      .brand {
         display: flex;
         align-items: center;
-        gap: 14px;
-        padding: 14px 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        gap: 12px;
       }
-      .feature-icon {
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-        background: rgba(99, 102, 241, 0.3);
+
+      .brand svg {
+        flex: none;
+        display: block;
+      }
+
+      .brand-name {
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .brand-body {
+        display: flex;
+        flex-direction: column;
+        gap: 40px;
+      }
+
+      .brand-headline {
+        margin: 0;
+        max-width: 460px;
+        font-size: 44px;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+      }
+
+      .brand-features {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 28px 32px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .brand-feature {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-top: 16px;
+        border-top: 1px solid var(--color-brand-panel-line);
+      }
+
+      .brand-feature-label {
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      .brand-feature-desc {
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--color-on-brand-panel-2);
+      }
+
+      .form-panel {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: #a5b4fc;
-        flex-shrink: 0;
+        padding: 48px;
       }
-      .right-panel {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 24px;
-        min-width: 380px;
-      }
-      @media (max-width: 900px) {
-        .right-panel {
-          width: 100%;
-          min-width: 0;
-        }
-      }
+
       .login-card {
-        position: relative;
-        background: var(--paper);
-        border: 1px solid var(--border);
-        border-left: 9px solid var(--stripe);
-        border-radius: 20px;
-        padding: 40px;
-        width: 100%;
-        max-width: 400px;
-        box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.45);
-        overflow: hidden;
-      }
-      .login-card::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background-image: repeating-linear-gradient(
-          to bottom,
-          transparent 0 35px,
-          rgba(99, 102, 241, 0.05) 35px 36px
-        );
-        pointer-events: none;
-      }
-      .login-card > * {
-        position: relative;
-      }
-      .logo-circle {
-        width: 56px;
-        height: 56px;
-        border-radius: 14px;
-        background: linear-gradient(135deg, #6366f1, #8b5cf6);
         display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: 20px;
-        color: white;
+        flex-direction: column;
+        gap: 20px;
+        width: 100%;
+        max-width: 440px;
+        padding: 40px;
+        border-radius: 24px;
+        background: var(--color-card);
+        box-shadow: var(--shadow-card);
       }
-      h2 {
-        font-family: var(--font-sans);
-        color: var(--ink);
+
+      .card-head {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .card-title {
+        margin: 0;
         font-size: 26px;
         font-weight: 600;
-        margin: 0 0 6px;
-      }
-      .subtitle {
-        color: var(--muted-strong);
-        font-size: 14px;
-        margin: 0 0 28px;
-      }
-      .field-wrap {
-        margin-bottom: 16px;
-      }
-      .field-wrap mat-form-field {
-        width: 100%;
-      }
-      .error-box {
-        background: #fef2f2;
-        border: 1px solid #fecaca;
-        border-radius: 10px;
-        padding: 10px 14px;
-        color: #b91c1c;
-        font-size: 13px;
-        margin-bottom: 16px;
-      }
-      .submit-btn {
-        width: 100%;
-        height: 48px;
-        font-size: 15px !important;
-        font-weight: 600 !important;
-        letter-spacing: 0 !important;
-        border-radius: 12px !important;
-        background: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
+        letter-spacing: -0.01em;
       }
 
-      /* Overlay pizarrón — posición absoluta (alta especificidad para ganar a .login-card > *) */
-      .login-card .chalk-overlay {
+      .card-sub {
+        margin: 0;
+        font-size: 15px;
+        color: var(--color-muted);
+      }
+
+      .login-alert {
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: var(--color-err-bg);
+        color: var(--color-err-ink);
+        font-size: 15px;
+        line-height: 1.45;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .password-wrap {
+        position: relative;
+        display: flex;
+      }
+
+      .password-wrap .ds-input {
+        padding-right: 56px;
+      }
+
+      .password-toggle {
         position: absolute;
-        inset: 0;
-        z-index: 50;
-        border-radius: inherit;
-        pointer-events: none;
+        top: 4px;
+        right: 4px;
+      }
+
+      .remember {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        font-size: 15px;
+        cursor: pointer;
+      }
+
+      .remember input {
+        width: 20px;
+        height: 20px;
+        margin: 0;
+        accent-color: var(--color-acc);
+      }
+
+      .submit {
+        width: 100%;
+      }
+
+      /* The spinner sits on the primary button, so it has to be drawn in the
+         button's own text colour: with the default role it would be acc on
+         acc, and the loading state would only be the button at 50%. */
+      .submit .mat-mdc-progress-spinner {
+        --mat-progress-spinner-active-indicator-color: var(--color-on-acc);
+      }
+
+      .theme-toggle {
+        position: absolute;
+        top: 32px;
+        right: 40px;
+        z-index: 1;
+      }
+
+      .login-card.is-leaving {
         opacity: 0;
+        transition: opacity 150ms ease-out;
       }
 
-      /* Éxito: abrir cuaderno — pivota desde el lomo (borde rojo = borde izquierdo) */
-      .login-card.anim-open {
-        transform-origin: left center;
-        animation: notebook-open 650ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
-        pointer-events: none;
-      }
-      @keyframes notebook-open {
-        0% {
-          transform: perspective(1200px) rotateY(0deg);
-          opacity: 1;
-          box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.45);
-        }
-        20% {
-          transform: perspective(1200px) rotateY(-12deg) translateZ(10px);
-          box-shadow: 0 35px 60px -8px rgb(0 0 0 / 0.55);
-        }
-        70% {
-          transform: perspective(1200px) rotateY(-80deg);
-          opacity: 0.7;
-          box-shadow: 0 8px 16px -8px rgb(0 0 0 / 0.2);
-        }
-        100% {
-          transform: perspective(1200px) rotateY(-90deg);
-          opacity: 0;
-          box-shadow: none;
-        }
+      .login-card.is-shaking {
+        animation: login-shake 400ms ease-in-out;
       }
 
-      /* Error: sacudida + barrido de borrador */
-      .login-card.anim-erase {
-        animation: card-shake 600ms ease-in-out;
-      }
-      @keyframes card-shake {
+      @keyframes login-shake {
         0%,
         100% {
-          transform: translateX(0) rotate(0deg);
+          transform: translateX(0);
         }
-        12% {
-          transform: translateX(-7px) rotate(-0.5deg);
-        }
-        28% {
-          transform: translateX(5px) rotate(0.4deg);
+        20% {
+          transform: translateX(-6px);
         }
         45% {
-          transform: translateX(-4px) rotate(-0.3deg);
+          transform: translateX(4px);
         }
-        62% {
-          transform: translateX(3px) rotate(0.2deg);
-        }
-        78% {
-          transform: translateX(-1px);
-        }
-      }
-      .login-card.anim-erase .chalk-overlay {
-        background: linear-gradient(
-          104deg,
-          rgba(33, 52, 40, 0) 0%,
-          rgba(33, 52, 40, 0.92) 10%,
-          rgba(42, 65, 50, 0.96) 40%,
-          rgba(42, 65, 50, 0.96) 60%,
-          rgba(33, 52, 40, 0.92) 90%,
-          rgba(33, 52, 40, 0) 100%
-        );
-        animation: chalk-sweep 750ms cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
-      }
-      @keyframes chalk-sweep {
-        0% {
-          opacity: 0.95;
-          transform: translateX(-105%);
-        }
-        40% {
-          transform: translateX(0%);
-          opacity: 0.95;
-        }
-        60% {
-          transform: translateX(0%);
-          opacity: 0.9;
-        }
-        100% {
-          transform: translateX(105%);
-          opacity: 0;
+        70% {
+          transform: translateX(-2px);
         }
       }
 
-      /* Accesibilidad: sin movimiento */
-      @media (prefers-reduced-motion: reduce) {
-        .login-card.anim-open {
-          animation: none;
-          opacity: 0;
-          transition: opacity 150ms ease;
+      @media (max-width: 1023px) {
+        .login-shell {
+          display: flex;
+          flex-direction: column;
         }
-        .login-card.anim-erase,
-        .login-card.anim-erase .chalk-overlay {
-          animation: none !important;
+
+        .brand-panel {
+          gap: 28px;
+          padding: 56px 24px 72px;
+        }
+
+        .brand-name {
+          font-size: 16px;
+        }
+
+        .brand-headline {
+          font-size: 28px;
+          line-height: 1.15;
+        }
+
+        .brand-features {
+          display: none;
+        }
+
+        .form-panel {
+          align-items: stretch;
+          margin-top: -44px;
+          padding: 0 16px 24px;
+        }
+
+        .login-card {
+          max-width: none;
+          padding: 24px 20px;
+        }
+
+        /* On the phone the button lives on the band: 44px, icon only,
+           translucent white with the panel's own text colour. */
+        .theme-toggle {
+          top: 56px;
+          right: 24px;
+          width: 44px;
+          padding: 0;
+          background: var(--color-brand-panel-line);
+          color: var(--color-on-brand-panel);
+        }
+
+        .theme-toggle-label {
+          display: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .login-card.is-leaving {
+          transition: none;
+        }
+
+        .login-card.is-shaking {
+          animation: none;
         }
       }
     `,
   ],
   template: `
-    <div class="left-panel">
-      <div style="margin-bottom:48px">
-        <div style="font-size:28px;font-weight:700;margin-bottom:8px">Sistema de Asistencia</div>
-        <div style="color:#94a3b8;font-size:16px">Sistema de gestión de asistencia escolar</div>
-      </div>
-      @for (f of features; track f.label) {
-        <div class="feature-item">
-          <div class="feature-icon">
-            <mat-icon>{{ f.icon }}</mat-icon>
-          </div>
-          <div>
-            <div style="font-weight:600;font-size:15px">{{ f.label }}</div>
-            <div style="color:#94a3b8;font-size:13px">{{ f.desc }}</div>
-          </div>
+    <div class="login-shell">
+      <section class="brand-panel" aria-label="Sistema de Asistencia">
+        <div class="brand">
+          <svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32">
+            <rect
+              x="1.5"
+              y="1.5"
+              width="29"
+              height="29"
+              rx="8"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+            />
+            <path
+              d="M9 16.5l4.5 4.5L23 11"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="brand-name">Sistema de Asistencia</span>
         </div>
-      }
-    </div>
+        <div class="brand-body">
+          <p class="brand-headline">Sistema de gestión de asistencia escolar</p>
+          <ul class="brand-features">
+            @for (f of features; track f.label) {
+              <li class="brand-feature">
+                <span class="brand-feature-label">{{ f.label }}</span>
+                <span class="brand-feature-desc">{{ f.desc }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      </section>
 
-    <div class="right-panel">
-      <div
-        class="login-card"
-        [class.anim-open]="loginSuccess()"
-        [class.anim-erase]="showEraseAnim()"
-      >
-        <div class="chalk-overlay" aria-hidden="true"></div>
-        <div class="logo-circle">
-          <mat-icon style="font-size:28px;width:28px;height:28px">school</mat-icon>
-        </div>
-        <h2>Bienvenido</h2>
-        <p class="subtitle">Ingresa tus credenciales para continuar</p>
-        <form (ngSubmit)="onLogin()">
-          <div class="field-wrap">
-            <mat-form-field appearance="outline">
-              <mat-label>Usuario</mat-label>
-              <mat-icon matPrefix style="color:#94a3b8;margin-right:4px">person</mat-icon>
-              <input
-                matInput
-                [(ngModel)]="username"
-                name="username"
-                required
-                autocomplete="username"
-              />
-            </mat-form-field>
+      <main class="form-panel">
+        <form
+          class="login-card"
+          [class.is-leaving]="loginSuccess()"
+          [class.is-shaking]="showEraseAnim()"
+          (ngSubmit)="onLogin()"
+        >
+          <div class="card-head">
+            <h1 class="card-title">Bienvenido</h1>
+            <p class="card-sub">Ingresa tus credenciales para continuar</p>
           </div>
-          <div class="field-wrap">
-            <mat-form-field appearance="outline">
-              <mat-label>Contraseña</mat-label>
-              <mat-icon matPrefix style="color:#94a3b8;margin-right:4px">lock</mat-icon>
+
+          @if (error()) {
+            <div class="login-alert" role="alert">{{ error() }}</div>
+          }
+
+          <div class="field">
+            <label class="ds-label" for="login-username">Usuario</label>
+            <input
+              class="ds-input"
+              id="login-username"
+              name="username"
+              [(ngModel)]="username"
+              required
+              autocomplete="username"
+            />
+          </div>
+
+          <div class="field">
+            <label class="ds-label" for="login-password">Contraseña</label>
+            <div class="password-wrap">
               <input
-                matInput
-                [(ngModel)]="password"
+                class="ds-input"
+                id="login-password"
                 name="password"
+                [(ngModel)]="password"
                 [type]="showPass() ? 'text' : 'password'"
+                [attr.aria-invalid]="error() ? 'true' : null"
                 required
                 autocomplete="current-password"
               />
               <button
-                mat-icon-button
-                matSuffix
                 type="button"
+                class="ds-icon-btn password-toggle"
+                [attr.aria-label]="showPass() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                [attr.aria-pressed]="showPass()"
                 (click)="showPass.set(!showPass())"
-                style="color:#94a3b8"
               >
-                <mat-icon>{{ showPass() ? 'visibility_off' : 'visibility' }}</mat-icon>
+                <span class="material-symbols-rounded" aria-hidden="true">{{
+                  showPass() ? 'visibility_off' : 'visibility'
+                }}</span>
               </button>
-            </mat-form-field>
+            </div>
           </div>
-          <div class="field-wrap" style="margin-bottom:8px">
-            <mat-checkbox [(ngModel)]="rememberMe" name="rememberMe">Recuérdame</mat-checkbox>
-          </div>
-          @if (error()) {
-            <div class="error-box">{{ error() }}</div>
-          }
+
+          <label class="remember">
+            <input type="checkbox" name="rememberMe" [(ngModel)]="rememberMe" />
+            <span>Recuérdame</span>
+          </label>
+
           <button
-            mat-flat-button
-            color="primary"
             type="submit"
-            class="submit-btn"
+            class="ds-btn ds-btn--primary ds-btn--lg submit"
             [disabled]="loading()"
           >
             @if (loading()) {
-              <mat-spinner
-                diameter="20"
-                style="display:inline-block;margin-right:8px;vertical-align:middle"
-              ></mat-spinner>
+              <mat-spinner diameter="20"></mat-spinner>
             }
-            Iniciar Sesión
+            Iniciar sesión
           </button>
         </form>
-      </div>
+      </main>
+
+      <button
+        type="button"
+        class="ds-btn ds-btn--soft theme-toggle"
+        [attr.aria-label]="theme.dark() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+        (click)="theme.toggle()"
+      >
+        <span class="material-symbols-rounded" aria-hidden="true">{{
+          theme.dark() ? 'light_mode' : 'dark_mode'
+        }}</span>
+        <span class="theme-toggle-label">{{ theme.dark() ? 'Modo claro' : 'Modo oscuro' }}</span>
+      </button>
     </div>
   `,
 })
 export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  readonly theme = inject(ThemeService);
   username = '';
   password = '';
   rememberMe = true;
@@ -362,21 +423,18 @@ export class LoginComponent {
 
   readonly features = [
     {
-      icon: 'photo_camera',
       label: 'Registro por foto',
       desc: 'IA detecta inasistencias desde fotos de lista',
     },
     {
-      icon: 'bar_chart',
       label: 'Dashboard en tiempo real',
       desc: 'Estadísticas y reportes por curso y período',
     },
     {
-      icon: 'task_alt',
       label: 'Justificaciones',
       desc: 'Gestión de justificaciones con trazabilidad',
     },
-    { icon: 'download', label: 'Exportación Excel', desc: 'Reportes listos para entregar a DECE' },
+    { label: 'Exportación Excel', desc: 'Reportes listos para entregar a DECE' },
   ];
 
   async onLogin(): Promise<void> {
@@ -388,7 +446,10 @@ export class LoginComponent {
       await this.auth.loginSetup(this.username, this.password, this.rememberMe);
       success = true;
     } catch (err: any) {
-      this.error.set(err?.error?.error ?? 'Usuario o contraseña incorrectos');
+      this.error.set(
+        err?.error?.error ??
+          'Usuario o contraseña incorrectos. Revisa las mayúsculas e intenta de nuevo.',
+      );
       this.showEraseAnim.set(true);
       setTimeout(() => this.showEraseAnim.set(false), 950);
     } finally {

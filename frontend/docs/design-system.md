@@ -61,6 +61,23 @@ cada valor está elegido a mano.
 | `err_bg`           | `#FCE9E7`             | `#3A1F1E`             | Fondo de alerta de error                    |
 | `err_ink`          | `#9B2216`             | `#F6B8AE`             | Texto de alerta de error                    |
 
+### Panel de marca (login)
+
+El panel de marca del login no es el acento: en oscuro es un azul profundo, no un tinte de `acc`. Estos
+cuatro tokens solo se usan sobre ese panel.
+
+| Token              | Claro                   | Oscuro                  | Uso                                                       |
+| ------------------ | ----------------------- | ----------------------- | --------------------------------------------------------- |
+| `brand_panel`      | `#2E5BD8`               | `#1F3678`               | Fondo del panel de marca                                  |
+| `on_brand_panel`   | `#FFFFFF`               | `#F1F4FA`               | Texto e íconos sobre el panel                             |
+| `on_brand_panel_2` | `#DAE3FB`               | `#B4C3EC`               | Texto secundario (descripciones) sobre el panel           |
+| `brand_panel_line` | `rgba(255,255,255,.28)` | `rgba(255,255,255,.18)` | Divisores y fondo translúcido de controles sobre el panel |
+
+Contraste medido (WCAG 2.1, 2026-12-15): `on_brand_panel` sobre `brand_panel` 5.83:1 en claro y 10.26:1 en
+oscuro; `on_brand_panel_2` sobre `brand_panel` 4.54:1 en claro y 6.44:1 en oscuro. El valor claro de
+`on_brand_panel_2` se ajustó desde el del canvas aprobado (`#D6E0FA`, 4.41:1) a `#DAE3FB` para cumplir
+AA 4.5:1 en el texto de 14px (sección 6).
+
 Reglas:
 
 - Falta y Atraso siempre llevan color **y** texto (o ícono); nunca solo color.
