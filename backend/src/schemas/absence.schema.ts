@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
   BODY_NOT_OBJECT,
+  END_DATE_INVALID,
   ENROLLMENT_REQUIRED,
+  START_DATE_INVALID,
   calendarDate,
   emptyAsMissing,
   optionalQueryDate,
@@ -13,8 +15,6 @@ import {
 const TYPE_INVALID = 'El tipo debe ser F (falta) o AT (atraso)';
 const TYPE_QUERY_INVALID = "type debe ser 'F' o 'AT'";
 const IS_JUSTIFIED_INVALID = "is_justified debe ser 'true' o 'false'";
-const DATE_FROM_INVALID = 'La fecha de inicio debe ser una fecha válida (YYYY-MM-DD)';
-const DATE_TO_INVALID = 'La fecha de fin debe ser una fecha válida (YYYY-MM-DD)';
 const RANGE_INVALID = 'La fecha de inicio debe ser anterior o igual a la fecha de fin';
 const DATE_INVALID = 'La fecha debe ser una fecha válida (YYYY-MM-DD)';
 
@@ -38,8 +38,8 @@ export const absenceCreate = z
     {
       enrollmentId: positiveId(ENROLLMENT_REQUIRED),
       type: z.enum(['F', 'AT'], { error: TYPE_INVALID }),
-      dateFrom: calendarDate(DATE_FROM_INVALID),
-      dateTo: calendarDate(DATE_TO_INVALID),
+      dateFrom: calendarDate(START_DATE_INVALID),
+      dateTo: calendarDate(END_DATE_INVALID),
       notes: optionalText('Las notas deben ser texto'),
     },
     { error: BODY_NOT_OBJECT },

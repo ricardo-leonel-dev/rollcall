@@ -4,10 +4,9 @@ import { AcademicYear } from '../entities/AcademicYear';
 import { Quarter } from '../entities/Quarter';
 import { lockOwner } from './enrollment.service';
 import { QUARTER_TOUCHED_SQL } from './owner-related-data';
+import type { QuarterCreate, QuarterUpdate } from '../schemas/quarter.schema';
 
 const repo = () => AppDataSource.getRepository(Quarter);
-
-const MAX_NAME_LENGTH = 60;
 
 type DateRange = { startDate: string | null; endDate: string | null };
 
@@ -62,21 +61,6 @@ function assertValidDates(range: DateRange): void {
   }
 }
 
-function assertValidName(name: unknown): string {
-  if (typeof name !== 'string') throw Object.assign(new Error('El nombre del período no puede estar vacío'), { status: 400 });
-  const trimmed = name.trim();
-  if (!trimmed) throw Object.assign(new Error('El nombre del período no puede estar vacío'), { status: 400 });
-  if (trimmed.length > MAX_NAME_LENGTH) throw Object.assign(new Error(`El nombre del período no puede superar ${MAX_NAME_LENGTH} caracteres`), { status: 400 });
-  return trimmed;
-}
-
-function assertValidSequenceNumber(n: unknown): number {
-  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) {
-    throw Object.assign(new Error('sequenceNumber debe ser un entero positivo'), { status: 400 });
-  }
-  return n;
-}
-
 async function nextSequenceNumber(em: EntityManager, academicYearId: number): Promise<number> {
   const siblings = await em.find(Quarter, { where: { academicYearId, deletedAt: IsNull() } });
   return siblings.reduce((max, s) => Math.max(max, s.sequenceNumber), 0) + 1;
@@ -116,11 +100,8 @@ export async function findByIdForActiveYear(institutionId: number, quarterId: nu
   return q;
 }
 
-export async function create(institutionId: number, data: {
-  name: string; sequenceNumber?: number;
-  startDate?: string | null; endDate?: string | null; description?: string | null;
-}) {
-  const name = assertValidName(data.name);
+export async function create(institutionId: number, data: QuarterCreate) {
+  const name = data.name;
 
   return AppDataSource.transaction(async (em) => {
     const ay = await em.getRepository(AcademicYear).findOne({
@@ -133,7 +114,7 @@ export async function create(institutionId: number, data: {
     await lockOwner(em, 'academicYear', ay.id, institutionId, 'SHARE');
 
     const sequenceNumber = data.sequenceNumber !== undefined
-      ? assertValidSequenceNumber(data.sequenceNumber)
+      ? data.sequenceNumber
       : await nextSequenceNumber(em, ay.id);
 
     const range: DateRange = { startDate: data.startDate ?? null, endDate: data.endDate ?? null };
@@ -159,16 +140,13 @@ export async function create(institutionId: number, data: {
 // academicYearId are derived; only the explicitly whitelisted configurable
 // fields are taken from the request body, never via Object.assign(entity, data)
 // on an untyped req.body).
-export async function update(institutionId: number, id: number, data: Partial<{
-  name: string; sequenceNumber: number;
-  startDate: string | null; endDate: string | null; description: string | null;
-}>) {
+export async function update(institutionId: number, id: number, data: QuarterUpdate) {
   const ay = await findActiveAcademicYear(institutionId);
   const q = await repo().findOne({ where: { id, academicYearId: ay.id, institutionId, deletedAt: IsNull() } });
   if (!q) throw Object.assign(new Error('Trimestre no encontrado'), { status: 404 });
 
-  if (data.name !== undefined) q.name = assertValidName(data.name);
-  if (data.sequenceNumber !== undefined) q.sequenceNumber = assertValidSequenceNumber(data.sequenceNumber);
+  if (data.name !== undefined) q.name = data.name;
+  if (data.sequenceNumber !== undefined) q.sequenceNumber = data.sequenceNumber;
 
   const range: DateRange = {
     startDate: data.startDate !== undefined ? data.startDate : q.startDate,

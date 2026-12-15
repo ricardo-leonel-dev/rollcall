@@ -4,6 +4,7 @@ import { AcademicYear } from '../entities/AcademicYear';
 import { lockOwner } from './enrollment.service';
 import { assertQuartersFitAcademicYearRange, lockYearQuarters, seedQuarters, softDeleteUntouchedQuarters } from './quarter.service';
 import { assertOwnerHasNoRelatedData } from './owner-related-data';
+import type { AcademicYearCreate, AcademicYearUpdate } from '../schemas/academic-year.schema';
 
 const repo = () => AppDataSource.getRepository(AcademicYear);
 
@@ -23,7 +24,7 @@ export async function findById(institutionId: number, id: number) {
 // Solo un año lectivo puede estar activo por institución a la vez (también
 // forzado por un índice único parcial en BD) — activar uno desactiva
 // automáticamente cualquier otro que lo estuviera.
-export async function create(institutionId: number, data: { name: string; startDate?: string; endDate?: string }) {
+export async function create(institutionId: number, data: AcademicYearCreate) {
   return AppDataSource.transaction(async (em) => {
     await em.update(AcademicYear, { institutionId, isActive: true }, { isActive: false });
     const ay = em.create(AcademicYear, {
@@ -39,7 +40,7 @@ export async function create(institutionId: number, data: { name: string; startD
   });
 }
 
-export async function update(institutionId: number, id: number, data: Partial<{ name: string; startDate: string; endDate: string; isActive: boolean }>) {
+export async function update(institutionId: number, id: number, data: AcademicYearUpdate) {
   const ay = await findById(institutionId, id);
   const changesDates =
     (data.startDate !== undefined && data.startDate !== ay.startDate) ||

@@ -51,3 +51,13 @@ export function requireFiles(field: string, message: string): RequestHandler {
     next();
   };
 }
+
+export function requireFile(field: string, message: string): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.file) {
+      next(new RequestValidationError([{ location: 'body', path: field, message }]));
+      return;
+    }
+    next();
+  };
+}

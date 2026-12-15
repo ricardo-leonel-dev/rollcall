@@ -2,6 +2,7 @@ import { IsNull } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { CourseAcademicYear } from '../entities/CourseAcademicYear';
 import { lockOwner } from './enrollment.service';
+import type { CourseAcademicYearCreate, CourseAcademicYearUpdate } from '../schemas/course-academic-year.schema';
 
 const repo = () => AppDataSource.getRepository(CourseAcademicYear);
 
@@ -23,7 +24,7 @@ export async function findById(institutionId: number, courseIds: number[] | null
   return ca;
 }
 
-export async function create(institutionId: number, courseIds: number[] | null, data: { courseId: number; academicYearId: number; teacher?: string }) {
+export async function create(institutionId: number, courseIds: number[] | null, data: CourseAcademicYearCreate) {
   if (courseIds !== null && !courseIds.includes(data.courseId)) {
     throw Object.assign(new Error('Course not found'), { status: 404 });
   }
@@ -44,7 +45,7 @@ export async function create(institutionId: number, courseIds: number[] | null, 
   });
 }
 
-export async function update(institutionId: number, courseIds: number[] | null, id: number, data: Partial<{ teacher: string; isActive: boolean }>) {
+export async function update(institutionId: number, courseIds: number[] | null, id: number, data: CourseAcademicYearUpdate) {
   const ca = await findById(institutionId, courseIds, id);
   Object.assign(ca, data);
   return repo().save(ca);
