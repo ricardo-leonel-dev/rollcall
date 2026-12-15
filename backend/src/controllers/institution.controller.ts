@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, RequestHandler } from 'express';
 import multer from 'multer';
 import path from 'path';
 import { requirePermission } from '../middleware/role.middleware';
@@ -36,7 +36,16 @@ router.post('/',   requirePermission(R,'create'), validate({ body: institutionCr
 router.put('/:id', requirePermission(R,'update'), validate({ params: idParams, body: institutionUpdate }), async (req, res) => res.json(await svc.update((req.params as unknown as IdParams).id, req.body as InstitutionUpdate)));
 router.delete('/:id', requirePermission(R,'delete'), validate({ params: idParams }), async (req, res) => { await svc.remove((req.params as unknown as IdParams).id); res.status(204).send(); });
 
-router.post('/:id/logo/upload', requirePermission(R,'update'), validate({ params: idParams }), uploadLogo.single('logo'), requireFile('logo', 'Logo requerido'), async (req, res) => {
+const institutionExists: RequestHandler = async (req, _res, next) => {
+  try {
+    await svc.findById((req.params as unknown as IdParams).id);
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+router.post('/:id/logo/upload', requirePermission(R,'update'), validate({ params: idParams }), institutionExists, uploadLogo.single('logo'), requireFile('logo', 'Logo requerido'), async (req, res) => {
   const logoUrl = `/api/uploads/logos/${req.file!.filename}`;
   res.json(await svc.updateLogo((req.params as unknown as IdParams).id, logoUrl));
 });

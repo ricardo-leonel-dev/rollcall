@@ -967,6 +967,23 @@ test('a quarter creation body that is not valid is rejected and writes nothing',
     assert.equal(await quarterCount(fx.institutionId), before, 'no quarter was created');
   });
 
+  await t.test('a date that is not text gets the format message', async () => {
+    const fx = await createFixture();
+    const before = await quarterCount(fx.institutionId);
+
+    const start = await request(fx, 'POST', '/api/quarters', {
+      body: { startDate: 42, endDate: '2026-04-30', name: 'Cuarto' },
+    });
+    assertValidationIssue(start, 'body', 'startDate', START_DATE_INVALID);
+
+    const end = await request(fx, 'POST', '/api/quarters', {
+      body: { startDate: '2026-04-01', endDate: 42, name: 'Cuarto' },
+    });
+    assertValidationIssue(end, 'body', 'endDate', END_DATE_INVALID);
+
+    assert.equal(await quarterCount(fx.institutionId), before, 'no quarter was created');
+  });
+
   await t.test('the name is required and at most 60 characters', async () => {
     const fx = await createFixture();
     const before = await quarterCount(fx.institutionId);
@@ -1106,6 +1123,14 @@ test('a quarter edit body that is not valid is rejected and changes nothing', as
       assertValidationIssue(res, 'body', c.path, c.error!);
       assert.deepEqual(await quarterRow(fx.quarterId), before, `the quarter is unchanged after: ${c.name}`);
     }
+  });
+
+  await t.test('a start date that is not text gets the format message', async () => {
+    const fx = await createFixture();
+    const before = await quarterRow(fx.quarterId);
+    const res = await request(fx, 'PUT', `/api/quarters/${fx.quarterId}`, { body: { startDate: 42 } });
+    assertValidationIssue(res, 'body', 'startDate', START_DATE_INVALID);
+    assert.deepEqual(await quarterRow(fx.quarterId), before, 'the quarter is unchanged');
   });
 
   await t.test('a null description clears it', async () => {
@@ -1303,6 +1328,17 @@ test('the institution logo upload validates its file', async (t) => {
 
     assert.deepEqual([...listLogos()].sort(), [...filesBeforeUpload].sort(), 'no new file was written');
     assert.deepEqual(await institutionRow(fx.institutionId), before, 'the institution is unchanged');
+  });
+
+  await t.test('a valid id that does not exist answers 404 and writes no file', async () => {
+    const fx = await createFixture();
+    const filesBeforeUpload = listLogos();
+
+    const res = await upload(fx, '/api/institutions/99999999/logo/upload', [{ field: 'logo', file: pngFile() }]);
+    assert.equal(res.status, 404, JSON.stringify(res.body));
+    assert.equal(res.body?.error, 'Institution not found');
+
+    assert.deepEqual([...listLogos()].sort(), [...filesBeforeUpload].sort(), 'no new file was written');
   });
 
   await t.test('a valid png image is accepted', async () => {

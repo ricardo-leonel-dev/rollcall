@@ -22,9 +22,9 @@ export const quarterListQuery = z.object({
 const quarterName = () =>
   z.string({ error: NAME_EMPTY }).trim().min(1, { error: NAME_EMPTY }).max(60, { error: NAME_TOO_LONG });
 
-// Missing or null dates give the period message; a malformed string gives the format message.
+// Missing or null dates give the period message; any other value gives the format message.
 const quarterDate = (message: string) =>
-  z.string({ error: PERIOD_DATES_REQUIRED }).refine(isCalendarDate, { error: message });
+  z.string({ error: (iss) => (iss.input == null ? PERIOD_DATES_REQUIRED : message) }).refine(isCalendarDate, { error: message });
 
 export const quarterCreate = z.object(
   {
