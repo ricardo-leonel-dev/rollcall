@@ -17,3 +17,61 @@ export const optionalDescription = () =>
     .nullable()
     .optional()
     .transform((v) => (v?.trim() ? v.trim() : null));
+
+export const ID_PARAM_INVALID = 'El id debe ser un entero positivo';
+export const ATTACHMENT_ID_INVALID = 'El id del adjunto debe ser un entero positivo';
+export const ENROLLMENT_REQUIRED = 'La matrícula es obligatoria';
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// A YYYY-MM-DD string that also names a real calendar day (no 2026-02-30).
+export const isCalendarDate = (value: string): boolean => {
+  if (!DATE_RE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+};
+
+export const calendarDate = (message: string) =>
+  z.string({ error: message }).refine(isCalendarDate, { error: message });
+
+// Path params arrive as strings: '/12' becomes the number 12.
+export const idParam = (message: string = ID_PARAM_INVALID) =>
+  z
+    .string({ error: message })
+    .regex(/^[1-9]\d*$/, { error: message })
+    .transform(Number)
+    .refine((value) => Number.isSafeInteger(value), { error: message });
+
+export const idParams = z.object({ id: idParam() });
+export const attachmentParams = z.object({
+  id: idParam(),
+  attachmentId: idParam(ATTACHMENT_ID_INVALID),
+});
+
+export type IdParams = z.infer<typeof idParams>;
+export type AttachmentParams = z.infer<typeof attachmentParams>;
+
+// A repeated query parameter arrives as an array; the first value is the one
+// the request means, and an empty one counts as not sent.
+export const firstValue = (value: unknown) => (Array.isArray(value) ? value[0] : value);
+
+export const emptyAsMissing = (value: unknown) => {
+  const first = firstValue(value);
+  return first === '' ? undefined : first;
+};
+
+export const optionalQueryId = (name: string) =>
+  z.preprocess(emptyAsMissing, idParam(`${name} debe ser un entero positivo`).optional());
+
+export const optionalQueryDate = (name: string) =>
+  z.preprocess(emptyAsMissing, calendarDate(`${name} debe tener formato YYYY-MM-DD`).optional());
+
+export const positiveId = (message: string) =>
+  z.number({ error: message }).int({ error: message }).min(1, { error: message });
+
+export const idList = (emptyMessage: string, itemMessage: string) =>
+  z.array(positiveId(itemMessage), { error: emptyMessage }).min(1, { error: emptyMessage });
+
+export const optionalText = (message: string) =>
+  z.string({ error: message }).nullable().optional();

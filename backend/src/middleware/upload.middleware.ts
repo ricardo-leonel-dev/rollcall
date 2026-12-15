@@ -1,5 +1,6 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import multer from 'multer';
+import { RequestValidationError } from './validate.middleware';
 
 export interface UploadOptions {
   maxBytes: number;
@@ -37,5 +38,16 @@ export function createUpload(options: UploadOptions) {
     fields: (fields: multer.Field[]): UploadHandler => withLimits(instance.fields(fields)),
     any: (): UploadHandler => withLimits(instance.any()),
     none: (): UploadHandler => withLimits(instance.none()),
+  };
+}
+
+export function requireFiles(field: string, message: string): RequestHandler {
+  return (req, _res, next) => {
+    const files = req.files;
+    if (!Array.isArray(files) || files.length === 0) {
+      next(new RequestValidationError([{ location: 'body', path: field, message }]));
+      return;
+    }
+    next();
   };
 }

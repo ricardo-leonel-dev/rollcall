@@ -31,6 +31,7 @@ rm -rf /tmp/test-build
   tests/justification-updated-event.test.ts \
   tests/justification-cascade-events.test.ts \
   tests/absence-update.test.ts \
+  tests/attendance-request-validation.test.ts \
   tests/enrollment-updated-event.test.ts \
   tests/enrollment-lifecycle-events.test.ts \
   tests/citation-domain-events.test.ts \
@@ -82,6 +83,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/justification-updated-event.test.js \
   /tmp/test-build/tests/justification-cascade-events.test.js \
   /tmp/test-build/tests/absence-update.test.js \
+  /tmp/test-build/tests/attendance-request-validation.test.js \
   /tmp/test-build/tests/enrollment-updated-event.test.js \
   /tmp/test-build/tests/enrollment-lifecycle-events.test.js \
   /tmp/test-build/tests/citation-domain-events.test.js \

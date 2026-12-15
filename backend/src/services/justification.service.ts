@@ -9,6 +9,7 @@ import { Absence } from '../entities/Absence';
 import { Enrollment } from '../entities/Enrollment';
 import { recordEvents } from './domain-event.service';
 import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
+import type { JustificationCreate, JustificationUpdate } from '../schemas/justification.schema';
 
 const repo = () => AppDataSource.getRepository(Justification);
 
@@ -32,17 +33,6 @@ export async function findAll(
   dateFrom?: string,
   dateTo?: string,
 ) {
-  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-  if (dateFrom !== undefined && !DATE_RE.test(dateFrom)) {
-    throw Object.assign(new Error('date_from debe tener formato YYYY-MM-DD'), { status: 400 });
-  }
-  if (dateTo !== undefined && !DATE_RE.test(dateTo)) {
-    throw Object.assign(new Error('date_to debe tener formato YYYY-MM-DD'), { status: 400 });
-  }
-  if (dateFrom && dateTo && dateFrom > dateTo) {
-    throw Object.assign(new Error('date_from debe ser menor o igual a date_to'), { status: 400 });
-  }
-
   const params: any[] = [institutionId];
   let dateFromIdx: number | undefined;
   let dateToIdx: number | undefined;
@@ -218,14 +208,7 @@ async function assertAbsencesLinkable(
   }
 }
 
-export async function create(institutionId: number, courseIds: number[] | null, data: {
-  enrollmentId: number; reason: string;
-  notifiedBy?: string; absenceIds: number[];
-}, createdByUserId: number | null = null) {
-  if (!data.absenceIds?.length) {
-    throw Object.assign(new Error('At least one absence is required'), { status: 400 });
-  }
-
+export async function create(institutionId: number, courseIds: number[] | null, data: JustificationCreate, createdByUserId: number | null = null) {
   await assertEnrollmentInScope(institutionId, courseIds, data.enrollmentId);
 
   return AppDataSource.transaction(async (em) => {
@@ -262,9 +245,7 @@ export async function create(institutionId: number, courseIds: number[] | null, 
   });
 }
 
-export async function update(institutionId: number, courseIds: number[] | null, id: number, data: {
-  reason?: string; notifiedBy?: string; absenceIds?: number[];
-}, actorUserId: number | null = null) {
+export async function update(institutionId: number, courseIds: number[] | null, id: number, data: JustificationUpdate, actorUserId: number | null = null) {
   // Course-scope check: a justification outside the caller's courses is a 404.
   await findById(institutionId, courseIds, id);
 

@@ -263,7 +263,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
       name: 'an invalid type',
       body: { type: 'X' },
       status: 400,
-      message: 'Invalid type. Only F or AT',
+      message: 'El tipo debe ser F (falta) o AT (atraso)',
     },
     {
       name: 'an unknown absence',
@@ -405,7 +405,7 @@ test('a date that does not exist in the calendar is rejected and leaves the abse
 
       const res = await put(fx.token, fx.institutionId, fx.absenceId, { date, notes: 'Cambio' });
       assert.equal(res.status, 400);
-      assert.equal(res.body.error, 'Invalid date. Use YYYY-MM-DD');
+      assert.equal(res.body.error, 'La fecha debe ser una fecha válida (YYYY-MM-DD)');
 
       assert.equal((await eventsOf(fx.institutionId)).length, 0, 'no event was recorded');
       const row = await absenceRow(fx.absenceId);
