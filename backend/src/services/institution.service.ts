@@ -3,20 +3,12 @@ import path from 'path';
 import { AppDataSource } from '../data-source';
 import { Institution } from '../entities/Institution';
 import { seedDefaults } from './withdrawal-reason.service';
+import type { InstitutionCreate, InstitutionUpdate } from '../schemas/institution.schema';
 
 const repo = () => AppDataSource.getRepository(Institution);
-const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
 export type InstitutionStats = { students: number; courses: number; users: number };
 export type InstitutionWithStats = Institution & { stats: InstitutionStats };
-
-function assertValidColors(data: Partial<{ primaryColor: string | null; secondaryColor: string | null }>) {
-  for (const value of [data.primaryColor, data.secondaryColor]) {
-    if (value != null && !HEX_COLOR.test(value)) {
-      throw Object.assign(new Error('El color debe tener formato #RRGGBB'), { status: 400 });
-    }
-  }
-}
 
 // Counts are filtered with `deleted_at IS NULL` only (no `is_active`) on
 // purpose — mirrors the existing findAll of student/course/user services
@@ -77,8 +69,7 @@ export async function findById(id: number) {
   return inst;
 }
 
-export async function create(data: { name: string; primaryColor?: string | null; secondaryColor?: string | null }) {
-  assertValidColors(data);
+export async function create(data: InstitutionCreate) {
   return AppDataSource.transaction(async (manager) => {
     const inst = manager.getRepository(Institution).create({
       name: data.name,
@@ -92,8 +83,7 @@ export async function create(data: { name: string; primaryColor?: string | null;
   });
 }
 
-export async function update(id: number, data: Partial<{ name: string; isActive: boolean; primaryColor: string | null; secondaryColor: string | null }>) {
-  assertValidColors(data);
+export async function update(id: number, data: InstitutionUpdate) {
   const inst = await findById(id);
   Object.assign(inst, data);
   return repo().save(inst);

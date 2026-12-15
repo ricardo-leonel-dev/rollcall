@@ -21,6 +21,9 @@ export const optionalDescription = () =>
 export const ID_PARAM_INVALID = 'El id debe ser un entero positivo';
 export const ATTACHMENT_ID_INVALID = 'El id del adjunto debe ser un entero positivo';
 export const ENROLLMENT_REQUIRED = 'La matrícula es obligatoria';
+export const START_DATE_INVALID = 'La fecha de inicio debe ser una fecha válida (YYYY-MM-DD)';
+export const END_DATE_INVALID = 'La fecha de fin debe ser una fecha válida (YYYY-MM-DD)';
+export const IS_ACTIVE_INVALID = 'isActive debe ser true o false';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -75,3 +78,14 @@ export const idList = (emptyMessage: string, itemMessage: string) =>
 
 export const optionalText = (message: string) =>
   z.string({ error: message }).nullable().optional();
+
+export const optionalBoolean = (message: string) => z.boolean({ error: message }).optional();
+
+// Missing, non-string, empty and whitespace-only all give the same message; the value is not trimmed.
+export const requiredName = (message: string, max?: { length: number; message: string }) => {
+  const base = z.string({ error: message }).refine((v) => v.trim().length > 0, { error: message });
+  return max ? base.refine((v) => v.length <= max.length, { error: max.message }) : base;
+};
+
+// A date that may be cleared: null passes, anything else must be a real YYYY-MM-DD day.
+export const nullableCalendarDate = (message: string) => calendarDate(message).nullable();
