@@ -25,5 +25,21 @@ export const citationReasonUpdate = z.object(
   { error: BODY_NOT_OBJECT },
 );
 
+const ACADEMIC_YEAR_ID_REQUIRED = 'El año lectivo es obligatorio';
+const ACADEMIC_YEAR_ID_INVALID = 'academic_year_id debe ser un entero positivo';
+
+// A repeated query parameter arrives as an array; the first value is the one the request means.
+const firstValue = (value: unknown) => (Array.isArray(value) ? value[0] : value);
+
+export const citationReasonUsageQuery = z.object({
+  academic_year_id: z.preprocess(firstValue, z
+    .string({ error: ACADEMIC_YEAR_ID_REQUIRED })
+    .regex(/^[1-9]\d*$/, { error: ACADEMIC_YEAR_ID_INVALID })
+    .transform(Number)
+    .refine((value) => Number.isSafeInteger(value), { error: ACADEMIC_YEAR_ID_INVALID })),
+});
+
+export type CitationReasonUsageQuery = z.infer<typeof citationReasonUsageQuery>;
+
 export type CitationReasonCreate = z.infer<typeof citationReasonCreate>;
 export type CitationReasonUpdate = z.infer<typeof citationReasonUpdate>;
