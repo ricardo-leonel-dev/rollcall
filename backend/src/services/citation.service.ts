@@ -8,6 +8,7 @@ import { Enrollment } from '../entities/Enrollment';
 import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
 import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 import { recordEvents } from './domain-event.service';
+import type { CitationCreate, CitationUpdate } from '../schemas/citation.schema';
 import fs from 'fs';
 import path from 'path';
 
@@ -49,11 +50,8 @@ async function assertEnrollmentInScope(
   return enrollment;
 }
 
-async function assertReasonIds(institutionId: number, reasonIds: unknown, em: EntityManager = AppDataSource.manager): Promise<number[]> {
-  if (!Array.isArray(reasonIds) || reasonIds.length === 0) {
-    throw Object.assign(new Error('Debe seleccionar al menos un motivo'), { status: 400 });
-  }
-  const ids = [...new Set(reasonIds.map(Number))];
+async function assertReasonIds(institutionId: number, reasonIds: number[], em: EntityManager = AppDataSource.manager): Promise<number[]> {
+  const ids = [...new Set(reasonIds)];
   const found = await em.getRepository(CitationReason).find({
     where: { id: In(ids), institutionId, deletedAt: IsNull() },
   });
@@ -220,9 +218,6 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
 }
 
 export async function findByEnrollment(institutionId: number, courseIds: number[] | null, enrollmentId: number, status?: string) {
-  if (status !== undefined && !['pending', 'closed'].includes(status)) {
-    throw Object.assign(new Error("status debe ser 'pending' o 'closed'"), { status: 400 });
-  }
   await assertEnrollmentInScope(institutionId, courseIds, enrollmentId);
 
   const conditions = [
@@ -243,15 +238,7 @@ export async function findByEnrollment(institutionId: number, courseIds: number[
   }));
 }
 
-export async function create(institutionId: number, courseIds: number[] | null, data: {
-  enrollmentId: number; date: string; time: string; observations?: string; reasonIds: unknown;
-}, createdByUserId: number | null = null) {
-  if (!data.time) {
-    throw Object.assign(new Error('El campo time es obligatorio'), { status: 400 });
-  }
-  if (!data.date) {
-    throw Object.assign(new Error('El campo date es obligatorio'), { status: 400 });
-  }
+export async function create(institutionId: number, courseIds: number[] | null, data: CitationCreate, createdByUserId: number | null = null) {
   const enrollment = await assertEnrollmentInScope(institutionId, courseIds, data.enrollmentId);
 
   return AppDataSource.transaction(async (em) => {
@@ -295,15 +282,7 @@ export async function create(institutionId: number, courseIds: number[] | null, 
   });
 }
 
-export async function update(institutionId: number, courseIds: number[] | null, id: number, data: Partial<{
-  date: string; time: string | null; observations: string | null; reasonIds: unknown;
-}>, actorUserId: number | null = null) {
-  if (data.time !== undefined && !data.time) {
-    throw Object.assign(new Error('El campo time no puede estar vacío'), { status: 400 });
-  }
-
-  // The values the request carries, taken out of the request: the narrowing
-  // of the guard above does not survive inside the transaction.
+export async function update(institutionId: number, courseIds: number[] | null, id: number, data: CitationUpdate, actorUserId: number | null = null) {
   const newDate = data.date;
   const newTime = data.time;
   const newObservations = data.observations;

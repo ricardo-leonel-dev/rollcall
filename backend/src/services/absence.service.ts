@@ -9,6 +9,7 @@ import type { DomainEventInput } from './domain-event.service';
 import { justificationSnapshot } from './justification.service';
 import { visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
 import { rosterNumberCte, rosterNumberJoin } from './roster-number';
+import type { AbsenceCreate, AbsenceUpdate } from '../schemas/absence.schema';
 
 const repo = () => AppDataSource.getRepository(Absence);
 
@@ -204,19 +205,11 @@ function businessDaysInRange(dateFrom: string, dateTo: string): string[] {
   return days;
 }
 
-export async function createRange(institutionId: number, courseIds: number[] | null, data: {
-  enrollmentId: number; type: 'F' | 'AT'; dateFrom: string; dateTo: string; notes?: string;
-}, createdByUserId: number | null = null): Promise<{
+export async function createRange(institutionId: number, courseIds: number[] | null, data: AbsenceCreate, createdByUserId: number | null = null): Promise<{
   created: number;
   skipped: number;
   skippedDetails: Array<{ date: string; existingType: 'F' | 'AT'; conflict: boolean }>;
 }> {
-  if (!['F', 'AT'].includes(data.type)) {
-    throw Object.assign(new Error('Invalid type. Only F or AT'), { status: 400 });
-  }
-  if (data.dateFrom > data.dateTo) {
-    throw Object.assign(new Error('dateFrom must be on or before dateTo'), { status: 400 });
-  }
   await assertEnrollmentInScope(institutionId, courseIds, data.enrollmentId);
   // The whole read-then-write runs on one transaction behind the enrollment
   // lock the withdrawal check takes, so a withdrawal cannot land between the
@@ -339,19 +332,7 @@ function absenceChanged(before: AbsenceSnapshot, after: AbsenceSnapshot): boolea
     || before.notes !== after.notes;
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-// A YYYY-MM-DD string that also names a real calendar day (no 2026-02-30).
-function isCalendarDate(value: string): boolean {
-  if (!DATE_RE.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
-
-export async function update(institutionId: number, courseIds: number[] | null, id: number, data: Partial<{
-  date: string; type: 'F' | 'AT'; notes: string; photoSource: string;
-}>, actorUserId: number | null = null) {
+export async function update(institutionId: number, courseIds: number[] | null, id: number, data: AbsenceUpdate, actorUserId: number | null = null) {
   // The row is read and written through the transaction's manager, so the
   // audit event and the edit share one fate: a failing event insert rolls
   // the edit back.
@@ -369,12 +350,6 @@ export async function update(institutionId: number, courseIds: number[] | null, 
     await assertEnrollmentNotWithdrawn(seen.enrollmentId, em);
     const a = await em.findOne(Absence, { where });
     if (!a) throw Object.assign(new Error('Absence not found'), { status: 404 });
-    if (data.type && !['F', 'AT'].includes(data.type)) {
-      throw Object.assign(new Error('Invalid type. Only F or AT'), { status: 400 });
-    }
-    if (data.date !== undefined && (typeof data.date !== 'string' || !isCalendarDate(data.date))) {
-      throw Object.assign(new Error('Invalid date. Use YYYY-MM-DD'), { status: 400 });
-    }
 
     const before = absenceSnapshot(a);
 

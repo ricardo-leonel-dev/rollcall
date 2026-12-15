@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { requirePermission } from '../middleware/role.middleware';
 import { requireInstitution } from '../middleware/institution.middleware';
+import { validate } from '../middleware/validate.middleware';
+import { idParams, IdParams } from '../schemas/common.schema';
+import { absenceListQuery, absenceCreate, absenceUpdate, AbsenceListQuery, AbsenceCreate, AbsenceUpdate } from '../schemas/absence.schema';
 import * as svc from '../services/absence.service';
 
 const router = Router();
@@ -8,20 +11,21 @@ const R = 'absences';
 
 router.use(requireInstitution);
 
-router.get('/', requirePermission(R,'read'), async (req, res) => {
+router.get('/', requirePermission(R,'read'), validate({ query: absenceListQuery }), async (req, res) => {
+  const query = req.query as unknown as AbsenceListQuery;
   res.json(await svc.findAll(req.institutionId!, req.courseIds ?? null, {
-    enrollmentId:   req.query.enrollment_id   ? +req.query.enrollment_id   : undefined,
-    courseId:       req.query.course_id       ? +req.query.course_id       : undefined,
-    academicYearId: req.query.academic_year_id ? +req.query.academic_year_id : undefined,
-    dateFrom:       req.query.date_from       as string,
-    dateTo:         req.query.date_to         as string,
-    type:           req.query.type            as string,
-    isJustified:    req.query.is_justified    as string,
+    enrollmentId:   query.enrollment_id,
+    courseId:       query.course_id,
+    academicYearId: query.academic_year_id,
+    dateFrom:       query.date_from,
+    dateTo:         query.date_to,
+    type:           query.type,
+    isJustified:    query.is_justified,
   }));
 });
 
-router.post('/',   requirePermission(R,'create'), async (req, res) => res.status(201).json(await svc.createRange(req.institutionId!, req.courseIds ?? null, req.body, req.user?.id ?? null)));
-router.put('/:id', requirePermission(R,'update'), async (req, res) => res.json(await svc.update(req.institutionId!, req.courseIds ?? null, +req.params.id, req.body, req.user?.id ?? null)));
-router.delete('/:id', requirePermission(R,'delete'), async (req, res) => { await svc.remove(req.institutionId!, req.courseIds ?? null, +req.params.id, req.user?.id ?? null); res.status(204).send(); });
+router.post('/',   requirePermission(R,'create'), validate({ body: absenceCreate }), async (req, res) => res.status(201).json(await svc.createRange(req.institutionId!, req.courseIds ?? null, req.body as AbsenceCreate, req.user?.id ?? null)));
+router.put('/:id', requirePermission(R,'update'), validate({ params: idParams, body: absenceUpdate }), async (req, res) => res.json(await svc.update(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.body as AbsenceUpdate, req.user?.id ?? null)));
+router.delete('/:id', requirePermission(R,'delete'), validate({ params: idParams }), async (req, res) => { await svc.remove(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.user?.id ?? null); res.status(204).send(); });
 
 export default router;

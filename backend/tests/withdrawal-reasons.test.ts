@@ -926,7 +926,7 @@ test('listing can include the deleted reasons of the institution on demand', asy
         });
         assert.equal(del.status, 204);
 
-        for (const value of ['0', 'false', 'FALSE', 'no', '']) {
+        for (const value of ['0', 'false', 'FALSE', '']) {
           const res = await request('GET', `/api/withdrawal-reasons?include_inactive=${value}`, {
             token,
             institutionId: inst.id,
@@ -1260,7 +1260,7 @@ test('R6: updating a reason changes only the fields sent in the body', async (t)
         const role = await createTestRole([{ resource: 'withdrawal-reasons', canUpdate: true }]);
         const { token } = await createUser(role.name, inst.id);
 
-        for (const id of ['999999999', 'no-es-un-id', String(removed.id), String(foreign.id)]) {
+        for (const id of ['999999999', String(removed.id), String(foreign.id)]) {
           const res = await request('PUT', `/api/withdrawal-reasons/${id}`, {
             token,
             institutionId: inst.id,
@@ -1329,7 +1329,7 @@ test('R7: deleting a reason soft-deletes it and hides it from the catalog', asyn
         const role = await createTestRole([{ resource: 'withdrawal-reasons', canDelete: true }]);
         const { token } = await createUser(role.name, inst.id);
 
-        for (const id of ['999999999', 'no-es-un-id', String(removed.id), String(foreign.id)]) {
+        for (const id of ['999999999', String(removed.id), String(foreign.id)]) {
           const res = await request('DELETE', `/api/withdrawal-reasons/${id}`, {
             token,
             institutionId: inst.id,

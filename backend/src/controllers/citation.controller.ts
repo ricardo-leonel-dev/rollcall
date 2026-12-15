@@ -3,7 +3,10 @@ import multer from 'multer';
 import path from 'path';
 import { requirePermission } from '../middleware/role.middleware';
 import { requireInstitution } from '../middleware/institution.middleware';
-import { createUpload } from '../middleware/upload.middleware';
+import { createUpload, requireFiles } from '../middleware/upload.middleware';
+import { validate } from '../middleware/validate.middleware';
+import { idParams, attachmentParams, IdParams, AttachmentParams } from '../schemas/common.schema';
+import { citationListQuery, citationCreate, citationUpdate, CitationListQuery, CitationCreate, CitationUpdate } from '../schemas/citation.schema';
 import * as svc from '../services/citation.service';
 
 const router = Router();
@@ -38,41 +41,29 @@ const uploadAttachments = createUpload({
 
 router.use(requireInstitution);
 
-router.get('/', requirePermission(R,'read'), async (req, res) => {
-  const courseId       = req.query.course_id       ? +req.query.course_id       : undefined;
-  const academicYearId  = req.query.academic_year_id ? +req.query.academic_year_id : undefined;
-  const enrollmentId    = req.query.enrollment_id    ? +req.query.enrollment_id    : undefined;
-  const status          = req.query.status as string | undefined;
+router.get('/', requirePermission(R,'read'), validate({ query: citationListQuery }), async (req, res) => {
+  const query = req.query as unknown as CitationListQuery;
 
-  if (courseId !== undefined) {
-    if (academicYearId === undefined) {
-      res.status(400).json({ error: 'academic_year_id es requerido junto con course_id' });
-      return;
-    }
-    res.json(await svc.findRoster(req.institutionId!, req.courseIds ?? null, courseId, academicYearId));
+  if (query.course_id !== undefined) {
+    res.json(await svc.findRoster(req.institutionId!, req.courseIds ?? null, query.course_id, query.academic_year_id as number));
     return;
   }
-  if (enrollmentId !== undefined) {
-    res.json(await svc.findByEnrollment(req.institutionId!, req.courseIds ?? null, enrollmentId, status));
-    return;
-  }
-  res.status(400).json({ error: 'Debe especificar course_id y academic_year_id, o enrollment_id' });
+  res.json(await svc.findByEnrollment(req.institutionId!, req.courseIds ?? null, query.enrollment_id as number, query.status));
 });
 
-router.post('/',   requirePermission(R,'create'), async (req, res) => res.status(201).json(await svc.create(req.institutionId!, req.courseIds ?? null, req.body, req.user?.id ?? null)));
-router.put('/:id', requirePermission(R,'update'), async (req, res) => res.json(await svc.update(req.institutionId!, req.courseIds ?? null, +req.params.id, req.body, req.user?.id ?? null)));
-router.put('/:id/close', requirePermission(R,'update'), async (req, res) => res.json(await svc.close(req.institutionId!, req.courseIds ?? null, +req.params.id, req.user?.id ?? null)));
-router.delete('/:id', requirePermission(R,'delete'), async (req, res) => { await svc.remove(req.institutionId!, req.courseIds ?? null, +req.params.id, req.user?.id ?? null); res.status(204).send(); });
+router.post('/',   requirePermission(R,'create'), validate({ body: citationCreate }), async (req, res) => res.status(201).json(await svc.create(req.institutionId!, req.courseIds ?? null, req.body as CitationCreate, req.user?.id ?? null)));
+router.put('/:id', requirePermission(R,'update'), validate({ params: idParams, body: citationUpdate }), async (req, res) => res.json(await svc.update(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.body as CitationUpdate, req.user?.id ?? null)));
+router.put('/:id/close', requirePermission(R,'update'), validate({ params: idParams }), async (req, res) => res.json(await svc.close(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.user?.id ?? null)));
+router.delete('/:id', requirePermission(R,'delete'), validate({ params: idParams }), async (req, res) => { await svc.remove(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.user?.id ?? null); res.status(204).send(); });
 
-router.post('/:id/attachments', requirePermission(R,'create'), uploadAttachments.array('files', 5), async (req, res) => {
-  const files = (req.files as Express.Multer.File[]) ?? [];
-  if (!files.length) { res.status(400).json({ error: 'Debe adjuntar al menos un archivo' }); return; }
-  const result = await svc.addAttachments(req.institutionId!, req.courseIds ?? null, +req.params.id, files);
+router.post('/:id/attachments', requirePermission(R,'create'), validate({ params: idParams }), uploadAttachments.array('files', 5), requireFiles('files', 'Debe adjuntar al menos un archivo'), async (req, res) => {
+  const result = await svc.addAttachments(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.files as Express.Multer.File[]);
   res.status(201).json(result);
 });
 
-router.delete('/:id/attachments/:attachmentId', requirePermission(R,'delete'), async (req, res) => {
-  await svc.removeAttachment(req.institutionId!, req.courseIds ?? null, +req.params.id, +req.params.attachmentId);
+router.delete('/:id/attachments/:attachmentId', requirePermission(R,'delete'), validate({ params: attachmentParams }), async (req, res) => {
+  const { id, attachmentId } = req.params as unknown as AttachmentParams;
+  await svc.removeAttachment(req.institutionId!, req.courseIds ?? null, id, attachmentId);
   res.status(204).send();
 });
 
