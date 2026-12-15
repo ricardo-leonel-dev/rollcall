@@ -223,6 +223,15 @@ const SEMANTIC_TOKENS = {
   '--color-err-ink': 'err_ink',
 };
 
+// The brand panel of the login (docs/design-system.md section 2): the panel is
+// not the accent in either theme.
+const BRAND_PANEL_TOKENS = {
+  '--color-brand-panel': 'brand_panel',
+  '--color-on-brand-panel': 'on_brand_panel',
+  '--color-on-brand-panel-2': 'on_brand_panel_2',
+  '--color-brand-panel-line': 'brand_panel_line',
+};
+
 const LIGHT_TOKENS = {
   bg: '#F3F5F8',
   card: '#FFFFFF',
@@ -234,6 +243,12 @@ const LIGHT_TOKENS = {
   acc_soft: '#E4EBFC',
   acc_ink: '#1F45B5',
   on_acc: '#FFFFFF',
+  brand_panel: '#2E5BD8',
+  on_brand_panel: '#FFFFFF',
+  on_brand_panel_2: '#DAE3FB',
+  // R1 compares the declared value upper-cased; Prettier writes rgba() with
+  // spaces and a leading zero.
+  brand_panel_line: 'RGBA(255, 255, 255, 0.28)',
   F: '#D1453B',
   F_soft: '#FBE7E5',
   F_ink: '#A3261C',
@@ -260,6 +275,10 @@ const DARK_TOKENS = {
   acc_soft: '#243457',
   acc_ink: '#B9CCFB',
   on_acc: '#0F1A2E',
+  brand_panel: '#1F3678',
+  on_brand_panel: '#F1F4FA',
+  on_brand_panel_2: '#B4C3EC',
+  brand_panel_line: 'RGBA(255, 255, 255, 0.18)',
   F: '#D4463F',
   F_soft: '#3A2426',
   F_ink: '#F4B4AC',
@@ -286,7 +305,7 @@ const normalize = (value) =>
     .toLowerCase()
     .replace(/(^|[^0-9])0\.([0-9])/g, '$1.$2');
 
-const TOKEN_NAMES = { ...BASE_TOKENS, ...SEMANTIC_TOKENS };
+const TOKEN_NAMES = { ...BASE_TOKENS, ...SEMANTIC_TOKENS, ...BRAND_PANEL_TOKENS };
 
 test('R1 a/c: the light theme declares the ten base and the thirteen semantic tokens', () => {
   const light = themeStaticBlock();
@@ -445,6 +464,28 @@ for (const [label, readBlock] of THEMES) {
         `${pair[0]} on ${pair[1]} in ${label}: ${ratio.toFixed(2)}:1 is under 3:1`,
       );
     }
+  });
+}
+
+// F79 — the brand panel of the login.
+//
+// `brand_panel_line` is an rgba() token, so contrastRatio (hex only) cannot
+// measure it; the two text pairs are measured here. Both are 14px-or-larger
+// body text, so both have to clear AA (4.5:1) in every theme. The light
+// `on_brand_panel_2` was moved from the canvas value (`#D6E0FA`, 4.41:1) to
+// `#DAE3FB` (4.54:1) to reach that bar; docs/design-system.md section 2
+// records the measured figures.
+for (const [label, readBlock] of THEMES) {
+  test(`F79: the brand panel text pairs reach their bar in ${label}`, () => {
+    const block = readBlock();
+    assert.ok(
+      pairRatio(block, ['--color-on-brand-panel', '--color-brand-panel']) >= 4.5,
+      `on_brand_panel on brand_panel in ${label} is under 4.5:1`,
+    );
+    assert.ok(
+      pairRatio(block, ['--color-on-brand-panel-2', '--color-brand-panel']) >= 4.5,
+      `on_brand_panel_2 on brand_panel in ${label} is under 4.5:1`,
+    );
   });
 }
 
