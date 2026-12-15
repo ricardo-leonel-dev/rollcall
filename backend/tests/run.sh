@@ -21,6 +21,7 @@ rm -rf /tmp/test-build
   tests/withdrawal-reasons.test.ts \
   tests/request-validation.test.ts \
   tests/reason-body-validation.test.ts \
+  tests/reason-usage-counts.test.ts \
   tests/student-withdrawals.test.ts \
   tests/withdrawn-enrollment-hiding.test.ts \
   tests/withdrawn-students-support.test.ts \
@@ -71,6 +72,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/withdrawal-reasons.test.js \
   /tmp/test-build/tests/request-validation.test.js \
   /tmp/test-build/tests/reason-body-validation.test.js \
+  /tmp/test-build/tests/reason-usage-counts.test.js \
   /tmp/test-build/tests/student-withdrawals.test.js \
   /tmp/test-build/tests/withdrawn-enrollment-hiding.test.js \
   /tmp/test-build/tests/withdrawn-students-support.test.js \
