@@ -58,6 +58,7 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
   })}
     SELECT
       e.name AS "studentName", rn.roster_position AS "rosterNumber", c.id AS "courseId", c.name AS course,
+      m.id AS "enrollmentId",
       COUNT(*) FILTER (WHERE a.type = 'F'  AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalAbsences",
       COUNT(*) FILTER (WHERE a.type = 'AT' AND NOT EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalTardies",
       COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "totalJustified",
@@ -89,7 +90,9 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
   const byCourse = await AppDataSource.query(`
     SELECT c.name AS course,
            COUNT(*) FILTER (WHERE a.type = 'F')  AS "totalAbsences",
-           COUNT(*) FILTER (WHERE a.type = 'AT') AS "totalTardies"
+           COUNT(*) FILTER (WHERE a.type = 'AT') AS "totalTardies",
+           COUNT(*) FILTER (WHERE a.type = 'F'  AND EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "justifiedAbsences",
+           COUNT(*) FILTER (WHERE a.type = 'AT' AND EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id)) AS "justifiedTardies"
     FROM absences a
     JOIN enrollments m ON m.id = a.enrollment_id
     JOIN courses c     ON c.id = m.course_id
@@ -99,7 +102,10 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
   `, params);
 
   const absencesByDay = await AppDataSource.query(`
-    SELECT a.date::text AS date, COUNT(*) AS count
+    SELECT a.date::text AS date,
+           COUNT(*) AS count,
+           COUNT(*) FILTER (WHERE a.type = 'F')  AS absences,
+           COUNT(*) FILTER (WHERE a.type = 'AT') AS tardies
     FROM absences a
     JOIN enrollments m ON m.id = a.enrollment_id
     WHERE ${where}
@@ -120,7 +126,18 @@ export async function getSummary(institutionId: number, courseIds: number[] | nu
     unjustifiedCount: unjustified,
     justifiedPercent: total > 0 ? Math.round((justified / total) * 100) : 0,
     topStudents,
-    byCourse: byCourse.map((r: any) => ({ course: r.course, totalAbsences: parseInt(r.totalAbsences), totalTardies: parseInt(r.totalTardies) })),
-    absencesByDay: absencesByDay.map((r: any) => ({ date: r.date, count: parseInt(r.count) })),
+    byCourse: byCourse.map((r: any) => ({
+      course: r.course,
+      totalAbsences: parseInt(r.totalAbsences),
+      totalTardies: parseInt(r.totalTardies),
+      justifiedAbsences: parseInt(r.justifiedAbsences),
+      justifiedTardies: parseInt(r.justifiedTardies),
+    })),
+    absencesByDay: absencesByDay.map((r: any) => ({
+      date: r.date,
+      count: parseInt(r.count),
+      absences: parseInt(r.absences),
+      tardies: parseInt(r.tardies),
+    })),
   };
 }
