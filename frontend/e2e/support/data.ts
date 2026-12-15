@@ -12,6 +12,28 @@ export const INSTITUTION = {
   secondaryColor: '#8b5cf6',
 };
 
+export const LONG_INSTITUTION_NAME = 'Unidad Educativa Particular San Francisco de Asis Numero Uno';
+
+export const INSTITUTIONS = [
+  { ...INSTITUTION, logoUrl: null, isActive: true },
+  {
+    id: 2,
+    name: LONG_INSTITUTION_NAME,
+    logoUrl: null,
+    primaryColor: '#0f766e',
+    secondaryColor: '#115e59',
+    isActive: true,
+  },
+  {
+    id: 3,
+    name: 'Institución inactiva',
+    logoUrl: null,
+    primaryColor: '#b45309',
+    secondaryColor: null,
+    isActive: false,
+  },
+];
+
 export const ALL_MODULES = [
   'dashboard',
   'absences',
@@ -54,6 +76,21 @@ export const ADMIN: MockUser = {
   moduleKeys: ALL_MODULES,
 };
 
+export const SUPERADMIN: MockUser = {
+  id: 99,
+  username: 'e2e-superadmin',
+  fullName: 'Superadmin de Prueba',
+  email: null,
+  roleName: 'superadmin',
+  roleId: 0,
+  institutionId: null,
+  avatarUrl: null,
+  title: null,
+  signatureLabel: null,
+  institution: null,
+  moduleKeys: ALL_MODULES,
+};
+
 export const ACADEMIC_YEARS = [
   {
     id: 1,
@@ -61,6 +98,14 @@ export const ACADEMIC_YEARS = [
     startDate: '2026-01-01',
     endDate: '2026-12-20',
     isActive: true,
+    institutionId: 1,
+  },
+  {
+    id: 2,
+    name: 'Año Lectivo 2025',
+    startDate: '2025-01-01',
+    endDate: '2025-12-20',
+    isActive: false,
     institutionId: 1,
   },
 ];

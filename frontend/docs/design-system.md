@@ -41,6 +41,7 @@ cada valor está elegido a mano.
 | `acc_soft` | `#E4EBFC`                      | `#243457` | Fondo de ítem activo, avatar, ícono de módulo            |
 | `acc_ink`  | `#1F45B5`                      | `#B9CCFB` | Texto sobre `acc_soft`, enlaces                          |
 | `on_acc`   | `#FFFFFF`                      | `#0F1A2E` | Texto sobre `acc`                                        |
+| `scrim`    | `rgba(21,28,38,.45)`           | same      | Velo del menú móvil y de diálogos                        |
 | `shadow`   | `0 1px 2px rgba(26,36,51,.05)` | `none`    | Sombra de tarjeta                                        |
 
 ### Semánticos

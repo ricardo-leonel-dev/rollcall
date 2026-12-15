@@ -125,6 +125,7 @@
   --color-acc-soft: #e4ebfc;
   --color-acc-ink: #1f45b5;
   --color-on-acc: #ffffff;
+  --color-scrim: rgba(21, 28, 38, 0.45);
   --shadow-card: 0 1px 2px rgba(26, 36, 51, 0.05);
 
   --color-f: #d1453b;
@@ -279,6 +280,21 @@
   .ds-field :is(input, textarea, select, .mat-mdc-select):focus-visible {
     outline: none;
   }
+}
+
+/* ─── Shell chrome borders ─────────────────────────────────────────────────
+   Tailwind v4 preflight gives every element a default border colour outside
+   the token set; the shell's own chrome takes it from the line token. Scoped
+   to the chrome containers so routed screens inside <main> keep their own
+   borders. */
+.top-bar,
+.top-bar *,
+.shell-rail,
+.shell-rail *,
+.shell-panel,
+.shell-panel *,
+.shell-scrim {
+  border-color: var(--color-line);
 }
 
 /* ─── Reduced motion (docs/design-system.md section 6) ──────────────────
