@@ -962,7 +962,13 @@ test.describe('R10 — institution selector (superadmin)', () => {
     await loginAs(SUPERADMIN);
     await page.goto('/inspectors/dashboard');
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-    const before = api.calls.length;
+    // Only the calls issued by the reloaded document may be checked: the page being
+    // replaced can still be sending requests with the previous institution when the
+    // reload starts, so slicing from a snapshot taken before the click is a race.
+    let reloadedAt = api.calls.length;
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) reloadedAt = api.calls.length;
+    });
     await page
       .getByRole('button', { name: 'Cambiar institución, Unidad Educativa de Prueba' })
       .click();
@@ -971,7 +977,7 @@ test.describe('R10 — institution selector (superadmin)', () => {
     await load;
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('selectedInstitutionId'))).toBe('2');
-    const afterCalls = api.calls.slice(before);
+    const afterCalls = api.calls.slice(reloadedAt);
     expect(afterCalls.length).toBeGreaterThan(0);
     for (const call of afterCalls) {
       expect(call.path.startsWith('/api/'), call.path).toBe(true);
