@@ -34,7 +34,12 @@ export class MockApi {
   private rules: Rule[] = [];
   private tolerated: RegExp[] = [];
   readonly unhandled: string[] = [];
-  readonly calls: { method: string; path: string; body: unknown }[] = [];
+  readonly calls: {
+    method: string;
+    path: string;
+    body: unknown;
+    headers: Record<string, string>;
+  }[] = [];
 
   /**
    * Answer `method path` with `body` (JSON) or a handler. A string `match` is the
@@ -62,7 +67,7 @@ export class MockApi {
       } catch {
         body = req.postData();
       }
-      this.calls.push({ method, path: url.pathname + url.search, body });
+      this.calls.push({ method, path: url.pathname + url.search, body, headers: req.headers() });
 
       const rule = this.rules.find(
         (r) =>
