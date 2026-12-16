@@ -297,7 +297,7 @@ test('creating a user records one UserCreated event', async (t) => {
     const res = await request('POST', '/api/users', {
       token: fx.admin.token,
       institutionId: fx.institutionA,
-      body: { username, password: PASSWORD, fullName: 'Nuevo Usuario', roleId: fx.roleIds.teacher },
+      body: { username, password: PASSWORD, fullName: 'Nuevo Usuario', email: 'ana@correo.test', roleId: fx.roleIds.teacher },
     });
     assert.equal(res.status, 201, JSON.stringify(res.body));
 
@@ -316,7 +316,7 @@ test('creating a user records one UserCreated event', async (t) => {
       id: res.body.id,
       username,
       fullName: 'Nuevo Usuario',
-      email: null,
+      email: 'ana@correo.test',
       roleId: fx.roleIds.teacher,
       roleName: 'teacher',
       institutionId: fx.institutionA,
@@ -333,7 +333,7 @@ test('creating a user records one UserCreated event', async (t) => {
     const res = await request('POST', '/api/users', {
       token: fx.superadmin.token,
       institutionId: fx.institutionB,
-      body: { username, password: PASSWORD, institutionId: fx.institutionB },
+      body: { username, password: PASSWORD, email: 'ana@correo.test', institutionId: fx.institutionB },
     });
     assert.equal(res.status, 201, JSON.stringify(res.body));
 
@@ -349,7 +349,7 @@ test('creating a user records one UserCreated event', async (t) => {
 
     const res = await request('POST', '/api/users', {
       token: fx.superadmin.token,
-      body: { username, password: PASSWORD, roleId: fx.roleIds.superadmin },
+      body: { username, password: PASSWORD, email: 'ana@correo.test', roleId: fx.roleIds.superadmin },
     });
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal(res.body.institutionId, null);
@@ -374,7 +374,7 @@ test('creating a user records one UserCreated event', async (t) => {
         run: (fx) => request('POST', '/api/users', {
           token: fx.admin.token,
           institutionId: fx.institutionA,
-          body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: PASSWORD, roleId: fx.roleIds.superadmin },
+          body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: PASSWORD, email: 'ana@correo.test', roleId: fx.roleIds.superadmin },
         }),
         status: 403,
         message: 'Solo un superadmin puede asignar el rol superadmin',
@@ -383,7 +383,7 @@ test('creating a user records one UserCreated event', async (t) => {
         name: 'a user of a role that needs an institution',
         run: (fx) => request('POST', '/api/users', {
           token: fx.superadmin.token,
-          body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: PASSWORD, roleId: fx.roleIds.teacher },
+          body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: PASSWORD, email: 'ana@correo.test', roleId: fx.roleIds.teacher },
         }),
         status: 400,
         message: 'institutionId es requerido para este rol',
@@ -392,7 +392,7 @@ test('creating a user records one UserCreated event', async (t) => {
         name: 'a user of an institution that does not exist',
         run: (fx) => request('POST', '/api/users', {
           token: fx.superadmin.token,
-          body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: PASSWORD, institutionId: 99999999 },
+          body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: PASSWORD, email: 'ana@correo.test', institutionId: 99999999 },
         }),
         status: 404,
         message: 'Institution not found',
@@ -403,14 +403,14 @@ test('creating a user records one UserCreated event', async (t) => {
           const first = await request('POST', '/api/users', {
             token: fx.admin.token,
             institutionId: fx.institutionA,
-            body: { username: duplicate, password: PASSWORD },
+            body: { username: duplicate, password: PASSWORD, email: 'ana@correo.test' },
           });
           assert.equal(first.status, 201);
         },
         run: (fx) => request('POST', '/api/users', {
           token: fx.admin.token,
           institutionId: fx.institutionA,
-          body: { username: duplicate, password: PASSWORD },
+          body: { username: duplicate, password: PASSWORD, email: 'ana@correo.test' },
         }),
         status: 409,
         message: 'Registro duplicado',
@@ -454,7 +454,7 @@ test('updating a user records one UserUpdated event', async (t) => {
     const res = await request('PUT', `/api/users/${fx.plain.id}`, {
       token: fx.admin.token,
       institutionId: fx.institutionA,
-      body: { roleId: fx.roleIds.readonly },
+      body: { roleId: fx.roleIds.readonly, email: 'ana@correo.test' },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
 
@@ -475,11 +475,11 @@ test('updating a user records one UserUpdated event', async (t) => {
     const fx = await createFixture();
 
     const off = await request('PUT', `/api/users/${fx.plain.id}`, {
-      token: fx.admin.token, institutionId: fx.institutionA, body: { isActive: false },
+      token: fx.admin.token, institutionId: fx.institutionA, body: { isActive: false, email: 'ana@correo.test' },
     });
     assert.equal(off.status, 200);
     const on = await request('PUT', `/api/users/${fx.plain.id}`, {
-      token: fx.admin.token, institutionId: fx.institutionA, body: { isActive: true },
+      token: fx.admin.token, institutionId: fx.institutionA, body: { isActive: true, email: 'ana@correo.test' },
     });
     assert.equal(on.status, 200);
 
@@ -515,9 +515,10 @@ test('updating a user records one UserUpdated event', async (t) => {
 
   await t.test('a password change records the event with both sides equal', async () => {
     const fx = await createFixture();
+    await AppDataSource.query(`UPDATE users SET email = $1 WHERE id = $2`, ['ana@correo.test', fx.plain.id]);
 
     const res = await request('PUT', `/api/users/${fx.plain.id}`, {
-      token: fx.admin.token, institutionId: fx.institutionA, body: { password: 'OtraClave123!' },
+      token: fx.admin.token, institutionId: fx.institutionA, body: { password: 'OtraClave123!', email: 'ana@correo.test' },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
 
@@ -531,7 +532,7 @@ test('updating a user records one UserUpdated event', async (t) => {
     const fx = await createFixture();
 
     const res = await request('PUT', `/api/users/${fx.plain.id}`, {
-      token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Con Clave', password: 'OtraClave123!' },
+      token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Con Clave', password: 'OtraClave123!', email: 'ana@correo.test' },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
 
@@ -543,11 +544,12 @@ test('updating a user records one UserUpdated event', async (t) => {
 
   await t.test('the same values record no event', async () => {
     const fx = await createFixture();
+    await AppDataSource.query(`UPDATE users SET email = $1 WHERE id = $2`, ['ana@correo.test', fx.plain.id]);
 
     const res = await request('PUT', `/api/users/${fx.plain.id}`, {
       token: fx.admin.token,
       institutionId: fx.institutionA,
-      body: { fullName: `Test ${fx.plain.username}`, email: null, roleId: fx.roleIds.teacher, isActive: true },
+      body: { fullName: `Test ${fx.plain.username}`, email: 'ana@correo.test', roleId: fx.roleIds.teacher, isActive: true },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
 
@@ -558,7 +560,7 @@ test('updating a user records one UserUpdated event', async (t) => {
     await t2.test('a user of another institution', async () => {
       const fx = await createFixture();
       const res = await request('PUT', `/api/users/${fx.other.id}`, {
-        token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'No Tuyo' },
+        token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'No Tuyo', email: 'ana@correo.test' },
       });
       assert.equal(res.status, 404);
       assert.ok(String(res.body?.error).includes('Usuario no encontrado'));
@@ -573,7 +575,7 @@ test('updating a user records one UserUpdated event', async (t) => {
       assert.equal(del.status, 204);
 
       const res = await request('PUT', `/api/users/${fx.plain.id}`, {
-        token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'No Tuyo' },
+        token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'No Tuyo', email: 'ana@correo.test' },
       });
       assert.equal(res.status, 404);
       assert.ok(String(res.body?.error).includes('Usuario no encontrado'));
@@ -1052,19 +1054,19 @@ test('no user event carries password data', async () => {
   const created = await request('POST', '/api/users', {
     token: fx.admin.token,
     institutionId: fx.institutionA,
-    body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: newPassword, roleId: fx.roleIds.teacher },
+    body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: newPassword, email: 'ana@correo.test', roleId: fx.roleIds.teacher },
   });
   assert.equal(created.status, 201);
   const createdId = created.body.id;
   const createdHash = (await userRow(createdId)).password_hash;
 
   await request('PUT', `/api/users/${createdId}`, {
-    token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Con Clave', password: newPassword },
+    token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Con Clave', password: newPassword, email: 'ana@correo.test' },
   });
   const createdHashAfterFirst = (await userRow(createdId)).password_hash;
 
   await request('PUT', `/api/users/${createdId}`, {
-    token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Otravez', password: adminPassword },
+    token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Otravez', password: adminPassword, email: 'ana@correo.test' },
   });
   const createdHashAfterSecond = (await userRow(createdId)).password_hash;
 
@@ -1129,7 +1131,7 @@ test('a failing event insert rolls the change back', async (t) => {
     try {
       const username = uniqueName(`${TEST_USER_PREFIX}created_`);
       const res = await request('POST', '/api/users', {
-        token: fx.admin.token, institutionId: fx.institutionA, body: { username, password: PASSWORD },
+        token: fx.admin.token, institutionId: fx.institutionA, body: { username, password: PASSWORD, email: 'ana@correo.test' },
       });
       assert.equal(res.status, 500, 'the failing insert surfaces as a server error');
 
@@ -1146,7 +1148,7 @@ test('a failing event insert rolls the change back', async (t) => {
     await installFailingEventTrigger(fx.institutionA);
     try {
       const res = await request('PUT', `/api/users/${fx.plain.id}`, {
-        token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'No Se Guarda', password: 'OtraClave123!' },
+        token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'No Se Guarda', password: 'OtraClave123!', email: 'ana@correo.test' },
       });
       assert.equal(res.status, 500);
 
@@ -1360,7 +1362,7 @@ test('the user events belong to the institution of the user', async (t) => {
     const fx = await createFixture();
 
     const res = await request('PUT', `/api/users/${fx.plain.id}`, {
-      token: fx.superadmin.token, institutionId: fx.institutionA, body: { fullName: 'Por Superadmin' },
+      token: fx.superadmin.token, institutionId: fx.institutionA, body: { fullName: 'Por Superadmin', email: 'ana@correo.test' },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
 
@@ -1425,7 +1427,7 @@ test('the event names the caller as its actor', async (t) => {
     const oldName = `Test ${fx.admin.username}`;
 
     const res = await request('PUT', `/api/users/${fx.admin.id}`, {
-      token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Nombre Nuevo' },
+      token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Nombre Nuevo', email: 'ana@correo.test' },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
 
@@ -1467,7 +1469,7 @@ test('the answers of the user endpoints did not change', async (t) => {
     const created = await request('POST', '/api/users', {
       token: fx.admin.token,
       institutionId: fx.institutionA,
-      body: { username, password: PASSWORD, fullName: 'Nuevo Usuario', roleId: fx.roleIds.teacher },
+      body: { username, password: PASSWORD, fullName: 'Nuevo Usuario', email: 'ana@correo.test', roleId: fx.roleIds.teacher },
     });
     assert.equal(created.status, 201);
     assert.deepEqual(Object.keys(created.body).sort(), [
@@ -1482,7 +1484,7 @@ test('the answers of the user endpoints did not change', async (t) => {
     assert.ok(created.body.createdAt);
 
     const updated = await request('PUT', `/api/users/${created.body.id}`, {
-      token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Editado' },
+      token: fx.admin.token, institutionId: fx.institutionA, body: { fullName: 'Editado', email: 'ana@correo.test' },
     });
     assert.equal(updated.status, 200);
     assert.deepEqual(Object.keys(updated.body).sort(), [

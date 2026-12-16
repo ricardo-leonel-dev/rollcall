@@ -10,25 +10,14 @@ import { UserModule } from '../entities/UserModule';
 import { AcademicYear } from '../entities/AcademicYear';
 import { lockOwner } from './enrollment.service';
 import { recordEvents } from './domain-event.service';
+import { PASSWORD_HAS_USERNAME, passwordContainsUsername } from '../schemas/password-policy';
+import { UserCoursesBody, UserCreateBody, UserModulesBody, UserUpdateBody } from '../schemas/user.schema';
 
 const repo = () => AppDataSource.getRepository(User);
 
-// Fixed set of navigable modules — not a DB-driven resource, so validated
-// against this whitelist rather than a foreign key.
-export const MODULE_KEYS = [
-  'dashboard',
-  'absences', 'absences:manual', 'absences:voice', 'absences:photo',
-  'calendar',
-  'justifications',
-  'students',
-  'admin', 'admin:users', 'admin:courses', 'admin:years', 'admin:permissions', 'admin:roster',
-  'admin:withdrawal-reasons',
-  'admin:citation-reasons',
-  'student-report',
-  'citations',
-];
+export { MODULE_KEYS } from '../schemas/user.schema';
 
-async function assertRoleAssignable(roleId: number | undefined, isActorSuperAdmin: boolean) {
+async function assertRoleAssignable(roleId: number | null | undefined, isActorSuperAdmin: boolean) {
   if (!roleId) return;
   const role = await AppDataSource.getRepository(Role).findOne({ where: { id: roleId } });
   if (role?.name === 'superadmin' && !isActorSuperAdmin) {
@@ -138,10 +127,11 @@ export async function findById(institutionId: number, id: number) {
 
 // targetInstitutionId is null only for a brand-new superadmin account (not
 // bound to any institution) — enforced below, never trusted blindly.
-export async function create(isActorSuperAdmin: boolean, targetInstitutionId: number | null, data: {
-  username: string; password: string; fullName?: string;
-  email?: string; roleId?: number; title?: string; signatureLabel?: string;
-}, actorUserId: number | null = null) {
+export async function create(isActorSuperAdmin: boolean, targetInstitutionId: number | null, data: UserCreateBody, actorUserId: number | null = null) {
+  if (passwordContainsUsername(data.password, data.username)) {
+    throw Object.assign(new Error(PASSWORD_HAS_USERNAME), { status: 400 });
+  }
+
   await assertRoleAssignable(data.roleId, isActorSuperAdmin);
 
   if (targetInstitutionId === null) {
@@ -191,10 +181,7 @@ export async function create(isActorSuperAdmin: boolean, targetInstitutionId: nu
   return rest;
 }
 
-export async function update(institutionId: number, isActorSuperAdmin: boolean, id: number, data: Partial<{
-  password: string; fullName: string; email: string; roleId: number; isActive: boolean;
-  title: string; signatureLabel: string;
-}>, actorUserId: number | null = null) {
+export async function update(institutionId: number, isActorSuperAdmin: boolean, id: number, data: UserUpdateBody, actorUserId: number | null = null) {
   await assertRoleAssignable(data.roleId, isActorSuperAdmin);
 
   // The hash is CPU work: it is computed before the transaction so it does
@@ -207,6 +194,9 @@ export async function update(institutionId: number, isActorSuperAdmin: boolean, 
   // reads the "before" the previous one left.
   const saved = await AppDataSource.transaction(async (em) => {
     const current = await lockLiveUser(em, id, institutionId);
+    if (data.password && passwordContainsUsername(data.password, current.username)) {
+      throw Object.assign(new Error(PASSWORD_HAS_USERNAME), { status: 400 });
+    }
     const before = userSnapshot(current, await roleNameOf(em, current.roleId));
 
     if (passwordHash) current.passwordHash = passwordHash;
@@ -310,7 +300,7 @@ function sameKeys(a: string[], b: string[]): boolean {
 // unrestricted for that year (sees every course in the institution).
 // Assignments of other years are untouched — cada año lectivo arranca vacío
 // y se asigna por separado, no se copia del año anterior.
-export async function setCourses(institutionId: number, userId: number, academicYearId: number, courseIds: number[], actorUserId: number | null = null) {
+export async function setCourses(institutionId: number, userId: number, academicYearId: UserCoursesBody['academicYearId'], courseIds: UserCoursesBody['courseIds'], actorUserId: number | null = null) {
   await findById(institutionId, userId);
 
   const year = await AppDataSource.getRepository(AcademicYear).findOne({ where: { id: academicYearId, institutionId } });
@@ -372,13 +362,8 @@ export async function setCourses(institutionId: number, userId: number, academic
 // (can navigate to every module). This only gates UI navigation — it is
 // not a data-authorization mechanism (role_permissions/institution/course
 // scope still control what rows can be read or written).
-export async function setModules(institutionId: number, userId: number, moduleKeys: string[], actorUserId: number | null = null) {
+export async function setModules(institutionId: number, userId: number, moduleKeys: UserModulesBody['moduleKeys'], actorUserId: number | null = null) {
   await findById(institutionId, userId);
-
-  const invalid = moduleKeys.filter(k => !MODULE_KEYS.includes(k));
-  if (invalid.length) {
-    throw Object.assign(new Error(`Módulo(s) inválido(s): ${invalid.join(', ')}`), { status: 400 });
-  }
 
   const wanted = [...new Set(moduleKeys)].sort();
 

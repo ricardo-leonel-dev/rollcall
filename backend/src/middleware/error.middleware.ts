@@ -4,6 +4,8 @@ import type { Logger } from 'pino';
 import { logger } from '../logger';
 import { RequestValidationError } from './validate.middleware';
 
+export const MALFORMED_JSON = 'El cuerpo de la solicitud no es un JSON válido';
+
 interface HttpError extends Error {
   status?: number;
   conflict?: unknown;
@@ -25,6 +27,13 @@ export function errorMiddleware(err: unknown, req: Request, res: Response, _next
 
   if (err instanceof RequestValidationError) {
     res.status(400).json({ error: err.message, issues: err.issues });
+    return;
+  }
+
+  // A body the JSON parser cannot read never reaches a router: no field was
+  // parsed, so the answer names the body and carries no issues.
+  if (err instanceof SyntaxError && (err as { type?: unknown }).type === 'entity.parse.failed') {
+    res.status(400).json({ error: MALFORMED_JSON });
     return;
   }
 

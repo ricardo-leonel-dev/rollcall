@@ -818,7 +818,7 @@ test('the audit listing answers with the stored name of the actor', async (t) =>
         const renamed = await request('PUT', `/api/users/${actor.id}`, {
           token,
           institutionId: fx.institution.id,
-          body: { fullName: 'Nombre posterior' },
+          body: { fullName: 'Nombre posterior', email: 'ana@correo.test' },
         });
         assert.equal(renamed.status, 200);
 

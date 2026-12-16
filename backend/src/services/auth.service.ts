@@ -12,6 +12,8 @@ import { recordEvents } from './domain-event.service';
 import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from './login-rate-limit.service';
 import { NO_CLIENT, ClientInfo } from '../middleware/client-info';
 import { lockLiveUser, roleNameOf, snapshotsDiffer, userSnapshot } from './user.service';
+import { PASSWORD_HAS_USERNAME, passwordContainsUsername } from '../schemas/password-policy';
+import { ProfileUpdateBody } from '../schemas/auth.schema';
 
 const JWT_EXPIRES_IN = () => process.env.JWT_EXPIRES_IN || '7d';
 
@@ -196,7 +198,7 @@ export async function getMe(userId: number) {
   };
 }
 
-export async function updateMe(userId: number, data: Partial<{ fullName: string; email: string; title: string; signatureLabel: string }>) {
+export async function updateMe(userId: number, data: ProfileUpdateBody) {
   // The row is read and written through the transaction's manager, so the
   // edit and its audit event share one fate: a failing event insert rolls
   // the edit back. The row lock serializes concurrent edits: each one
@@ -240,6 +242,10 @@ export async function changePassword(userId: number, currentPassword: string, ne
 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!valid) throw Object.assign(new Error('Contraseña actual incorrecta'), { status: 400 });
+
+  if (passwordContainsUsername(newPassword, user.username)) {
+    throw Object.assign(new Error(PASSWORD_HAS_USERNAME), { status: 400 });
+  }
 
   // The hash is CPU work: it is computed before the transaction so it does
   // not hold the row lock open.

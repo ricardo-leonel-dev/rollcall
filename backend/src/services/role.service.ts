@@ -2,6 +2,7 @@ import { IsNull } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { Role } from '../entities/Role';
 import { RolePermission } from '../entities/RolePermission';
+import { RoleCreateBody, RolePermissionsBody, RoleUpdateBody } from '../schemas/role.schema';
 
 const repo = () => AppDataSource.getRepository(Role);
 const permRepo = () => AppDataSource.getRepository(RolePermission);
@@ -9,16 +10,8 @@ const permRepo = () => AppDataSource.getRepository(RolePermission);
 const SUPERADMIN = 'superadmin';
 const PROTECTED_MSG = 'El rol superadmin no se puede modificar ni eliminar';
 const RESERVED_MSG = 'El nombre superadmin está reservado';
-const NAME_REQUIRED_MSG = 'El nombre del rol es obligatorio';
 
 const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
-
-// Role names are stored trimmed and lowercase; every check runs on the normalized value.
-function normalizeName(name: unknown): string {
-  const normalized = typeof name === 'string' ? name.trim().toLowerCase() : '';
-  if (!normalized) throw Object.assign(new Error(NAME_REQUIRED_MSG), { status: 400 });
-  return normalized;
-}
 
 export async function findAll() {
   return repo().find({ where: { deletedAt: IsNull() }, order: { name: 'ASC' } });
@@ -30,17 +23,15 @@ export async function findById(id: number) {
   return r;
 }
 
-export async function create(data: { name: string; description?: string }) {
-  const name = normalizeName(data.name);
-  if (name === SUPERADMIN) throw conflict(RESERVED_MSG);
-  const r = repo().create({ name, description: data.description ?? null });
+export async function create(data: RoleCreateBody) {
+  if (data.name === SUPERADMIN) throw conflict(RESERVED_MSG);
+  const r = repo().create({ name: data.name, description: data.description ?? null });
   return repo().save(r);
 }
 
-export async function update(id: number, data: Partial<{ name: string; description: string; isActive: boolean }>) {
+export async function update(id: number, data: RoleUpdateBody) {
   const r = await findById(id);
   const changes = { ...data };
-  if (changes.name !== undefined) changes.name = normalizeName(changes.name);
   if (r.name === SUPERADMIN) {
     const renames = changes.name !== undefined && changes.name !== SUPERADMIN;
     const deactivates = changes.isActive === false;
@@ -64,9 +55,7 @@ export async function getPermissions(roleId: number) {
   return permRepo().find({ where: { roleId }, order: { resource: 'ASC' } });
 }
 
-export async function updatePermissions(roleId: number, perms: Array<{
-  resource: string; canRead: boolean; canCreate: boolean; canUpdate: boolean; canDelete: boolean;
-}>) {
+export async function updatePermissions(roleId: number, perms: RolePermissionsBody) {
   return AppDataSource.transaction(async (em) => {
     for (const p of perms) {
       await em.upsert(RolePermission, {
