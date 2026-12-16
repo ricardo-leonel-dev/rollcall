@@ -28,6 +28,8 @@ const {
   normalizeSummary,
   periodKpis,
   chartDays,
+  chartBarLabel,
+  chartSummaryText,
   alertStudents,
   alertTitle,
   stripDays,
@@ -529,6 +531,66 @@ test('el año completo usa las fechas del año lectivo o los días con registros
   assert.equal(withoutYear[withoutYear.length - 1].date, '2025-12-12');
 
   assert.deepEqual(chartDays(range('full'), year('2025-2026', null, null), [], '2025-12-15'), []);
+});
+
+test('la etiqueta de cada barra concuerda en número', () => {
+  const day = (absences, tardies) => ({
+    date: '2025-12-09',
+    weekday: 'Ma',
+    day: 9,
+    absences,
+    tardies,
+    weekStart: false,
+    labelled: true,
+  });
+
+  assert.equal(chartBarLabel(day(6, 2)), 'Ma 9: 6 faltas, 2 atrasos');
+  assert.equal(chartBarLabel(day(1, 1)), 'Ma 9: 1 falta, 1 atraso');
+  assert.equal(chartBarLabel(day(1, 0)), 'Ma 9: 1 falta, 0 atrasos');
+  assert.equal(chartBarLabel(day(0, 3)), 'Ma 9: 0 faltas, 3 atrasos');
+});
+
+test('el resumen del gráfico concuerda en número', () => {
+  const days = chartDays(
+    range('custom', '2025-12-08', '2025-12-09'),
+    null,
+    [{ date: '2025-12-08', count: 1, absences: 1, tardies: 0 }],
+    '2025-12-09',
+  );
+
+  assert.equal(chartSummaryText(days), '1 falta y 0 atrasos en 2 días hábiles');
+  assert.equal(chartSummaryText(days.slice(0, 1)), '1 falta y 0 atrasos en 1 día hábil');
+  assert.equal(
+    chartSummaryText([
+      {
+        date: '2025-12-08',
+        weekday: 'L',
+        day: 8,
+        absences: 6,
+        tardies: 1,
+        weekStart: false,
+        labelled: true,
+      },
+      {
+        date: '2025-12-09',
+        weekday: 'Ma',
+        day: 9,
+        absences: 2,
+        tardies: 3,
+        weekStart: false,
+        labelled: true,
+      },
+    ]),
+    '8 faltas y 4 atrasos en 2 días hábiles',
+  );
+  assert.equal(chartSummaryText([]), '0 faltas y 0 atrasos en 0 días hábiles');
+});
+
+test('un rango personalizado sin las dos fechas no dibuja gráfico ni franja', () => {
+  assert.deepEqual(chartDays(range('custom', '2025-12-01', null), null, [], '2025-12-15'), []);
+  assert.deepEqual(chartDays(range('custom', null, '2025-12-10'), null, [], '2025-12-15'), []);
+  assert.deepEqual(stripDays(range('custom', '2025-12-01', null), null, '2025-12-15'), []);
+  assert.deepEqual(stripDays(range('custom', null, '2025-12-10'), null, '2025-12-15'), []);
 });
 
 // ----- Para atender -----
