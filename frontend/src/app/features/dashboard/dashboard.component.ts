@@ -42,6 +42,7 @@ import {
   chartSummaryText,
   contextSubtitle,
   courseRows,
+  customRangeState,
   greeting,
   initialRange,
   normalizeSummary,
@@ -449,105 +450,111 @@ const EMPTY_SUMMARY: DashboardSummary = {
               </h2>
             </div>
 
-            <div class="mb-5 grid grid-cols-3 gap-4">
-              <div class="flex min-w-0 flex-col gap-1">
-                <span class="ds-type-mark ds-type-mark--f">Faltas</span>
-                <span
-                  class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
-                  >{{ kpis().faltas }}</span
-                >
-              </div>
-              <div class="flex min-w-0 flex-col gap-1">
-                <span class="ds-type-mark ds-type-mark--at">Atrasos</span>
-                <span
-                  class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
-                  >{{ kpis().atrasos }}</span
-                >
-              </div>
-              <div class="flex min-w-0 flex-col gap-1">
-                <span class="kpi-label text-sm">Justificadas</span>
-                <span
-                  class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
-                  >{{ justifiedValue() }}</span
-                >
-                <span class="kpi-sub text-[13px]">{{ justifiedDetail() }}</span>
-              </div>
-            </div>
-
-            @if (chartEmpty()) {
+            @if (customError() === 'incomplete') {
               <p class="empty m-0 text-[15px] leading-[1.5]">
-                Sin faltas ni atrasos en este período. Prueba con otro rango de fechas.
+                Elige la fecha Desde y Hasta para ver el período.
               </p>
             } @else {
-              <div
-                class="grid grid-cols-[auto_1fr] gap-2"
-                role="group"
-                aria-label="Faltas y atrasos por día"
-              >
-                <div
-                  class="chart-axis flex h-[200px] flex-col-reverse justify-between text-xs"
-                  aria-hidden="true"
-                >
-                  @for (tick of yTicks(); track tick) {
-                    <span>{{ tick }}</span>
-                  }
+              <div class="mb-5 grid grid-cols-3 gap-4">
+                <div class="flex min-w-0 flex-col gap-1">
+                  <span class="ds-type-mark ds-type-mark--f">Faltas</span>
+                  <span
+                    class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
+                    >{{ kpis().faltas }}</span
+                  >
                 </div>
-                <div class="min-w-0">
-                  <div class="relative h-[200px]">
-                    @for (tick of yTicks(); track tick; let index = $index) {
-                      <span
-                        class="chart-line absolute left-0 right-0"
-                        [style.bottom.%]="(index / 3) * 100"
-                      ></span>
+                <div class="flex min-w-0 flex-col gap-1">
+                  <span class="ds-type-mark ds-type-mark--at">Atrasos</span>
+                  <span
+                    class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
+                    >{{ kpis().atrasos }}</span
+                  >
+                </div>
+                <div class="flex min-w-0 flex-col gap-1">
+                  <span class="kpi-label text-sm">Justificadas</span>
+                  <span
+                    class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
+                    >{{ justifiedValue() }}</span
+                  >
+                  <span class="kpi-sub text-[13px]">{{ justifiedDetail() }}</span>
+                </div>
+              </div>
+
+              @if (chartEmpty()) {
+                <p class="empty m-0 text-[15px] leading-[1.5]">
+                  Sin faltas ni atrasos en este período. Prueba con otro rango de fechas.
+                </p>
+              } @else {
+                <div
+                  class="grid grid-cols-[auto_1fr] gap-2"
+                  role="group"
+                  aria-label="Faltas y atrasos por día"
+                >
+                  <div
+                    class="chart-axis flex h-[200px] flex-col-reverse justify-between text-xs"
+                    aria-hidden="true"
+                  >
+                    @for (tick of yTicks(); track tick) {
+                      <span>{{ tick }}</span>
                     }
-                    <ul class="relative m-0 flex h-full list-none items-end p-0">
+                  </div>
+                  <div class="min-w-0">
+                    <div class="relative h-[200px]">
+                      @for (tick of yTicks(); track tick; let index = $index) {
+                        <span
+                          class="chart-line absolute left-0 right-0"
+                          [style.bottom.%]="(index / 3) * 100"
+                        ></span>
+                      }
+                      <ul class="relative m-0 flex h-full list-none items-end p-0">
+                        @for (day of days(); track day.date) {
+                          <li
+                            class="h-full min-w-0 flex-1"
+                            [class.chart-bar--week]="day.weekStart"
+                            tabindex="0"
+                            [attr.aria-label]="barLabel(day)"
+                            (mouseenter)="activeDay.set(day.date)"
+                            (mouseleave)="activeDay.set(null)"
+                            (focus)="activeDay.set(day.date)"
+                            (blur)="activeDay.set(null)"
+                          >
+                            <span class="relative flex h-full flex-col justify-end">
+                              @if (activeDay() === day.date) {
+                                <span
+                                  class="chart-tip absolute bottom-full left-1/2 z-[2] -translate-x-1/2 rounded-lg px-2 py-1 text-[13px] whitespace-nowrap"
+                                  >{{ barLabel(day) }}</span
+                                >
+                              }
+                              <span
+                                class="chart-seg chart-seg--at mx-auto block w-full max-w-[28px]"
+                                [style.height.%]="segmentPercent(day.tardies)"
+                              ></span>
+                              <span
+                                class="chart-seg chart-seg--f mx-auto block w-full max-w-[28px]"
+                                [style.height.%]="segmentPercent(day.absences)"
+                              ></span>
+                            </span>
+                          </li>
+                        }
+                      </ul>
+                    </div>
+                    <ul class="m-0 flex list-none p-0 pt-1.5" aria-hidden="true">
                       @for (day of days(); track day.date) {
                         <li
-                          class="h-full min-w-0 flex-1"
-                          [class.chart-bar--week]="day.weekStart"
-                          tabindex="0"
-                          [attr.aria-label]="barLabel(day)"
-                          (mouseenter)="activeDay.set(day.date)"
-                          (mouseleave)="activeDay.set(null)"
-                          (focus)="activeDay.set(day.date)"
-                          (blur)="activeDay.set(null)"
+                          class="chart-label flex min-w-0 flex-1 flex-col items-center text-xs leading-[1.3]"
+                          [class.chart-label--week]="day.weekStart"
                         >
-                          <span class="relative flex h-full flex-col justify-end">
-                            @if (activeDay() === day.date) {
-                              <span
-                                class="chart-tip absolute bottom-full left-1/2 z-[2] -translate-x-1/2 rounded-lg px-2 py-1 text-[13px] whitespace-nowrap"
-                                >{{ barLabel(day) }}</span
-                              >
-                            }
-                            <span
-                              class="chart-seg chart-seg--at mx-auto block w-full max-w-[28px]"
-                              [style.height.%]="segmentPercent(day.tardies)"
-                            ></span>
-                            <span
-                              class="chart-seg chart-seg--f mx-auto block w-full max-w-[28px]"
-                              [style.height.%]="segmentPercent(day.absences)"
-                            ></span>
-                          </span>
+                          @if (day.labelled) {
+                            <span>{{ day.weekday }}</span>
+                            <span>{{ day.day }}</span>
+                          }
                         </li>
                       }
                     </ul>
                   </div>
-                  <ul class="m-0 flex list-none p-0 pt-1.5" aria-hidden="true">
-                    @for (day of days(); track day.date) {
-                      <li
-                        class="chart-label flex min-w-0 flex-1 flex-col items-center text-xs leading-[1.3]"
-                        [class.chart-label--week]="day.weekStart"
-                      >
-                        @if (day.labelled) {
-                          <span>{{ day.weekday }}</span>
-                          <span>{{ day.day }}</span>
-                        }
-                      </li>
-                    }
-                  </ul>
                 </div>
-              </div>
-              <p class="chart-summary m-0 mt-3 text-[13px]">{{ chartSummary() }}</p>
+                <p class="chart-summary m-0 mt-3 text-[13px]">{{ chartSummary() }}</p>
+              }
             }
           </section>
         </div>
@@ -756,11 +763,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     ),
   );
 
-  readonly customError = computed(() =>
-    this.range().preset === 'custom'
-      ? validateCustomRange(this.range().from, this.range().to)
-      : 'ok',
-  );
+  readonly customError = computed(() => customRangeState(this.range()));
 
   readonly kpis = computed(() => periodKpis(this.summary() ?? EMPTY_SUMMARY));
 

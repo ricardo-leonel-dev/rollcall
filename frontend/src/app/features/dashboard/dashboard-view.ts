@@ -280,6 +280,11 @@ export function validateCustomRange(
   return from > to ? 'inverted' : 'ok';
 }
 
+export function customRangeState(range: DashboardRange): 'incomplete' | 'inverted' | 'ok' {
+  if (range.preset !== 'custom') return 'ok';
+  return validateCustomRange(range.from, range.to);
+}
+
 export function normalizeSummary(raw: Summary): Summary {
   return {
     ...raw,
