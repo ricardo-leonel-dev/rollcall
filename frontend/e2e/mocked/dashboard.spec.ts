@@ -329,6 +329,10 @@ const todayChips = (page: Page) => todayBand(page).getByRole('listitem');
 const registerLink = (page: Page) =>
   todayBand(page).getByRole('link', { name: 'Registrar inasistencias' });
 
+// El contenedor real de los avisos emergentes: NotificationService los abre con
+// MatSnackBar y la clase de panel 'app-toast-panel'.
+const toasts = (page: Page) => page.locator('mat-snack-bar-container.app-toast-panel');
+
 const tokenColor = (page: Page, token: string): Promise<string> =>
   page.evaluate((name) => {
     const probe = document.createElement('div');
@@ -1512,8 +1516,10 @@ test.describe('dashboard — banda Hoy: carga y error', () => {
     const band = todayBand(page);
     await expect(band.getByText('No se pudo cargar el día de hoy.')).toBeVisible();
     await expect(band.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+    await expect(toasts(page)).toHaveCount(0);
     await expect(page.getByText('27 de 74 faltas')).toBeVisible();
     await expect(page.getByText(/No se pudo cargar/)).toHaveCount(1);
+    await expect(toasts(page)).toHaveCount(0);
   });
 
   test('Reintentar repite solo la petición del día, con el mismo curso', async ({

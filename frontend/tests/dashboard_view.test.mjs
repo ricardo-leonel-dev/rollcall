@@ -42,8 +42,11 @@ const {
   todayHeadline,
   todayChips,
   registerQueryParams,
-  canRegisterAbsences,
 } = view;
+
+const { canRegisterAbsences } = await import(
+  pathToFileURL(resolve(FE_ROOT, 'src/app/shared/utils/permission.util.ts')).href
+);
 
 const quarter = (id, name, startDate, endDate) => ({
   id,
@@ -1023,6 +1026,15 @@ test('el registro de inasistencias pide el módulo y el permiso de creación', (
   assert.equal(canRegisterAbsences(absencesRow(false), false, true), false);
   assert.equal(canRegisterAbsences(absencesRow(true), false, false), false);
   assert.equal(canRegisterAbsences(null, false, true), false);
+});
+
+test('el permiso de creación de otro recurso no abre el registro de inasistencias', () => {
+  const otherResource = [
+    { resource: 'citations', canRead: true, canCreate: true, canUpdate: true, canDelete: true },
+  ];
+
+  assert.equal(canRegisterAbsences(otherResource, false, true), false);
+  assert.equal(canRegisterAbsences(otherResource, true, false), true);
 });
 
 test('el superadmin registra inasistencias sin consultar sus permisos', () => {
