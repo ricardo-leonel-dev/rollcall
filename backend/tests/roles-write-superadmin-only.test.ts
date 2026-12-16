@@ -498,19 +498,19 @@ test('admin still assigns existing roles to users', async () => {
   const username = uniqueName('assigned');
   const created = await request('POST', '/api/users', {
     token: admin.token,
-    body: { username, password: 'TestPass123!', fullName: 'Assigned User', roleId: teacherRole.id },
+    body: { username, password: 'TestPass123!', fullName: 'Assigned User', email: 'ana@correo.test', roleId: teacherRole.id },
   });
   assert.equal(created.status, 201);
 
   const changed = await request('PUT', `/api/users/${(created.body as { id: number }).id}`, {
     token: admin.token,
-    body: { roleId: readonlyRole.id },
+    body: { roleId: readonlyRole.id, email: 'ana@correo.test' },
   });
   assert.equal(changed.status, 200);
 
   const refused = await request('PUT', `/api/users/${(created.body as { id: number }).id}`, {
     token: admin.token,
-    body: { roleId: superadminRole.id },
+    body: { roleId: superadminRole.id, email: 'ana@correo.test' },
   });
   assert.equal(refused.status, 403);
 });

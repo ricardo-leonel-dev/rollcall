@@ -44,13 +44,10 @@ async function lockOwner(em: EntityManager, userId: number): Promise<number | nu
   return row?.institution_id ?? null;
 }
 
-export async function upsert(userId: number, actionKey: unknown, template: unknown) {
+export async function upsert(userId: number, actionKey: string, template: string) {
   const action = await findActiveAction(actionKey);
   if (!action) {
     throw Object.assign(new Error(`Acción inválida: ${actionKey}`), { status: 400 });
-  }
-  if (typeof template !== 'string' || !template.trim()) {
-    throw Object.assign(new Error('template es requerido'), { status: 400 });
   }
 
   // The row and the audit event that describes it are written on the same

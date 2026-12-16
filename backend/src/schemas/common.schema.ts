@@ -121,6 +121,29 @@ export const idList = (emptyMessage: string, itemMessage: string) =>
 export const optionalText = (message: string) =>
   z.string({ error: message }).nullable().optional();
 
+// A text field that may be cleared: string (including '') or null, stored as sent; optional.
+export const nullableText = (message: string, max?: { length: number; message: string }) => {
+  const base = z.string({ error: message });
+  return (max ? base.max(max.length, { error: max.message }) : base).nullable().optional();
+};
+
+export const EMAIL_REQUIRED = 'El correo es obligatorio';
+export const EMAIL_INVALID = 'El correo no tiene un formato válido';
+export const EMAIL_NOT_TEXT = 'El correo debe ser texto';
+const emailFormat = z.email();
+
+// Missing, null and blank give EMAIL_REQUIRED, another non-string EMAIL_NOT_TEXT
+// and any other string that is not an address EMAIL_INVALID. Not trimmed, not
+// lower-cased, one issue per value.
+export const requiredEmail = z
+  .string({
+    error: (iss) => (iss.input === undefined || iss.input === null ? EMAIL_REQUIRED : EMAIL_NOT_TEXT),
+  })
+  .superRefine((value, ctx) => {
+    if (value.trim() === '') ctx.addIssue({ code: 'custom', message: EMAIL_REQUIRED });
+    else if (!emailFormat.safeParse(value).success) ctx.addIssue({ code: 'custom', message: EMAIL_INVALID });
+  });
+
 export const optionalBoolean = (message: string) => z.boolean({ error: message }).optional();
 
 // Missing, non-string, empty and whitespace-only all give the same message; the value is not trimmed.
