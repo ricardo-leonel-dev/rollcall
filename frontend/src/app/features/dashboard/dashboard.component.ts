@@ -32,12 +32,12 @@ import { dateToDateString } from '../../shared/utils/date.util';
 import {
   OWN_PERMISSIONS_URL,
   canReadResource,
+  canRegisterAbsences,
   resolveResourcePermissions,
 } from '../../shared/utils/permission.util';
 import {
   alertStudents,
   alertTitle,
-  canRegisterAbsences,
   chartBarLabel,
   chartDays,
   chartSummaryText,

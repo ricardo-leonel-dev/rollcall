@@ -36,6 +36,18 @@ export function canReadResource(
   return !!row?.canRead;
 }
 
+// Whether the caller may register absences: the module has to be reachable and
+// the role has to be allowed to create them. The superadmin may do everything
+// without asking, so it does not need the module nor the rows.
+export function canRegisterAbsences(
+  rows: readonly EffectivePermission[] | null,
+  isSuperAdmin: boolean,
+  canAccessAbsencesModule: boolean,
+): boolean {
+  if (!isSuperAdmin && !canAccessAbsencesModule) return false;
+  return resolveResourcePermissions(rows, 'absences', isSuperAdmin).canCreate;
+}
+
 // The caller's own permissions: the backend answers from the session, so
 // reading them does not need the permission to read roles.
 export const OWN_PERMISSIONS_URL = '/api/permissions/me';

@@ -1,9 +1,4 @@
-import type {
-  AcademicYear,
-  DashboardSummary,
-  EffectivePermission,
-  Quarter,
-} from '../../core/models/index';
+import type { AcademicYear, DashboardSummary, Quarter } from '../../core/models/index';
 
 export type RangePreset =
   'today' | 'yesterday' | '7d' | '15d' | '30d' | 'full' | 'custom' | 'quarter';
@@ -608,16 +603,6 @@ export function registerQueryParams(courseId: number | null): Record<string, str
   const params: Record<string, string> = { tab: 'manual' };
   if (courseId !== null) params['course'] = String(courseId);
   return params;
-}
-
-export function canRegisterAbsences(
-  rows: readonly EffectivePermission[] | null,
-  isSuperAdmin: boolean,
-  canAccessAbsencesModule: boolean,
-): boolean {
-  if (isSuperAdmin) return true;
-  if (!canAccessAbsencesModule) return false;
-  return !!rows?.find((row) => row.resource === 'absences')?.canCreate;
 }
 
 export function seeAllQueryParams(
