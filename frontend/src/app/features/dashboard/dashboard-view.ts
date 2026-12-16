@@ -398,6 +398,22 @@ export function chartDays(
   return days;
 }
 
+export function chartBarLabel(day: ChartDay): string {
+  const faltas = `${day.absences} ${day.absences === 1 ? 'falta' : 'faltas'}`;
+  const atrasos = `${day.tardies} ${day.tardies === 1 ? 'atraso' : 'atrasos'}`;
+  return `${day.weekday} ${day.day}: ${faltas}, ${atrasos}`;
+}
+
+export function chartSummaryText(days: ChartDay[]): string {
+  const faltas = days.reduce((sum, day) => sum + day.absences, 0);
+  const atrasos = days.reduce((sum, day) => sum + day.tardies, 0);
+  const habiles = days.filter((day) => day.weekday !== 'S' && day.weekday !== 'D').length;
+  const faltasText = `${faltas} ${faltas === 1 ? 'falta' : 'faltas'}`;
+  const atrasosText = `${atrasos} ${atrasos === 1 ? 'atraso' : 'atrasos'}`;
+  const habilesText = `${habiles} ${habiles === 1 ? 'día hábil' : 'días hábiles'}`;
+  return `${faltasText} y ${atrasosText} en ${habilesText}`;
+}
+
 export function alertStudents(summary: Summary): Summary['topStudents'] {
   return (summary.topStudents ?? []).filter((student) => count(student.totalAbsences) >= 5);
 }

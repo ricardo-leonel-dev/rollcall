@@ -272,11 +272,8 @@ const tokenColor = (page: Page, token: string): Promise<string> =>
     return value;
   }, token);
 
-const styleOf = (page: Page, selector: string, property: string, index = 0): Promise<string> =>
-  page
-    .locator(selector)
-    .nth(index)
-    .evaluate((el, prop) => getComputedStyle(el).getPropertyValue(prop), property);
+const styleOf = (locator: ReturnType<Page['locator']>, property: string): Promise<string> =>
+  locator.evaluate((el, prop) => getComputedStyle(el).getPropertyValue(prop), property);
 
 const overflow = (page: Page) =>
   page.evaluate(() => {
@@ -287,7 +284,36 @@ const overflow = (page: Page) =>
     };
   });
 
-const studentRows = (page: Page) => page.locator('.student-row');
+const studentsCard = (page: Page) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: /inasistencias/i }) });
+
+const studentRows = (page: Page) =>
+  studentsCard(page).getByRole('button', { name: /faltas sin justificar/ });
+
+// La franja de Kevin: 0 falta, 1 falta justificada, 2 atraso, 6 atraso justificado.
+const kevinStripCells = (page: Page) =>
+  page
+    .getByRole('img', {
+      name: 'En los últimos 10 días hábiles: 4 faltas, 2 faltas justificadas, 2 atrasos, 1 atraso justificado',
+    })
+    .locator('span');
+
+// En cada barra el segmento de atrasos va encima del de faltas.
+const firstBarSegments = (page: Page) =>
+  page.getByLabel('Ma 1: 6 faltas, 2 atrasos').locator('span > span');
+
+const controlHeights = (page: Page) =>
+  page
+    .getByRole('main')
+    .getByRole('button')
+    .evaluateAll((els) =>
+      els
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({
+          name: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim(),
+          height: el.getBoundingClientRect().height,
+        })),
+    );
 
 const attentionCard = (page: Page) =>
   page.locator('section').filter({ has: page.getByRole('heading', { name: 'Para atender' }) });
@@ -408,6 +434,45 @@ test.describe('dashboard — cabecera, filtros y período', () => {
     expect(summaryCalls(api).length).toBe(before);
   });
 
+  test('un rango personalizado con una sola fecha no mezcla datos del período anterior', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+
+    const before = summaryCalls(api).length;
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Personalizado' }).click();
+
+    await expect(page.getByText('Sin faltas en este período')).toBeVisible();
+    await expect(page.getByText('27 de 74 faltas')).toHaveCount(0);
+    await expect(
+      page.getByText('Sin faltas ni atrasos en este período. Prueba con otro rango de fechas.'),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Ningún estudiante tiene faltas o atrasos sin justificar en este período.'),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Sin registros en este período. Prueba con otro rango de fechas.'),
+    ).toBeVisible();
+    expect(summaryCalls(api).length).toBe(before);
+
+    await page.getByLabel('Desde').fill('12/01/2026');
+
+    await expect(page.getByText('Sin faltas en este período')).toBeVisible();
+    await expect(page.getByText('27 de 74 faltas')).toHaveCount(0);
+    expect(summaryCalls(api).length).toBe(before);
+
+    await page.getByLabel('Hasta').fill('12/10/2026');
+
+    await expect.poll(() => summaryParams(api).get('date_to')).toBe('2026-12-10');
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+  });
+
   test('la tarjeta del período muestra los totales y las justificadas', async ({
     page,
     api,
@@ -448,8 +513,8 @@ test.describe('dashboard — cabecera, filtros y período', () => {
     await bar.hover();
     await expect(page.getByText('Mi 9: 6 faltas, 2 atrasos')).toBeVisible();
 
-    await page.getByLabel('Ma 15: 3 faltas, 1 atrasos').focus();
-    await expect(page.getByText('Ma 15: 3 faltas, 1 atrasos')).toBeVisible();
+    await page.getByLabel('Ma 15: 3 faltas, 1 atraso').focus();
+    await expect(page.getByText('Ma 15: 3 faltas, 1 atraso')).toBeVisible();
   });
 
   test('sin registros el gráfico se reemplaza por su mensaje', async ({ page, api, loginAs }) => {
@@ -811,6 +876,23 @@ test.describe('dashboard — estudiantes y cursos', () => {
     await expect(page.getByText('Faltas vs. período anterior')).toHaveCount(0);
     await expect(page.getByText('Exportar a Excel')).toHaveCount(0);
   });
+
+  test('la cabecera de la franja muestra los números de los diez días hábiles', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    await expect(studentRows(page)).toHaveCount(10);
+
+    const dayNumbers = page
+      .getByText('Estudiante', { exact: true })
+      .locator('xpath=../span[3]/span');
+
+    await expect(dayNumbers).toHaveText(['2', '3', '4', '7', '8', '9', '10', '11', '14', '15']);
+  });
 });
 
 test.describe('dashboard — móvil', () => {
@@ -889,6 +971,29 @@ test.describe('dashboard — móvil', () => {
     await expect(studentRows(page)).toHaveCount(10);
     await expect(page.getByRole('button', { name: 'Ver todo' })).toHaveCount(0);
   });
+
+  test('en móvil cada control mide al menos 44px y no hay scroll horizontal @responsive', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, loginAs);
+
+    await expect(studentRows(page)).toHaveCount(5);
+    await expect(page.getByRole('button', { name: /Rango de fechas/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Curso/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ver todo' })).toBeVisible();
+
+    const controls = await controlHeights(page);
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) {
+      expect(control.height, control.name).toBeGreaterThanOrEqual(44);
+    }
+
+    expect(await overflow(page)).toEqual({ document: 0, main: 0 });
+  });
 });
 
 test.describe('dashboard — tokens y temas', () => {
@@ -905,12 +1010,12 @@ test.describe('dashboard — tokens y temas', () => {
       const falta = await tokenColor(page, '--color-f');
       const atraso = await tokenColor(page, '--color-at');
 
-      expect(await styleOf(page, '.strip-cell--f', 'background-color')).toBe(falta);
-      expect(await styleOf(page, '.strip-cell--at', 'background-color')).toBe(atraso);
-      expect(await styleOf(page, '.strip-cell--fj', 'box-shadow')).toContain(falta);
-      expect(await styleOf(page, '.strip-cell--atj', 'box-shadow')).toContain(atraso);
-      expect(await styleOf(page, '.chart-seg--f', 'background-color')).toBe(falta);
-      expect(await styleOf(page, '.chart-seg--at', 'background-color')).toBe(atraso);
+      expect(await styleOf(kevinStripCells(page).nth(0), 'background-color')).toBe(falta);
+      expect(await styleOf(kevinStripCells(page).nth(2), 'background-color')).toBe(atraso);
+      expect(await styleOf(kevinStripCells(page).nth(1), 'box-shadow')).toContain(falta);
+      expect(await styleOf(kevinStripCells(page).nth(6), 'box-shadow')).toContain(atraso);
+      expect(await styleOf(firstBarSegments(page).nth(1), 'background-color')).toBe(falta);
+      expect(await styleOf(firstBarSegments(page).nth(0), 'background-color')).toBe(atraso);
 
       await expect(page.locator('canvas')).toHaveCount(0);
     });
@@ -927,13 +1032,15 @@ test.describe('dashboard — tokens y temas', () => {
     await expect(studentRows(page)).toHaveCount(10);
 
     const lightFalta = await tokenColor(page, '--color-f');
-    expect(await styleOf(page, '.strip-cell--f', 'background-color')).toBe(lightFalta);
+    expect(await styleOf(kevinStripCells(page).nth(0), 'background-color')).toBe(lightFalta);
 
     await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
 
     const darkFalta = await tokenColor(page, '--color-f');
     expect(darkFalta).not.toBe(lightFalta);
-    await expect.poll(() => styleOf(page, '.strip-cell--f', 'background-color')).toBe(darkFalta);
+    await expect
+      .poll(() => styleOf(kevinStripCells(page).nth(0), 'background-color'))
+      .toBe(darkFalta);
   });
 });
 
@@ -976,6 +1083,36 @@ test.describe('dashboard — carga y error', () => {
 
     await expect(page.getByText('27 de 74 faltas')).toBeVisible();
     expect(summaryCalls(api).length).toBe(before + 1);
+  });
+
+  test('Reintentar repite la petición con los mismos filtros', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', /^\/api\/dashboard\/summary/, { message: 'caído' }, 500);
+    await go(page, loginAs);
+
+    await expect(page.getByRole('main').getByText('No se pudo cargar el resumen.')).toBeVisible();
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+    await expect.poll(() => summaryParams(api).get('course_id')).toBe('7');
+
+    const before = summaryCalls(api).length;
+    api.on('GET', /^\/api\/dashboard\/summary/, SUMMARY);
+
+    await page.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+
+    expect(summaryCalls(api).length).toBe(before + 1);
+    expect(summaryParams(api).get('academic_year_id')).toBe('1');
+    expect(summaryParams(api).get('course_id')).toBe('7');
+    expect(summaryParams(api).get('date_from')).toBe('2026-12-01');
+    expect(summaryParams(api).get('date_to')).toBe('2026-12-15');
   });
 
   test('dos cambios de filtro seguidos muestran solo la última respuesta', async ({

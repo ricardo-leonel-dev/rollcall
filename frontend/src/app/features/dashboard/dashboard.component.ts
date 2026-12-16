@@ -37,7 +37,9 @@ import {
 import {
   alertStudents,
   alertTitle,
+  chartBarLabel,
   chartDays,
+  chartSummaryText,
   contextSubtitle,
   courseRows,
   greeting,
@@ -796,13 +798,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   readonly chartEmpty = computed(() => this.days().length === 0 || this.chartMax() === 0);
 
-  readonly chartSummary = computed(() => {
-    const days = this.days();
-    const faltas = days.reduce((sum, day) => sum + day.absences, 0);
-    const atrasos = days.reduce((sum, day) => sum + day.tardies, 0);
-    const habiles = days.filter((day) => day.weekday !== 'S' && day.weekday !== 'D').length;
-    return `${faltas} faltas y ${atrasos} atrasos en ${habiles} días hábiles`;
-  });
+  readonly chartSummary = computed(() => chartSummaryText(this.days()));
 
   readonly alerts = computed(() => alertStudents(this.summary() ?? EMPTY_SUMMARY));
 
@@ -867,6 +863,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.customFrom.set(null);
       this.customTo.set(null);
       this.range.set({ preset: 'custom', from: null, to: null, quarterId: null });
+      this.clearSummary();
       return;
     }
 
@@ -895,7 +892,20 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const from = this.customFrom() ? dateToDateString(this.customFrom()) : null;
     const to = this.customTo() ? dateToDateString(this.customTo()) : null;
     this.range.set({ preset: 'custom', from, to, quarterId: null });
-    if (validateCustomRange(from, to) === 'ok') void this.loadSummary();
+    if (validateCustomRange(from, to) === 'ok') {
+      void this.loadSummary();
+      return;
+    }
+    this.clearSummary();
+  }
+
+  // Un rango personalizado sin las dos fechas no pide el resumen: se descarta el
+  // anterior para que KPIs, gráfico y franja no mezclen datos de otro período.
+  private clearSummary(): void {
+    this.requestId += 1;
+    this.summary.set(null);
+    this.loading.set(false);
+    this.loadError.set(false);
   }
 
   async loadSummary(): Promise<void> {
@@ -1003,7 +1013,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   barLabel(day: ChartDay): string {
-    return `${day.weekday} ${day.day}: ${day.absences} faltas, ${day.tardies} atrasos`;
+    return chartBarLabel(day);
   }
 
   segmentPercent(value: number): number {
