@@ -38,6 +38,11 @@ const {
   stripLabel,
   courseRows,
   seeAllQueryParams,
+  todayHeading,
+  todayHeadline,
+  todayChips,
+  registerQueryParams,
+  canRegisterAbsences,
 } = view;
 
 const quarter = (id, name, startDate, endDate) => ({
@@ -892,4 +897,135 @@ test('"Ver todo" sin rango ni registros solo lleva la pestaña y el curso', () =
   assert.deepEqual(seeAllQueryParams(range('full'), null, year('2026-2027', null, null), []), {
     tab: 'listado',
   });
+});
+
+// ----- Banda Hoy -----
+
+const todayCourse = (course, totalAbsences, totalTardies) => ({
+  course,
+  totalAbsences,
+  totalTardies,
+  justifiedAbsences: 0,
+  justifiedTardies: 0,
+});
+
+const todaySummary = (totalAbsences, totalTardies, byCourse = []) =>
+  summary({ totalAbsences, totalTardies, byCourse });
+
+const coursesWithRecords = (count) =>
+  Array.from({ length: count }, (_, index) => todayCourse(`Curso ${index + 1}`, 1, 0));
+
+test('el encabezado de la banda nombra el día de hoy', () => {
+  assert.equal(todayHeading('2026-12-08'), 'Hoy, martes 8 de diciembre');
+  assert.equal(todayHeading('2026-12-09'), 'Hoy, miércoles 9 de diciembre');
+  assert.equal(todayHeading('2026-12-12'), 'Hoy, sábado 12 de diciembre');
+});
+
+test('el titular cuenta las faltas, los atrasos y los cursos de hoy', () => {
+  assert.equal(
+    todayHeadline(todaySummary(12, 5, coursesWithRecords(7)), null),
+    '12 faltas y 5 atrasos en 7 cursos',
+  );
+  assert.equal(
+    todayHeadline(todaySummary(1, 1, coursesWithRecords(1)), null),
+    '1 falta y 1 atraso en 1 curso',
+  );
+  assert.equal(
+    todayHeadline(todaySummary(3, 0, coursesWithRecords(2)), null),
+    '3 faltas en 2 cursos',
+  );
+  assert.equal(
+    todayHeadline(todaySummary(0, 2, coursesWithRecords(1)), null),
+    '2 atrasos en 1 curso',
+  );
+});
+
+test('un día sin registros lo dice y no cuenta cursos', () => {
+  assert.equal(todayHeadline(todaySummary(0, 0), null), 'Sin faltas ni atrasos registrados hoy.');
+  assert.equal(
+    todayHeadline(todaySummary(0, 0, coursesWithRecords(3)), null),
+    'Sin faltas ni atrasos registrados hoy.',
+  );
+});
+
+test('con un curso elegido el titular nombra el curso', () => {
+  assert.equal(
+    todayHeadline(todaySummary(2, 1, [todayCourse('10mo A', 2, 1)]), '10mo A'),
+    '2 faltas y 1 atraso en 10mo A',
+  );
+  assert.equal(
+    todayHeadline(todaySummary(0, 0), '10mo A'),
+    'Sin faltas ni atrasos registrados hoy en 10mo A.',
+  );
+});
+
+test('los conteos que llegan como texto se leen igual que los números', () => {
+  assert.equal(
+    todayHeadline(todaySummary('12', '5', coursesWithRecords(7)), null),
+    '12 faltas y 5 atrasos en 7 cursos',
+  );
+  assert.equal(
+    todayHeadline(todaySummary('0', '2', coursesWithRecords(1)), null),
+    '2 atrasos en 1 curso',
+  );
+});
+
+test('cada chip muestra el curso y sus conteos sin las partes en cero', () => {
+  assert.deepEqual(todayChips([todayCourse('8vo A', 2, 0)]), [
+    { course: '8vo A', counts: '2 F', spoken: '8vo A: 2 faltas' },
+  ]);
+  assert.deepEqual(todayChips([todayCourse('8vo B', 1, 1)]), [
+    { course: '8vo B', counts: '1 F, 1 AT', spoken: '8vo B: 1 falta, 1 atraso' },
+  ]);
+  assert.deepEqual(todayChips([todayCourse('9no A', 0, 2)]), [
+    { course: '9no A', counts: '2 AT', spoken: '9no A: 2 atrasos' },
+  ]);
+});
+
+test('los chips van por faltas, luego atrasos y al final por nombre', () => {
+  const chips = todayChips([
+    todayCourse('8vo B', 2, 1),
+    todayCourse('8vo A', 2, 2),
+    todayCourse('10mo A', 3, 0),
+  ]);
+
+  assert.deepEqual(
+    chips.map((chip) => chip.course),
+    ['10mo A', '8vo A', '8vo B'],
+  );
+});
+
+test('con las mismas faltas y atrasos los chips van en orden alfabético', () => {
+  const chips = todayChips([todayCourse('9no A', 2, 1), todayCourse('10mo A', 2, 1)]);
+
+  assert.deepEqual(
+    chips.map((chip) => chip.course),
+    ['10mo A', '9no A'],
+  );
+});
+
+test('un día sin registros no produce chips', () => {
+  assert.deepEqual(todayChips([]), []);
+  assert.deepEqual(todayChips([todayCourse('8vo A', 0, 0)]), []);
+});
+
+test('el enlace de registro abre la pestaña manual con el curso elegido', () => {
+  assert.deepEqual(registerQueryParams(null), { tab: 'manual' });
+  assert.deepEqual(registerQueryParams(7), { tab: 'manual', course: '7' });
+});
+
+const absencesRow = (canCreate) => [
+  { resource: 'absences', canRead: true, canCreate, canUpdate: false, canDelete: false },
+];
+
+test('el registro de inasistencias pide el módulo y el permiso de creación', () => {
+  assert.equal(canRegisterAbsences(absencesRow(true), false, true), true);
+  assert.equal(canRegisterAbsences(absencesRow(false), false, true), false);
+  assert.equal(canRegisterAbsences(absencesRow(true), false, false), false);
+  assert.equal(canRegisterAbsences(null, false, true), false);
+});
+
+test('el superadmin registra inasistencias sin consultar sus permisos', () => {
+  assert.equal(canRegisterAbsences(null, true, true), true);
+  assert.equal(canRegisterAbsences(null, true, false), true);
 });
