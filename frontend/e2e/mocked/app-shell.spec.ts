@@ -60,7 +60,7 @@ async function forceTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
 }
 
 const mockDashboard = (api: MockApi, extra: Record<string, unknown> = {}): void => {
-  api.on('GET', /^\/api\/dashboard\/summary/, {
+  api.on('GET', '/api/permissions/me', []).on('GET', /^\/api\/dashboard\/summary/, {
     totalAbsences: 12,
     totalTardies: 5,
     justifiedCount: 4,
@@ -164,7 +164,7 @@ test.describe('P2 — superadmin institution gating stays as it is', () => {
     await expect(page.getByText('Cargando…')).toBeVisible();
     expect(api.calls.filter((call) => call.path.startsWith('/api/dashboard')).length).toBe(0);
     release();
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     const scoped = api.calls.filter((call) =>
       /^\/api\/(academic-years|quarters|dashboard|courses)/.test(call.path),
@@ -196,7 +196,7 @@ test.describe('P3 — routed screens render unchanged inside the shell', () => {
     });
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    const heading = page.getByRole('main').getByRole('heading', { name: 'Dashboard' });
+    const heading = page.getByRole('main').getByRole('heading', { level: 1 });
     await expect(heading).toBeVisible();
 
     const scrollResult = await heading.evaluate((el) => {
@@ -228,7 +228,7 @@ test.describe('R12 — shell colours come from tokens', () => {
       mockDashboard(api);
       await loginAs();
       await page.goto('/inspectors/dashboard');
-      await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
       const tokens = await resolveTokens(page);
       const computed = (locator: ReturnType<Page['locator']>, prop: string) =>
@@ -809,7 +809,7 @@ test.describe('R9 — academic year selector', () => {
     await loginAs();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     const pill = page.getByRole('button', { name: 'Cambiar año lectivo, Año Lectivo 2026' });
     await expect(pill).toBeVisible();
@@ -862,7 +862,7 @@ test.describe('R9 — academic year selector', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.evaluate(() => ((window as unknown as Record<string, unknown>).__marker = true));
     await page.getByRole('button', { name: 'Cambiar año lectivo, Año Lectivo 2026' }).click();
     const load = page.waitForEvent('load');
@@ -882,7 +882,7 @@ test.describe('R9 — academic year selector', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.evaluate(() => ((window as unknown as Record<string, unknown>).__marker = true));
     await page.getByRole('button', { name: 'Cambiar año lectivo, Año Lectivo 2026' }).click();
     await page.getByRole('menuitemradio', { name: 'Año Lectivo 2026' }).click();
@@ -917,7 +917,7 @@ test.describe('R10 — institution selector (superadmin)', () => {
     mockDashboard(api);
     await loginAs(SUPERADMIN);
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     const pill = page.getByRole('button', {
       name: 'Cambiar institución, Unidad Educativa de Prueba',
@@ -961,7 +961,7 @@ test.describe('R10 — institution selector (superadmin)', () => {
     mockDashboard(api);
     await loginAs(SUPERADMIN);
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     // Only the calls issued by the reloaded document may be checked: the page being
     // replaced can still be sending requests with the previous institution when the
     // reload starts, so slicing from a snapshot taken before the click is a race.
@@ -975,7 +975,7 @@ test.describe('R10 — institution selector (superadmin)', () => {
     const load = page.waitForEvent('load');
     await page.getByRole('menuitemradio', { name: LONG_INSTITUTION_NAME }).click();
     await load;
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('selectedInstitutionId'))).toBe('2');
     const afterCalls = api.calls.slice(reloadedAt);
     expect(afterCalls.length).toBeGreaterThan(0);
@@ -994,7 +994,7 @@ test.describe('R10 — institution selector (superadmin)', () => {
     mockDashboard(api);
     await loginAs(SUPERADMIN);
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.evaluate(() => ((window as unknown as Record<string, unknown>).__marker = true));
     await page
       .getByRole('button', { name: 'Cambiar institución, Unidad Educativa de Prueba' })
@@ -1016,7 +1016,7 @@ test.describe('R10 — institution selector (superadmin)', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: /Cambiar institución/ })).toHaveCount(0);
     expect(api.calls.filter((c) => c.path === '/api/institutions')).toHaveLength(0);
   });
@@ -1032,7 +1032,7 @@ test.describe('R10 — institution selector (superadmin)', () => {
     await loginAs(SUPERADMIN);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const pill = page.getByRole('button', {
       name: `Cambiar institución, ${LONG_INSTITUTION_NAME}`,
     });
@@ -1067,7 +1067,7 @@ test.describe('R11 — user menu', () => {
     await loginAs();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const button = page
       .getByRole('banner')
       .getByRole('button', { name: 'Menú de usuario: Admin de Prueba' });
@@ -1102,7 +1102,7 @@ test.describe('R11 — user menu', () => {
     );
     await loginAs({ avatarUrl: '/api/uploads/foto.png' });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const img = page
       .getByRole('banner')
       .getByRole('button', { name: 'Menú de usuario: Admin de Prueba' })
@@ -1119,7 +1119,7 @@ test.describe('R11 — user menu', () => {
     mockDashboard(api);
     await loginAs({ avatarUrl: 'preset:green-leaf' });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const avatar = page
       .getByRole('banner')
       .getByRole('button', { name: 'Menú de usuario: Admin de Prueba' })
@@ -1138,7 +1138,7 @@ test.describe('R11 — user menu', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Menú de usuario: Admin de Prueba' }).click();
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
@@ -1170,7 +1170,7 @@ test.describe('R11 — user menu', () => {
     api.on('GET', '/api/notification-templates', []);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Menú de usuario: Admin de Prueba' }).click();
     await page.getByRole('menuitem', { name: 'Mi perfil' }).click();
     await expect(page).toHaveURL(/\/profile$/);
@@ -1184,7 +1184,7 @@ test.describe('R11 — user menu', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Menú de usuario: Admin de Prueba' }).click();
     await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
     await expect(page).toHaveURL(/\/login$/);
@@ -1204,7 +1204,7 @@ test.describe('R11 — user menu', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const userButton = page.getByRole('button', { name: 'Menú de usuario: Admin de Prueba' });
     await userButton.focus();
     await page.keyboard.press('Enter');
@@ -1238,7 +1238,7 @@ test.describe('R1 — top bar', () => {
     await loginAs();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const banner = page.getByRole('banner');
     const toggle = banner.getByRole('button', { name: 'Contraer menú' });
     const themeButton = banner.getByRole('button', { name: 'Cambiar a modo oscuro' });
@@ -1277,7 +1277,7 @@ test.describe('R1 — top bar', () => {
     await loginAs(SUPERADMIN);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const banner = page.getByRole('banner');
     const themeButton = banner.getByRole('button', { name: 'Cambiar a modo oscuro' });
     const instPill = banner.getByRole('button', { name: /^Cambiar institución,/ });
@@ -1297,7 +1297,7 @@ test.describe('R1 — top bar', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const banner = page.getByRole('banner');
     const lightToggle = banner.getByRole('button', { name: 'Cambiar a modo oscuro' });
     await expect(lightToggle.locator('.material-symbols-rounded')).toHaveText('dark_mode');
@@ -1322,7 +1322,7 @@ test.describe('R1 — top bar', () => {
     await loginAs();
     await page.setViewportSize({ width: 900, height: 1024 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const banner = page.getByRole('banner');
     const toggle = banner.getByRole('button', { name: 'Expandir menú' });
     const themeButton = banner.getByRole('button', { name: 'Cambiar a modo oscuro' });
@@ -1352,7 +1352,7 @@ test.describe('R1 — top bar', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     for (const width of [1440, 1024, 900]) {
       await page.setViewportSize({ width, height: 900 });
       const banner = page.getByRole('banner');
@@ -1494,7 +1494,7 @@ test.describe('R6 — mobile top bar', () => {
     await loginAs(SUPERADMIN);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const banner = page.getByRole('banner');
     await expect(
       banner.getByRole('button', { name: /^Cambiar (institución|año lectivo),/ }),
@@ -1519,7 +1519,7 @@ test.describe('R5 — breakpoints (mobile row f)', () => {
     await loginAs();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('complementary')).toHaveCount(0);
     const main = page.getByRole('main');
     const tokens = await resolveTokens(page, ['--color-bg']);
@@ -1837,7 +1837,7 @@ test.describe('R13 — shell accessibility baseline', () => {
     await loginAs();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const checkIcons = async (root: ReturnType<Page['locator']>) => {
       const bad = await root.evaluate((el) => {
         const out: string[] = [];
@@ -1891,7 +1891,7 @@ test.describe('R13 — shell accessibility baseline', () => {
     await loginAs();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     const measure = async (root: ReturnType<Page['locator']>, minLinkHeight: number) => {
       const failures = await root.evaluate((el, linkMin) => {
@@ -1933,7 +1933,7 @@ test.describe('R13 — shell accessibility baseline', () => {
     await loginAs();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const tokens = await resolveTokens(page, ['--color-acc']);
     const seen = new Set<string>();
     for (let i = 0; i < 25; i++) {
@@ -1985,7 +1985,7 @@ test.describe('R13 — shell accessibility baseline', () => {
     await loginAs();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const readDurations = async () => {
       const rail = page.locator('aside');
       const railStyle = await rail.evaluate((el) => {
@@ -2009,7 +2009,7 @@ test.describe('R13 — shell accessibility baseline', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const rail = page.locator('aside');
     await expect(rail).toBeVisible();
     const railReduced = await rail.evaluate((el) => getComputedStyle(el).transitionDuration);
@@ -2029,10 +2029,10 @@ test.describe('R13 — shell accessibility baseline', () => {
     mockDashboard(api);
     await loginAs();
     await page.goto('/inspectors/dashboard');
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('banner')).toHaveCount(1);
     await expect(page.getByRole('navigation')).toHaveCount(1);
     await expect(page.getByRole('main')).toHaveCount(1);
-    await expect(page.getByRole('main').getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
   });
 });

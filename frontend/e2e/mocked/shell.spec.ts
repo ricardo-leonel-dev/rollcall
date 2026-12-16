@@ -9,7 +9,7 @@ test('login muestra el formulario @responsive', async ({ page }) => {
 
 test('admin ve el resumen del dashboard @responsive', async ({ page, api, loginAs }) => {
   // Feature data goes in the spec; shared defaults live in e2e/support/data.ts.
-  api.on('GET', /^\/api\/dashboard\/summary/, {
+  api.on('GET', '/api/permissions/me', []).on('GET', /^\/api\/dashboard\/summary/, {
     totalAbsences: 12,
     totalTardies: 5,
     justifiedCount: 4,

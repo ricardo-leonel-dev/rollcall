@@ -14,16 +14,16 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { firstValueFrom, retry } from 'rxjs';
-import { Citation, CitationAttachment, CitationReason } from '../../core/models/index';
-import { NotificationService } from '../../core/services/notification.service';
-import { dateStringToDate, dateToDateString } from '../../shared/utils/date.util';
+import { Citation, CitationAttachment, CitationReason } from '../../../core/models/index';
+import { NotificationService } from '../../../core/services/notification.service';
+import { dateStringToDate, dateToDateString } from '../../../shared/utils/date.util';
 import {
   formatCitationTargetLabel,
   formatCitationCreatedAtLabel,
   formatCitationDateLabelShort,
-} from '../../shared/utils/citation-date.util';
-import { citationReasonSeverityBadgeClass } from '../../shared/utils/citation-reason.util';
-import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
+} from '../../../shared/utils/citation-date.util';
+import { citationReasonSeverityBadgeClass } from '../../../shared/utils/citation-reason.util';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 
 export interface CitationDialogData {
   enrollmentId: number;
