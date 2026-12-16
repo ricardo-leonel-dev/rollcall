@@ -24,6 +24,7 @@ import { Student } from '../src/entities/Student';
 import { UserCourse } from '../src/entities/UserCourse';
 import { createTestUser, deleteTestUsersByPrefix } from './helpers/test-users';
 import { recordEvents, buildAuditEventSql } from '../src/services/domain-event.service';
+import { auditEventQuery, platformAuditEventQuery, INVALID_QUERY } from '../src/schemas/audit-event.schema';
 import type { AuditEventQuery, DomainEventInput } from '../src/services/domain-event.service';
 
 // The audit trail needs the table itself, the snapshot of the actor, the
@@ -548,21 +549,27 @@ test('an empty or too long search term is rejected', async () => {
 });
 
 // The query parser of the application never builds an object out of a query
-// string, so the statement builder the listing runs is handed one directly.
+// string, so the schema of the listing is handed one directly.
 test('a search term that is not a string is rejected', async () => {
-  const notStrings: Array<{ name: string; query: AuditEventQuery }> = [
+  const notStrings: Array<{ name: string; query: unknown }> = [
     { name: 'a username object', query: { username: { a: 'x' } } },
     { name: 'an address object', query: { ip: { a: 'x' } } },
     { name: 'a repeated username whose first value is an object', query: { username: [{ a: 'x' }, 'x'] } },
     { name: 'a numeric address', query: { ip: 10 } },
   ];
 
-  for (const view of [{ institutionId: 1, label: 'institution' }, { institutionId: null, label: 'platform' }]) {
+  for (const view of [
+    { schema: auditEventQuery, label: 'institution' },
+    { schema: platformAuditEventQuery, label: 'platform' },
+  ]) {
     for (const c of notStrings) {
-      await assert.rejects(
-        buildAuditEventSql(view.institutionId, null, c.query),
-        (err: any) => err.status === 400 && err.message === 'Parámetros de consulta inválidos',
-        `${c.name} is rejected in the ${view.label} listing`,
+      const result = view.schema.safeParse(c.query);
+      assert.equal(result.success, false, `${c.name} is rejected in the ${view.label} listing`);
+      if (result.success) continue;
+      assert.ok(result.error.issues.length > 0, `${c.name} names what is wrong`);
+      assert.ok(
+        result.error.issues.every((issue) => issue.message === INVALID_QUERY),
+        `${c.name} is rejected with the message of the listing`,
       );
     }
   }

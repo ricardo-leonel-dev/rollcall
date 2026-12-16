@@ -1,6 +1,7 @@
 import { EntityManager } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { assertEnrollmentInScope } from './enrollment-scope';
+import type { AuditEventQuery } from '../schemas/audit-event.schema';
 
 export type DomainEventType =
   | 'AbsenceRecorded'
@@ -81,19 +82,7 @@ export async function recordEvents(em: EntityManager, events: DomainEventInput[]
   );
 }
 
-export interface AuditEventQuery {
-  limit?: unknown;
-  entity_type?: unknown;
-  event_type?: unknown;
-  entity_id?: unknown;
-  actor_user_id?: unknown;
-  username?: unknown;
-  ip?: unknown;
-  before_id?: unknown;
-  date_from?: unknown;
-  date_to?: unknown;
-  enrollment_id?: unknown;
-}
+export type { AuditEventQuery };
 
 export interface AuditEventItem {
   id: number;
@@ -109,8 +98,6 @@ export interface AuditEventItem {
   occurredAt: Date;
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 // date_from/date_to name school days, so they are local days, not UTC days.
 // The bounds become instants compared against the bare column, which keeps the
 // (institution_id, occurred_at) index usable.
@@ -120,69 +107,12 @@ function invalidQuery(): Error {
   return Object.assign(new Error('Parámetros de consulta inválidos'), { status: 400 });
 }
 
-function single(value: unknown): unknown {
-  return Array.isArray(value) ? value[0] : value;
-}
-
-function parsePositiveInt(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
-  const raw = single(value);
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) throw invalidQuery();
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) throw invalidQuery();
-  return parsed;
-}
-
-function parseDate(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  const raw = single(value);
-  if (typeof raw !== 'string' || !DATE_RE.test(raw)) throw invalidQuery();
-  const [year, month, day] = raw.split('-').map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
-    throw invalidQuery();
-  }
-  return raw;
-}
-
-function parseText(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  const raw = single(value);
-  if (typeof raw !== 'string' || !raw.length || raw.length > 64) throw invalidQuery();
-  return raw;
-}
-
-// The longest term a search accepts. It is the width of the column the term
-// is compared against, so a longer one could never match a whole name.
-const SEARCH_MAX = 255;
-
-// A search term: trimmed, and never longer than SEARCH_MAX. A term that is
-// empty after the trim is a bad query value, not "no filter": a request that
-// searches for nothing asks for something else.
-function parseSearch(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  const raw = single(value);
-  if (typeof raw !== 'string') throw invalidQuery();
-  const trimmed = raw.trim();
-  if (!trimmed.length || trimmed.length > SEARCH_MAX) throw invalidQuery();
-  return trimmed;
-}
-
 // The "contains" pattern of a search term: the wildcards of ILIKE are
 // literal, so a term is matched as it was typed. The backslash is escaped
 // too, and before the other two: escaped on its own it would take the
 // wildcard that follows it as a literal character.
 function likeContains(value: string): string {
   return `%${value.replace(/[\\%_]/g, '\\$&')}%`;
-}
-
-function parseLimit(value: unknown): number {
-  if (value === undefined) return 50;
-  const raw = single(value);
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) throw invalidQuery();
-  const parsed = Number(raw);
-  if (parsed < 1 || parsed > 200) throw invalidQuery();
-  return parsed;
 }
 
 // The events of one enrollment: the events of the enrollment itself and the
@@ -263,17 +193,17 @@ export async function buildAuditEventSql(
   courseIds: number[] | null,
   query: AuditEventQuery,
 ): Promise<{ text: string; params: any[]; limit: number }> {
-  const limit = parseLimit(query.limit);
-  const entityType = parseText(query.entity_type);
-  const eventType = parseText(query.event_type);
-  const entityId = parsePositiveInt(query.entity_id);
-  const actorUserId = parsePositiveInt(query.actor_user_id);
-  const username = parseSearch(query.username);
-  const ip = parseSearch(query.ip);
-  const beforeId = parsePositiveInt(query.before_id);
-  const dateFrom = parseDate(query.date_from);
-  const dateTo = parseDate(query.date_to);
-  const enrollmentId = parsePositiveInt(query.enrollment_id);
+  const limit = query.limit ?? 50;
+  const entityType = query.entity_type;
+  const eventType = query.event_type;
+  const entityId = query.entity_id;
+  const actorUserId = query.actor_user_id;
+  const username = query.username;
+  const ip = query.ip;
+  const beforeId = query.before_id;
+  const dateFrom = query.date_from;
+  const dateTo = query.date_to;
+  const enrollmentId = query.enrollment_id;
 
   const params: any[] = [];
   const conditions: string[] = [];

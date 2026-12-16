@@ -70,6 +70,48 @@ export const optionalQueryId = (name: string) =>
 export const optionalQueryDate = (name: string) =>
   z.preprocess(emptyAsMissing, calendarDate(`${name} debe tener formato YYYY-MM-DD`).optional());
 
+// A required query id: missing or empty gives `missingMessage`, any other value
+// that is not a positive integer gives `invalidMessage`.
+export const requiredQueryId = (name: string, missingMessage?: string, invalidMessage?: string) => {
+  const invalid = invalidMessage ?? `${name} debe ser un entero positivo`;
+  const missing = missingMessage ?? invalid;
+  return z.preprocess(
+    emptyAsMissing,
+    z
+      .string({ error: (iss) => (iss.input === undefined ? missing : invalid) })
+      .regex(/^[1-9]\d*$/, { error: invalid })
+      .transform(Number)
+      .refine((value) => Number.isSafeInteger(value), { error: invalid }),
+  );
+};
+
+// A required YYYY-MM-DD query date: missing or empty gives `missingMessage`.
+export const requiredQueryDate = (name: string, missingMessage: string) => {
+  const invalid = `${name} debe tener formato YYYY-MM-DD`;
+  return z.preprocess(
+    emptyAsMissing,
+    z
+      .string({ error: (iss) => (iss.input === undefined ? missingMessage : invalid) })
+      .refine(isCalendarDate, { error: invalid }),
+  );
+};
+
+// A comma-separated list of ids >= 1: items are trimmed, duplicates and order
+// are kept. `1,,2`, `12abc`, `0`, `-1` and `1.5` all give `message`.
+export const idListParam = (message: string) =>
+  z
+    .string({ error: message })
+    .transform((value) => value.split(',').map((item) => item.trim()))
+    .refine(
+      (items) => items.length > 0 && items.every((item) => /^[1-9]\d*$/.test(item) && Number.isSafeInteger(Number(item))),
+      { error: message },
+    )
+    .transform((items) => items.map(Number));
+
+// An id written as digits, kept as the string it arrived as.
+export const digitsId = (message: string) =>
+  z.string({ error: message }).regex(/^[1-9]\d*$/, { error: message });
+
 export const positiveId = (message: string) =>
   z.number({ error: message }).int({ error: message }).min(1, { error: message });
 

@@ -27,6 +27,7 @@ const MIGRATION_FILES = [
 ];
 
 const TEST_INST_PREFIX = '__test_exp_inst_';
+const TEST_ROLE_PREFIX = '__test_exp_role_';
 const TEST_USER_PREFIX = 'testuser_exp_';
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -101,6 +102,8 @@ async function purge(): Promise<void> {
   );
   await AppDataSource.query(`DELETE FROM user_courses WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)`, users);
   await deleteTestUsersByPrefix(TEST_USER_PREFIX);
+  await AppDataSource.query(`DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE name LIKE $1)`, [`${TEST_ROLE_PREFIX}%`]);
+  await AppDataSource.query(`DELETE FROM roles WHERE name LIKE $1`, [`${TEST_ROLE_PREFIX}%`]);
   await AppDataSource.query(`DELETE FROM quarters WHERE institution_id IN (SELECT id FROM institutions WHERE name LIKE $1)`, inst);
   await AppDataSource.query(`DELETE FROM courses WHERE institution_id IN (SELECT id FROM institutions WHERE name LIKE $1)`, inst);
   await AppDataSource.query(`DELETE FROM academic_years WHERE institution_id IN (SELECT id FROM institutions WHERE name LIKE $1)`, inst);
@@ -115,6 +118,7 @@ interface Fixture {
   quarter: Quarter;
   otherQuarter: Quarter;
   admin: { id: number; username: string; token: string };
+  scoped: { id: number; username: string; token: string };
 }
 
 async function createFixture(): Promise<Fixture> {
@@ -159,7 +163,25 @@ async function createFixture(): Promise<Fixture> {
     username: uniqueName(TEST_USER_PREFIX), roleName: 'admin', institutionId: inst.id,
   });
 
-  return { inst, year, course1, course2, quarter, otherQuarter, admin };
+  // A caller scoped to one course: it may export that course and no other.
+  const [roleRow] = await AppDataSource.query(
+    `INSERT INTO roles (name, description, is_active) VALUES ($1, 'test role', true) RETURNING id, name`,
+    [uniqueName(TEST_ROLE_PREFIX)],
+  );
+  await AppDataSource.query(
+    `INSERT INTO role_permissions (role_id, resource, can_read, can_create, can_update, can_delete)
+     VALUES ($1, 'export', true, false, false, false)`,
+    [roleRow.id],
+  );
+  const scoped = await createTestUser({
+    username: uniqueName(TEST_USER_PREFIX), roleName: roleRow.name, institutionId: inst.id,
+  });
+  await AppDataSource.query(
+    `INSERT INTO user_courses (user_id, course_id, academic_year_id) VALUES ($1, $2, $3)`,
+    [scoped.id, course1.id, year.id],
+  );
+
+  return { inst, year, course1, course2, quarter, otherQuarter, admin, scoped };
 }
 
 interface ExportResponse {
@@ -245,45 +267,92 @@ test('mode and the params each mode accepts', async () => {
   const dates = 'date_from=2026-10-15&date_to=2027-01-20';
   const modeMessage = 'mode debe ser quarter, full_year o custom';
   const enrollmentMessage = 'enrollment_ids debe ser una lista de enteros positivos';
+  const courseIdsMessage = 'course_ids debe ser una lista de enteros separados por coma';
+  const yearMessage = 'academic_year_id debe ser un entero positivo';
 
-  const rows: Array<{ name: string; query: string; error: string }> = [
-    { name: 'a: an unknown mode', query: `${base}&mode=bogus`, error: modeMessage },
-    { name: 'a: another unknown mode', query: `${base}&mode=trimester`, error: modeMessage },
-    { name: 'b: quarter without quarter_id', query: `${base}&mode=quarter`, error: 'quarter_id es requerido con mode=quarter' },
-    { name: 'c: quarter with date_from', query: `${base}&mode=quarter&quarter_id=${fx.quarter.id}&date_from=2026-10-15`, error: 'date_from y date_to no se pueden usar con mode=quarter' },
-    { name: 'c: quarter with date_to', query: `${base}&mode=quarter&quarter_id=${fx.quarter.id}&date_to=2027-01-20`, error: 'date_from y date_to no se pueden usar con mode=quarter' },
-    { name: 'd: full_year with quarter_id', query: `${base}&mode=full_year&quarter_id=${fx.quarter.id}`, error: 'quarter_id, date_from y date_to no se pueden usar con mode=full_year' },
-    { name: 'd: full_year with date_from', query: `${base}&mode=full_year&date_from=2026-10-15`, error: 'quarter_id, date_from y date_to no se pueden usar con mode=full_year' },
-    { name: 'd: full_year with date_to', query: `${base}&mode=full_year&date_to=2027-01-20`, error: 'quarter_id, date_from y date_to no se pueden usar con mode=full_year' },
-    { name: 'e: custom without dates', query: `${base}&mode=custom`, error: 'date_from y date_to son requeridos con mode=custom' },
-    { name: 'e: custom without date_to', query: `${base}&mode=custom&date_from=2026-10-15`, error: 'date_from y date_to son requeridos con mode=custom' },
-    { name: 'e: custom without date_from', query: `${base}&mode=custom&date_to=2027-01-20`, error: 'date_from y date_to son requeridos con mode=custom' },
-    { name: 'f: custom with quarter_id', query: `${base}&mode=custom&${dates}&quarter_id=${fx.quarter.id}`, error: 'quarter_id no se puede usar con mode=custom' },
-    { name: 'g: quarter_id zero', query: `${base}&mode=quarter&quarter_id=0`, error: 'quarter_id debe ser un entero positivo' },
-    { name: 'g: quarter_id not a number', query: `${base}&mode=quarter&quarter_id=abc`, error: 'quarter_id debe ser un entero positivo' },
-    { name: 'h: without course_ids', query: `academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: 'course_ids y academic_year_id son requeridos' },
-    { name: 'h: without academic_year_id', query: `course_ids=${fx.course1.id}&mode=custom&${dates}`, error: 'course_ids y academic_year_id son requeridos' },
-    { name: 'i: without mode', query: `${base}&${dates}`, error: modeMessage },
-    { name: 'i: with an empty mode', query: `${base}&mode=&${dates}`, error: modeMessage },
-    { name: 'j: with a repeated mode', query: `${base}&mode=quarter&mode=custom&quarter_id=${fx.quarter.id}&${dates}`, error: modeMessage },
-    { name: 'R3c: enrollment_ids abc', query: `${base}&mode=custom&${dates}&enrollment_ids=abc`, error: enrollmentMessage },
-    { name: 'R3c: enrollment_ids 1,x', query: `${base}&mode=custom&${dates}&enrollment_ids=1,x`, error: enrollmentMessage },
-    { name: 'R3c: enrollment_ids 0', query: `${base}&mode=custom&${dates}&enrollment_ids=0`, error: enrollmentMessage },
-    { name: 'R3c: enrollment_ids -3', query: `${base}&mode=custom&${dates}&enrollment_ids=-3`, error: enrollmentMessage },
-    { name: 'R3c: enrollment_ids 1.5', query: `${base}&mode=custom&${dates}&enrollment_ids=1.5`, error: enrollmentMessage },
-    { name: 'R3c: enrollment_ids 1,,2', query: `${base}&mode=custom&${dates}&enrollment_ids=1,,2`, error: enrollmentMessage },
-    { name: 'R3d: enrollment_ids empty', query: `${base}&mode=custom&${dates}&enrollment_ids=`, error: enrollmentMessage },
+  const rows: Array<{ name: string; query: string; error: string; path: string }> = [
+    { name: 'a: an unknown mode', query: `${base}&mode=bogus`, error: modeMessage, path: 'mode' },
+    { name: 'a: another unknown mode', query: `${base}&mode=trimester`, error: modeMessage, path: 'mode' },
+    { name: 'b: quarter without quarter_id', query: `${base}&mode=quarter`, error: 'quarter_id es requerido con mode=quarter', path: 'quarter_id' },
+    { name: 'c: quarter with date_from', query: `${base}&mode=quarter&quarter_id=${fx.quarter.id}&date_from=2026-10-15`, error: 'date_from y date_to no se pueden usar con mode=quarter', path: 'date_from' },
+    { name: 'c: quarter with date_to', query: `${base}&mode=quarter&quarter_id=${fx.quarter.id}&date_to=2027-01-20`, error: 'date_from y date_to no se pueden usar con mode=quarter', path: 'date_to' },
+    { name: 'd: full_year with quarter_id', query: `${base}&mode=full_year&quarter_id=${fx.quarter.id}`, error: 'quarter_id, date_from y date_to no se pueden usar con mode=full_year', path: 'quarter_id' },
+    { name: 'd: full_year with date_from', query: `${base}&mode=full_year&date_from=2026-10-15`, error: 'quarter_id, date_from y date_to no se pueden usar con mode=full_year', path: 'quarter_id' },
+    { name: 'd: full_year with date_to', query: `${base}&mode=full_year&date_to=2027-01-20`, error: 'quarter_id, date_from y date_to no se pueden usar con mode=full_year', path: 'quarter_id' },
+    { name: 'e: custom without dates', query: `${base}&mode=custom`, error: 'date_from y date_to son requeridos con mode=custom', path: 'date_from' },
+    { name: 'e: custom without date_to', query: `${base}&mode=custom&date_from=2026-10-15`, error: 'date_from y date_to son requeridos con mode=custom', path: 'date_to' },
+    { name: 'e: custom without date_from', query: `${base}&mode=custom&date_to=2027-01-20`, error: 'date_from y date_to son requeridos con mode=custom', path: 'date_from' },
+    { name: 'f: custom with quarter_id', query: `${base}&mode=custom&${dates}&quarter_id=${fx.quarter.id}`, error: 'quarter_id no se puede usar con mode=custom', path: 'quarter_id' },
+    { name: 'g: quarter_id zero', query: `${base}&mode=quarter&quarter_id=0`, error: 'quarter_id debe ser un entero positivo', path: 'quarter_id' },
+    { name: 'g: quarter_id not a number', query: `${base}&mode=quarter&quarter_id=abc`, error: 'quarter_id debe ser un entero positivo', path: 'quarter_id' },
+    { name: 'h: without course_ids', query: `academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: 'course_ids y academic_year_id son requeridos', path: 'course_ids' },
+    { name: 'h: without academic_year_id', query: `course_ids=${fx.course1.id}&mode=custom&${dates}`, error: 'course_ids y academic_year_id son requeridos', path: 'academic_year_id' },
+    { name: 'i: without mode', query: `${base}&${dates}`, error: modeMessage, path: 'mode' },
+    { name: 'i: with an empty mode', query: `${base}&mode=&${dates}`, error: modeMessage, path: 'mode' },
+    { name: 'j: with a repeated mode', query: `${base}&mode=quarter&mode=custom&quarter_id=${fx.quarter.id}&${dates}`, error: modeMessage, path: 'mode' },
+    { name: 'R3c: enrollment_ids abc', query: `${base}&mode=custom&${dates}&enrollment_ids=abc`, error: enrollmentMessage, path: 'enrollment_ids' },
+    { name: 'R3c: enrollment_ids 1,x', query: `${base}&mode=custom&${dates}&enrollment_ids=1,x`, error: enrollmentMessage, path: 'enrollment_ids' },
+    { name: 'R3c: enrollment_ids 0', query: `${base}&mode=custom&${dates}&enrollment_ids=0`, error: enrollmentMessage, path: 'enrollment_ids' },
+    { name: 'R3c: enrollment_ids -3', query: `${base}&mode=custom&${dates}&enrollment_ids=-3`, error: enrollmentMessage, path: 'enrollment_ids' },
+    { name: 'R3c: enrollment_ids 1.5', query: `${base}&mode=custom&${dates}&enrollment_ids=1.5`, error: enrollmentMessage, path: 'enrollment_ids' },
+    { name: 'R3c: enrollment_ids 1,,2', query: `${base}&mode=custom&${dates}&enrollment_ids=1,,2`, error: enrollmentMessage, path: 'enrollment_ids' },
+    { name: 'R3d: enrollment_ids empty', query: `${base}&mode=custom&${dates}&enrollment_ids=`, error: enrollmentMessage, path: 'enrollment_ids' },
+    { name: 'a: an empty course_ids', query: `course_ids=&academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: 'course_ids y academic_year_id son requeridos', path: 'course_ids' },
+    { name: 'b: course_ids 12abc', query: `course_ids=12abc&academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: courseIdsMessage, path: 'course_ids' },
+    { name: 'b: course_ids 0', query: `course_ids=0&academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: courseIdsMessage, path: 'course_ids' },
+    { name: 'b: course_ids -1', query: `course_ids=-1&academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: courseIdsMessage, path: 'course_ids' },
+    { name: 'b: course_ids 1.5', query: `course_ids=1.5&academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: courseIdsMessage, path: 'course_ids' },
+    { name: 'b: course_ids abc', query: `course_ids=abc&academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: courseIdsMessage, path: 'course_ids' },
+    { name: 'b: course_ids 1,x', query: `course_ids=1,x&academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: courseIdsMessage, path: 'course_ids' },
+    { name: 'b: course_ids 1,,2', query: `course_ids=1,,2&academic_year_id=${fx.year.id}&mode=custom&${dates}`, error: courseIdsMessage, path: 'course_ids' },
+    { name: 'c: academic_year_id abc', query: `course_ids=${fx.course1.id}&academic_year_id=abc&mode=custom&${dates}`, error: yearMessage, path: 'academic_year_id' },
+    { name: 'c: academic_year_id 0', query: `course_ids=${fx.course1.id}&academic_year_id=0&mode=custom&${dates}`, error: yearMessage, path: 'academic_year_id' },
+    { name: 'c: academic_year_id 1.5', query: `course_ids=${fx.course1.id}&academic_year_id=1.5&mode=custom&${dates}`, error: yearMessage, path: 'academic_year_id' },
+    { name: 'e: quarter_id 12abc', query: `${base}&mode=quarter&quarter_id=12abc`, error: 'quarter_id debe ser un entero positivo', path: 'quarter_id' },
+    { name: 'f: date_from 2026/10/15', query: `${base}&mode=custom&date_from=2026/10/15&date_to=2027-01-20`, error: 'date_from debe tener formato YYYY-MM-DD', path: 'date_from' },
+    { name: 'f: date_from 2026-02-30', query: `${base}&mode=custom&date_from=2026-02-30&date_to=2027-01-20`, error: 'date_from debe tener formato YYYY-MM-DD', path: 'date_from' },
+    { name: 'f: date_from abc', query: `${base}&mode=custom&date_from=abc&date_to=2027-01-20`, error: 'date_from debe tener formato YYYY-MM-DD', path: 'date_from' },
+    { name: 'f: date_to 2026/10/15', query: `${base}&mode=custom&date_from=2026-10-15&date_to=2026/10/15`, error: 'date_to debe tener formato YYYY-MM-DD', path: 'date_to' },
+    { name: 'f: date_to 2026-02-30', query: `${base}&mode=custom&date_from=2026-10-15&date_to=2026-02-30`, error: 'date_to debe tener formato YYYY-MM-DD', path: 'date_to' },
+    { name: 'f: date_to abc', query: `${base}&mode=custom&date_from=2026-10-15&date_to=abc`, error: 'date_to debe tener formato YYYY-MM-DD', path: 'date_to' },
   ];
 
   for (const row of rows) {
     const res = await exportRequest(row.query, fx.admin.token);
     assert.equal(res.status, 400, row.name);
-    assert.deepEqual(res.json, { error: row.error }, row.name);
+    assert.equal(res.json?.error, row.error, row.name);
+    assert.equal(res.json?.issues?.[0]?.location, 'query', row.name);
+    assert.equal(res.json?.issues?.[0]?.path, row.path, row.name);
   }
 
   // k: none of them reached excel-service, and none recorded an event.
   assert.equal(receivedQueries.length, 0, 'excel-service received no request');
   assert.equal((await exportEvents(fx.inst.id)).length, 0, 'no ExcelExported event was recorded');
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// The lists of the query keep the value the request means
+// ─────────────────────────────────────────────────────────────────────
+test('a repeated and a spaced list keep the value the request means', async () => {
+  const fx = await createFixture();
+  const dates = 'date_from=2026-10-15&date_to=2027-01-20';
+
+  // h: a repeated course_ids exports the first one only.
+  const repeated = await exportRequest(
+    `course_ids=${fx.course1.id}&course_ids=${fx.course2.id}&academic_year_id=${fx.year.id}&mode=custom&${dates}`,
+    fx.admin.token,
+  );
+  assert.equal(repeated.status, 200);
+  assert.equal(lastQuery().get('course_ids'), String(fx.course1.id));
+
+  // i: duplicates and the spaces around the items are forwarded as sent.
+  const list = await exportRequest(
+    `course_ids=${fx.course2.id},${fx.course1.id},${fx.course2.id}&academic_year_id=${fx.year.id}&mode=custom&${dates}&enrollment_ids=%2042%20,%207%20`,
+    fx.admin.token,
+  );
+  assert.equal(list.status, 200);
+  assert.equal(lastQuery().get('course_ids'), `${fx.course2.id},${fx.course1.id},${fx.course2.id}`);
+  assert.equal(lastQuery().get('enrollment_ids'), '42,7');
 });
 
 // ─────────────────────────────────────────────────────────────────────
@@ -359,6 +428,22 @@ test('only the params of the mode are forwarded', async () => {
   assert.equal(wrongQuarter.status, 404);
   assert.deepEqual(wrongQuarter.json, { error: 'Trimestre no encontrado' });
   assert.equal(receivedQueries.length, before, 'excel-service received no request');
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// P3 — a course outside the scope of the caller keeps its 404
+// ─────────────────────────────────────────────────────────────────────
+test('a course outside the scope of the caller is not found', async () => {
+  const fx = await createFixture();
+
+  const res = await exportRequest(
+    `course_ids=${fx.course2.id}&academic_year_id=${fx.year.id}&mode=full_year`,
+    fx.scoped.token,
+  );
+
+  assert.equal(res.status, 404);
+  assert.deepEqual(res.json, { error: 'Course not found' });
+  assert.equal(receivedQueries.length, 0, 'excel-service received no request');
 });
 
 // ─────────────────────────────────────────────────────────────────────
