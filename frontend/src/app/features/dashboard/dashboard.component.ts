@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatDialog } from '@angular/material/dialog';
@@ -37,6 +37,7 @@ import {
 import {
   alertStudents,
   alertTitle,
+  canRegisterAbsences,
   chartBarLabel,
   chartDays,
   chartSummaryText,
@@ -49,11 +50,15 @@ import {
   periodKpis,
   rangeLabel,
   rangeMenuSections,
+  registerQueryParams,
   resolvePresetRange,
   seeAllQueryParams,
   stripDays,
   stripLabel,
   studentStrip,
+  todayChips,
+  todayHeading,
+  todayHeadline,
   validateCustomRange,
 } from './dashboard-view';
 import type { ChartDay, DashboardRange, RangeMenuItem, StripCell } from './dashboard-view';
@@ -82,6 +87,7 @@ const EMPTY_SUMMARY: DashboardSummary = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    RouterLink,
     MatDatepickerModule,
     MatDividerModule,
     MatFormFieldModule,
@@ -238,6 +244,89 @@ const EMPTY_SUMMARY: DashboardSummary = {
         height: 100%;
         border-radius: 4px;
       }
+      .today-band {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        padding: 22px 20px;
+        border-radius: 24px;
+        background: var(--color-acc-soft);
+        color: var(--color-ink);
+      }
+      .today-band__top {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .today-band__text {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        min-width: 0;
+      }
+      .today-band__date {
+        font-size: 15px;
+        line-height: 1.4;
+        color: var(--color-acc-ink);
+      }
+      .today-band__headline {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        color: var(--color-ink);
+      }
+      .today-band__message {
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--color-ink);
+      }
+      .today-band__action {
+        width: 100%;
+      }
+      .today-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .today-chip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--color-acc) 12%, var(--color-acc-soft));
+        font-size: 14px;
+        white-space: nowrap;
+        color: var(--color-ink);
+      }
+      .today-chip__counts {
+        color: var(--color-acc-ink);
+      }
+      @media (min-width: 768px) {
+        .today-band {
+          padding: 28px 32px;
+        }
+        .today-band__top {
+          flex-direction: row;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 24px;
+        }
+        .today-band__headline {
+          font-size: 30px;
+        }
+        .today-band__action {
+          width: auto;
+          flex: none;
+        }
+      }
     `,
   ],
   template: `
@@ -377,6 +466,50 @@ const EMPTY_SUMMARY: DashboardSummary = {
           </div>
         }
       </div>
+
+      <section
+        class="today-band"
+        aria-label="Hoy"
+        [attr.aria-busy]="todayLoading() ? 'true' : null"
+      >
+        <div class="today-band__top">
+          <div class="today-band__text">
+            <span class="today-band__date">{{ todayHeadingText() }}</span>
+            @if (todayLoading()) {
+              <p class="today-band__message">Cargando el día…</p>
+            } @else if (todayError()) {
+              <p class="today-band__message">No se pudo cargar el día de hoy.</p>
+              <button type="button" class="ds-btn ds-btn--soft" (click)="loadToday()">
+                Reintentar
+              </button>
+            } @else {
+              <p class="today-band__headline">{{ todayHeadlineText() }}</p>
+            }
+          </div>
+          @if (registerAllowed()) {
+            <a
+              class="ds-btn ds-btn--primary today-band__action"
+              routerLink="/inspectors/absences"
+              [queryParams]="registerParams()"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">add</span>
+              Registrar inasistencias
+            </a>
+          }
+        </div>
+
+        @if (!todayLoading() && !todayError() && todayChipList().length > 0) {
+          <ul class="today-chips">
+            @for (chip of todayChipList(); track chip.course) {
+              <li class="today-chip">
+                <span>{{ chip.course }}</span>
+                <span class="today-chip__counts" aria-hidden="true">{{ chip.counts }}</span>
+                <span class="sr-only">{{ chip.spoken }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
 
       @if (loading()) {
         <div class="py-2" aria-busy="true">
@@ -719,6 +852,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   };
 
   private requestId = 0;
+  private todayRequestId = 0;
 
   readonly range = signal<DashboardRange>({
     preset: 'full',
@@ -737,6 +871,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly customFrom = signal<Date | null>(null);
   readonly customTo = signal<Date | null>(null);
   readonly isMobile = signal(this.mobileQuery.matches);
+  readonly todaySummary = signal<DashboardSummary | null>(null);
+  readonly todayLoading = signal(false);
+  readonly todayError = signal(false);
+  readonly registerAllowed = signal(false);
 
   readonly greetingText = computed(() => {
     const user = this.auth.currentUser();
@@ -826,13 +964,26 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   readonly rows = computed(() => courseRows(this.summary()?.byCourse ?? []));
 
+  readonly todayHeadingText = computed(() => todayHeading(this.today));
+
+  readonly todayHeadlineText = computed(() => {
+    const summary = this.todaySummary();
+    if (!summary) return '';
+    return todayHeadline(summary, this.courseId() !== null ? this.courseLabel() : null);
+  });
+
+  readonly todayChipList = computed(() => todayChips(this.todaySummary()?.byCourse ?? []));
+
+  readonly registerParams = computed(() => registerQueryParams(this.courseId()));
+
   async ngOnInit(): Promise<void> {
     this.mobileQuery.addEventListener('change', this.mobileListener);
     this.range.set(
       initialRange(this.quarterContext.quarters(), this.quarterContext.defaultQuarterId()),
     );
     void this.loadCourses();
-    void this.loadCiteGate();
+    void this.loadPermissions();
+    void this.loadToday();
     await this.loadSummary();
   }
 
@@ -878,6 +1029,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   pickCourse(id: number | null): void {
     if (this.courseId() === id) return;
     this.courseId.set(id);
+    void this.loadToday();
     void this.loadSummary();
   }
 
@@ -940,6 +1092,32 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
   }
 
+  async loadToday(): Promise<void> {
+    const id = ++this.todayRequestId;
+    const params: string[] = [];
+    const yearId = this.academicYearContext.selectedId();
+    if (yearId) params.push(`academic_year_id=${yearId}`);
+    if (this.courseId() !== null) params.push(`course_id=${this.courseId()}`);
+    params.push(`date_from=${this.today}`, `date_to=${this.today}`);
+    const query = '?' + params.join('&');
+
+    this.todayLoading.set(true);
+    this.todayError.set(false);
+
+    try {
+      const data = await firstValueFrom(
+        this.http.get<DashboardSummary>(`/api/dashboard/summary${query}`),
+      );
+      if (id !== this.todayRequestId) return;
+      this.todaySummary.set(normalizeSummary(data));
+    } catch {
+      if (id !== this.todayRequestId) return;
+      this.todayError.set(true);
+    } finally {
+      if (id === this.todayRequestId) this.todayLoading.set(false);
+    }
+  }
+
   private async loadCourses(): Promise<void> {
     try {
       this.courses.set(await firstValueFrom(this.http.get<Course[]>('/api/courses')));
@@ -948,10 +1126,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
   }
 
-  private async loadCiteGate(): Promise<void> {
+  private async loadPermissions(): Promise<void> {
     const isSuperAdmin = this.auth.isSuperAdmin();
     if (isSuperAdmin) {
       this.citeAllowed.set(true);
+      this.registerAllowed.set(true);
       return;
     }
 
@@ -962,6 +1141,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.citeAllowed.set(
       canReadResource(rows, 'citaciones', isSuperAdmin) &&
         resolveResourcePermissions(rows, 'citaciones', isSuperAdmin).canCreate,
+    );
+    this.registerAllowed.set(
+      canRegisterAbsences(rows, isSuperAdmin, this.auth.canAccessModule('absences')),
     );
   }
 

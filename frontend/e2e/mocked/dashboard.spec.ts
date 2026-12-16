@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '../support/fixtures';
 import type { MockApi } from '../support/fixtures';
-import { INSTITUTIONS, PERMISSIONS_ALL, SUPERADMIN } from '../support/data';
+import { ALL_MODULES, INSTITUTIONS, PERMISSIONS_ALL, SUPERADMIN } from '../support/data';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -219,11 +219,67 @@ const CITACIONES_READ_ONLY = [
   { resource: 'citaciones', canRead: true, canCreate: false, canUpdate: false, canDelete: false },
 ];
 
+const ABSENCES_READ_ONLY = [
+  { resource: 'absences', canRead: true, canCreate: false, canUpdate: false, canDelete: false },
+];
+
+const TODAY_DATE = '2026-12-15';
+
+// La banda pide el resumen de un solo día: el de hoy.
+const isBandQuery = (url: URL): boolean =>
+  url.searchParams.get('date_from') === TODAY_DATE &&
+  url.searchParams.get('date_to') === TODAY_DATE;
+
+const BAND_QUERY = /date_from=2026-12-15&date_to=2026-12-15/;
+
+const TODAY_BY_COURSE = [
+  {
+    course: '10mo A',
+    totalAbsences: '3',
+    totalTardies: 0,
+    justifiedAbsences: 0,
+    justifiedTardies: 0,
+  },
+  { course: '8vo A', totalAbsences: 2, totalTardies: 2, justifiedAbsences: 0, justifiedTardies: 0 },
+  { course: '8vo B', totalAbsences: 2, totalTardies: 1, justifiedAbsences: 0, justifiedTardies: 0 },
+  { course: '9no A', totalAbsences: 0, totalTardies: 2, justifiedAbsences: 0, justifiedTardies: 0 },
+];
+
+const TODAY_SUMMARY = {
+  totalAbsences: '7',
+  totalTardies: '5',
+  justifiedCount: 0,
+  unjustifiedCount: 12,
+  justifiedPercent: 0,
+  topStudents: [],
+  byCourse: TODAY_BY_COURSE,
+  absencesByDay: [],
+};
+
+const TODAY_COURSE_7 = {
+  ...TODAY_SUMMARY,
+  totalAbsences: 2,
+  totalTardies: 1,
+  byCourse: [
+    {
+      course: '10mo A',
+      totalAbsences: 2,
+      totalTardies: 1,
+      justifiedAbsences: 0,
+      justifiedTardies: 0,
+    },
+  ],
+};
+
+const EMPTY_TODAY_SUMMARY = { ...TODAY_SUMMARY, totalAbsences: 0, totalTardies: 0, byCourse: [] };
+
 const mockApi = (api: MockApi): void => {
   api
     .on('GET', /^\/api\/quarters/, QUARTERS)
     .on('GET', /^\/api\/courses(\?|$)/, COURSES)
-    .on('GET', /^\/api\/dashboard\/summary/, SUMMARY)
+    .on('GET', /^\/api\/dashboard\/summary/, (_route, url) =>
+      isBandQuery(url) ? TODAY_SUMMARY : SUMMARY,
+    )
     .on('GET', '/api/permissions/me', PERMISSIONS_ALL)
     .on('GET', /^\/api\/citations/, ROSTER)
     .on('GET', '/api/citation-reasons', []);
@@ -259,6 +315,19 @@ const summaryCalls = (api: MockApi): string[] =>
   api.calls
     .filter((item) => item.path.startsWith('/api/dashboard/summary'))
     .map((item) => item.path);
+
+const bandCalls = (api: MockApi): string[] =>
+  summaryCalls(api).filter((path) => isBandQuery(new URL(path, 'http://localhost')));
+
+const periodCalls = (api: MockApi): string[] =>
+  summaryCalls(api).filter((path) => !isBandQuery(new URL(path, 'http://localhost')));
+
+const todayBand = (page: Page) => page.getByRole('region', { name: 'Hoy' });
+
+const todayChips = (page: Page) => todayBand(page).getByRole('listitem');
+
+const registerLink = (page: Page) =>
+  todayBand(page).getByRole('link', { name: 'Registrar inasistencias' });
 
 const tokenColor = (page: Page, token: string): Promise<string> =>
   page.evaluate((name) => {
@@ -1085,7 +1154,8 @@ test.describe('dashboard — carga y error', () => {
     loginAs,
   }) => {
     mockApi(api);
-    api.on('GET', /^\/api\/dashboard\/summary/, async () => {
+    api.on('GET', /^\/api\/dashboard\/summary/, async (_route, url) => {
+      if (isBandQuery(url)) return TODAY_SUMMARY;
       await new Promise((resolve) => setTimeout(resolve, 500));
       return SUMMARY;
     });
@@ -1107,6 +1177,7 @@ test.describe('dashboard — carga y error', () => {
     consoleErrors.allow(/500 \(Internal Server Error\)/);
     mockApi(api);
     api.on('GET', /^\/api\/dashboard\/summary/, { message: 'caído' }, 500);
+    api.on('GET', BAND_QUERY, TODAY_SUMMARY);
     await go(page, loginAs);
 
     await expect(page.getByRole('main').getByText('No se pudo cargar el resumen.')).toBeVisible();
@@ -1128,6 +1199,7 @@ test.describe('dashboard — carga y error', () => {
     consoleErrors.allow(/500 \(Internal Server Error\)/);
     mockApi(api);
     api.on('GET', /^\/api\/dashboard\/summary/, { message: 'caído' }, 500);
+    api.on('GET', BAND_QUERY, TODAY_SUMMARY);
     await go(page, loginAs);
 
     await expect(page.getByRole('main').getByText('No se pudo cargar el resumen.')).toBeVisible();
@@ -1156,7 +1228,8 @@ test.describe('dashboard — carga y error', () => {
   }) => {
     mockApi(api);
     let call = 0;
-    api.on('GET', /^\/api\/dashboard\/summary/, async () => {
+    api.on('GET', /^\/api\/dashboard\/summary/, async (_route, url) => {
+      if (isBandQuery(url)) return TODAY_SUMMARY;
       call += 1;
       if (call === 2) {
         await new Promise((resolve) => setTimeout(resolve, 600));
@@ -1182,7 +1255,7 @@ test.describe('dashboard — carga y error', () => {
 
 test.describe('dashboard — lo que pertenece a otras pantallas', () => {
   for (const role of ['admin', 'superadmin'] as const) {
-    test(`no aparece la banda Hoy, las tendencias ni la exportación para ${role}`, async ({
+    test(`no aparecen las tendencias ni la exportación, y la banda no registra por foto ni voz para ${role}`, async ({
       page,
       api,
       loginAs,
@@ -1199,10 +1272,14 @@ test.describe('dashboard — lo que pertenece a otras pantallas', () => {
         page.getByText('3 estudiantes tienen 5 o más faltas sin justificar'),
       ).toBeVisible();
 
-      await expect(page.getByText(/^Hoy,/)).toHaveCount(0);
-      await expect(page.getByText('Registrar inasistencias')).toHaveCount(0);
       await expect(page.getByText(/vs\. .* anteriores/)).toHaveCount(0);
       await expect(page.getByText('Exportar a Excel')).toHaveCount(0);
+
+      const band = todayBand(page);
+      await expect(band).toBeVisible();
+      await expect(band.getByRole('button', { name: /foto|voz/i })).toHaveCount(0);
+      await expect(band.getByRole('link', { name: /foto|voz/i })).toHaveCount(0);
+      await expect(band.getByText('Desde una foto')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /foto|voz/i })).toHaveCount(0);
       await expect(page.getByText('Desde una foto')).toHaveCount(0);
     });
@@ -1216,5 +1293,543 @@ test.describe('dashboard — lo que pertenece a otras pantallas', () => {
     expect(summaryParams(api).get('course_id')).toBeNull();
     expect(summaryParams(api).get('date_from')).toBe('2026-12-01');
     expect(summaryParams(api).get('date_to')).toBe('2026-12-15');
+  });
+});
+
+const parseColor = (value: string): number[] => {
+  const rgb = value.match(/^rgba?\(([^)]+)\)/);
+  if (rgb) {
+    return rgb[1]
+      .split(/[,/\s]+/)
+      .filter((part) => part.length > 0)
+      .slice(0, 3)
+      .map(Number);
+  }
+  const srgb = value.match(/^color\(srgb ([^)]+)\)/);
+  if (srgb) {
+    return srgb[1]
+      .split(/[/\s]+/)
+      .filter((part) => part.length > 0)
+      .slice(0, 3)
+      .map((part) => Number(part) * 255);
+  }
+  throw new Error(`color no reconocida: ${value}`);
+};
+
+const luminance = ([r, g, b]: number[]): number => {
+  const channel = (value: number): number => {
+    const srgb = value / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+};
+
+const contrastRatio = (foreground: string, background: string): number => {
+  const first = luminance(parseColor(foreground));
+  const second = luminance(parseColor(background));
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+};
+
+const MANY_TODAY_COURSES = Array.from({ length: 25 }, (_, index) => ({
+  course: `${index + 1}ro BGU ${String.fromCharCode(65 + (index % 6))}`,
+  totalAbsences: 2,
+  totalTardies: 1,
+  justifiedAbsences: 0,
+  justifiedTardies: 0,
+}));
+
+test.describe('dashboard — banda Hoy', () => {
+  test('muestra la fecha, el titular y los cursos de hoy', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    const band = todayBand(page);
+    await expect(band.getByText('Hoy, martes 15 de diciembre')).toBeVisible();
+    await expect(band.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+
+    const chips = todayChips(page);
+    await expect(chips).toHaveCount(4);
+    await expect(chips).toContainText(['10mo A', '8vo A', '8vo B', '9no A']);
+    await expect(chips).toContainText(['3 F', '2 F, 2 AT', '2 F, 1 AT', '2 AT']);
+    await expect(chips).toContainText([
+      '10mo A: 3 faltas',
+      '8vo A: 2 faltas, 2 atrasos',
+      '8vo B: 2 faltas, 1 atraso',
+      '9no A: 2 atrasos',
+    ]);
+  });
+
+  test('pide el resumen de hoy una sola vez al abrir', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    await go(page, loginAs);
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+
+    expect(bandCalls(api)).toHaveLength(1);
+    const params = new URL(bandCalls(api)[0], 'http://localhost').searchParams;
+    expect(params.get('date_from')).toBe('2026-12-15');
+    expect(params.get('date_to')).toBe('2026-12-15');
+    expect(params.get('academic_year_id')).toBe('1');
+    expect(params.get('course_id')).toBeNull();
+  });
+
+  test('elegir un curso pide el día de ese curso y volver lo pide sin curso', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', BAND_QUERY, (_route, url) =>
+      url.searchParams.get('course_id') === '7' ? TODAY_COURSE_7 : TODAY_SUMMARY,
+    );
+    await go(page, loginAs);
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+
+    await expect(todayBand(page).getByText('2 faltas y 1 atraso en 10mo A')).toBeVisible();
+    await expect(todayChips(page)).toHaveCount(1);
+    await expect.poll(() => bandCalls(api).length).toBe(2);
+    expect(new URL(bandCalls(api)[1], 'http://localhost').searchParams.get('course_id')).toBe('7');
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Todos los cursos' }).click();
+
+    await expect(todayBand(page).getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    await expect.poll(() => bandCalls(api).length).toBe(3);
+    expect(new URL(bandCalls(api)[2], 'http://localhost').searchParams.get('course_id')).toBeNull();
+  });
+
+  test('cambiar el rango no vuelve a pedir el día ni cambia la banda', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    const before = bandCalls(api).length;
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Últimos 7 días' }).click();
+    await expect.poll(() => summaryParams(api).get('date_from')).toBe('2026-12-09');
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Personalizado' }).click();
+    await expect(page.getByLabel('Desde')).toBeVisible();
+
+    expect(bandCalls(api).length).toBe(before);
+    await expect(todayBand(page).getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+  });
+
+  test('un día sin registros lo dice y no muestra cursos', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', BAND_QUERY, EMPTY_TODAY_SUMMARY);
+    await go(page, loginAs);
+
+    await expect(todayBand(page).getByText('Sin faltas ni atrasos registrados hoy.')).toBeVisible();
+    await expect(todayChips(page)).toHaveCount(0);
+  });
+
+  test('dos cambios de curso seguidos dejan la banda con la última respuesta', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', BAND_QUERY, async (_route, url) => {
+      const course = url.searchParams.get('course_id');
+      if (course === '7') {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return { ...TODAY_COURSE_7, totalAbsences: 999 };
+      }
+      if (course === '8') {
+        return {
+          ...TODAY_SUMMARY,
+          totalAbsences: 1,
+          totalTardies: 0,
+          byCourse: [
+            {
+              course: '8vo A',
+              totalAbsences: 1,
+              totalTardies: 0,
+              justifiedAbsences: 0,
+              justifiedTardies: 0,
+            },
+          ],
+        };
+      }
+      return TODAY_SUMMARY;
+    });
+    await go(page, loginAs);
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '8vo A' }).click();
+
+    await expect(todayBand(page).getByText('1 falta en 8vo A')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(todayBand(page).getByText('1 falta en 8vo A')).toBeVisible();
+    await expect(todayBand(page).getByText(/999/)).toHaveCount(0);
+  });
+});
+
+test.describe('dashboard — banda Hoy: carga y error', () => {
+  test('mientras carga el día muestra su aviso y el botón sigue visible', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', BAND_QUERY, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return TODAY_SUMMARY;
+    });
+    await go(page, loginAs);
+
+    const band = todayBand(page);
+    await expect(band.getByText('Cargando el día…')).toBeVisible();
+    await expect(band).toHaveAttribute('aria-busy', 'true');
+    await expect(registerLink(page)).toBeVisible();
+    await expect(todayChips(page)).toHaveCount(0);
+
+    await expect(band.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+  });
+
+  test('si el día falla avisa en la banda, sin aviso emergente, y el período se ve igual', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', BAND_QUERY, { message: 'caído' }, 500);
+    await go(page, loginAs);
+
+    const band = todayBand(page);
+    await expect(band.getByText('No se pudo cargar el día de hoy.')).toBeVisible();
+    await expect(band.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+    await expect(page.getByText(/No se pudo cargar/)).toHaveCount(1);
+  });
+
+  test('Reintentar repite solo la petición del día, con el mismo curso', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', BAND_QUERY, { message: 'caído' }, 500);
+    await go(page, loginAs);
+
+    await expect(todayBand(page).getByText('No se pudo cargar el día de hoy.')).toBeVisible();
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+    await expect.poll(() => bandCalls(api).length).toBe(2);
+
+    const bandBefore = bandCalls(api).length;
+    const periodBefore = periodCalls(api).length;
+
+    api.on('GET', BAND_QUERY, (_route, url) =>
+      url.searchParams.get('course_id') === '7' ? TODAY_COURSE_7 : TODAY_SUMMARY,
+    );
+
+    await todayBand(page).getByRole('button', { name: 'Reintentar' }).click();
+
+    await expect(todayBand(page).getByText('2 faltas y 1 atraso en 10mo A')).toBeVisible();
+    expect(bandCalls(api).length).toBe(bandBefore + 1);
+    expect(periodCalls(api).length).toBe(periodBefore);
+    expect(
+      new URL(bandCalls(api).at(-1) ?? '', 'http://localhost').searchParams.get('course_id'),
+    ).toBe('7');
+  });
+
+  test('si falla el período la banda sigue mostrando el día', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', /^\/api\/dashboard\/summary/, { message: 'caído' }, 500);
+    api.on('GET', BAND_QUERY, TODAY_SUMMARY);
+    await go(page, loginAs);
+
+    await expect(todayBand(page).getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    await expect(page.getByRole('main').getByText('No se pudo cargar el resumen.')).toBeVisible();
+  });
+});
+
+test.describe('dashboard — registrar inasistencias', () => {
+  test('el enlace aparece con el módulo y el permiso de creación, y los permisos se piden una vez', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    await expect(registerLink(page)).toBeVisible();
+    expect(api.calls.filter((item) => item.path.startsWith('/api/permissions/me')).length).toBe(1);
+  });
+
+  test('sin permiso de creación no aparece', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', '/api/permissions/me', ABSENCES_READ_ONLY);
+    await go(page, loginAs);
+
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    await expect(registerLink(page)).toHaveCount(0);
+  });
+
+  test('sin el módulo de faltas no aparece', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    await go(page, loginAs, { moduleKeys: ALL_MODULES.filter((key) => key !== 'absences') });
+
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    await expect(registerLink(page)).toHaveCount(0);
+  });
+
+  test('si los permisos no se pudieron leer no aparece y no se avisa', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', '/api/permissions/me', { message: 'sin permisos' }, 500);
+    await go(page, loginAs);
+
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    await expect(registerLink(page)).toHaveCount(0);
+    await expect(page.getByText('sin permisos')).toHaveCount(0);
+  });
+
+  test('el superadmin lo ve sin pedir sus permisos', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', '/api/institutions', INSTITUTIONS);
+    await go(page, loginAs, { ...SUPERADMIN });
+
+    await expect(registerLink(page)).toBeVisible();
+    expect(api.calls.some((item) => item.path.startsWith('/api/permissions/me'))).toBe(false);
+  });
+
+  test('abre la pestaña manual', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    mockAbsencesScreen(api);
+    await go(page, loginAs);
+    await expect(registerLink(page)).toBeVisible();
+
+    await registerLink(page).click();
+
+    await expect(page).toHaveURL(/\/inspectors\/absences\?/);
+    const params = new URL(page.url()).searchParams;
+    expect(params.get('tab')).toBe('manual');
+    expect(params.get('course')).toBeNull();
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+  });
+
+  test('con un curso elegido abre la pestaña manual con ese curso', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    mockAbsencesScreen(api);
+    await go(page, loginAs);
+    await expect(registerLink(page)).toBeVisible();
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+    await expect.poll(() => summaryParams(api).get('course_id')).toBe('7');
+
+    await registerLink(page).click();
+
+    await expect(page).toHaveURL(/\/inspectors\/absences\?/);
+    const params = new URL(page.url()).searchParams;
+    expect(params.get('tab')).toBe('manual');
+    expect(params.get('course')).toBe('7');
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+    expect(
+      api.calls.some(
+        (item) => item.path.startsWith('/api/enrollments') && item.path.includes('course_id=7'),
+      ),
+    ).toBe(true);
+  });
+
+  test('el superadmin abre la pestaña manual, no la de foto', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    mockAbsencesScreen(api);
+    api.on('GET', '/api/institutions', INSTITUTIONS);
+    await go(page, loginAs, { ...SUPERADMIN });
+    await expect(registerLink(page)).toBeVisible();
+
+    await registerLink(page).click();
+
+    await expect(page).toHaveURL(/\/inspectors\/absences\?/);
+    expect(new URL(page.url()).searchParams.get('tab')).toBe('manual');
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+  });
+});
+
+test.describe('dashboard — banda Hoy: colores', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`la banda usa los tokens de acento del tema ${theme}`, async ({ page, api, loginAs }) => {
+      await page.addInitScript((dark) => {
+        localStorage.setItem('darkMode', String(dark));
+      }, theme === 'dark');
+      mockApi(api);
+      await go(page, loginAs);
+
+      const band = todayBand(page);
+      const headline = band.getByText('7 faltas y 5 atrasos en 4 cursos');
+      const date = band.getByText('Hoy, martes 15 de diciembre');
+      const chip = todayChips(page).first();
+      const chipName = chip.getByText('10mo A', { exact: true });
+      const chipCounts = chip.getByText('3 F', { exact: true });
+      const action = registerLink(page);
+
+      await expect(chipCounts).toBeVisible();
+
+      const accSoft = await tokenColor(page, '--color-acc-soft');
+      const ink = await tokenColor(page, '--color-ink');
+      const accInk = await tokenColor(page, '--color-acc-ink');
+      const acc = await tokenColor(page, '--color-acc');
+      const onAcc = await tokenColor(page, '--color-on-acc');
+
+      const bandBackground = await styleOf(band, 'background-color');
+      const headlineColor = await styleOf(headline, 'color');
+      const dateColor = await styleOf(date, 'color');
+      const chipBackground = await styleOf(chip, 'background-color');
+      const chipNameColor = await styleOf(chipName, 'color');
+      const chipCountsColor = await styleOf(chipCounts, 'color');
+      const actionBackground = await styleOf(action, 'background-color');
+      const actionColor = await styleOf(action, 'color');
+
+      expect(bandBackground).toBe(accSoft);
+      expect(headlineColor).toBe(ink);
+      expect(dateColor).toBe(accInk);
+      expect(chipNameColor).toBe(ink);
+      expect(chipCountsColor).toBe(accInk);
+      expect(actionBackground).toBe(acc);
+      expect(actionColor).toBe(onAcc);
+
+      const pairs: [string, string, string][] = [
+        ['titular sobre banda', headlineColor, bandBackground],
+        ['fecha sobre banda', dateColor, bandBackground],
+        ['nombre del curso sobre chip', chipNameColor, chipBackground],
+        ['conteo del chip sobre chip', chipCountsColor, chipBackground],
+        ['texto del botón sobre botón', actionColor, actionBackground],
+      ];
+      for (const [name, foreground, background] of pairs) {
+        expect(contrastRatio(foreground, background), name).toBeGreaterThanOrEqual(4.5);
+      }
+
+      // La banda no usa los tokens del panel de marca del login.
+      const brandPanel = await tokenColor(page, '--color-brand-panel');
+      const onBrandPanel = await tokenColor(page, '--color-on-brand-panel');
+      const onBrandPanel2 = await tokenColor(page, '--color-on-brand-panel-2');
+      for (const color of [
+        bandBackground,
+        headlineColor,
+        dateColor,
+        chipNameColor,
+        chipCountsColor,
+      ]) {
+        expect([brandPanel, onBrandPanel, onBrandPanel2]).not.toContain(color);
+      }
+    });
+  }
+
+  test('cambiar de tema con la pantalla abierta cambia los colores de la banda', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+
+    const lightBackground = await styleOf(todayBand(page), 'background-color');
+    expect(lightBackground).toBe(await tokenColor(page, '--color-acc-soft'));
+
+    await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
+
+    const darkAccSoft = await tokenColor(page, '--color-acc-soft');
+    expect(darkAccSoft).not.toBe(lightBackground);
+    await expect.poll(() => styleOf(todayBand(page), 'background-color')).toBe(darkAccSoft);
+  });
+});
+
+test.describe('dashboard — banda Hoy: distribución', () => {
+  test('en escritorio la banda va entre los filtros y "Para atender" @responsive', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await go(page, loginAs);
+    await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+
+    const filters = await page.getByRole('button', { name: /Rango de fechas/ }).boundingBox();
+    const band = await todayBand(page).boundingBox();
+    const attention = await attentionCard(page).boundingBox();
+    const headline = await todayBand(page)
+      .getByText('7 faltas y 5 atrasos en 4 cursos')
+      .boundingBox();
+    const action = await registerLink(page).boundingBox();
+
+    expect(filters).not.toBeNull();
+    expect(band).not.toBeNull();
+    expect(attention).not.toBeNull();
+    expect(headline).not.toBeNull();
+    expect(action).not.toBeNull();
+
+    expect(band!.y).toBeGreaterThanOrEqual(filters!.y + filters!.height);
+    expect(band!.y + band!.height).toBeLessThanOrEqual(attention!.y);
+    expect(action!.x).toBeGreaterThanOrEqual(headline!.x + headline!.width);
+  });
+
+  test('en móvil la banda sigue a los filtros y el botón ocupa el ancho @responsive', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', BAND_QUERY, {
+      ...TODAY_SUMMARY,
+      totalAbsences: 50,
+      totalTardies: 25,
+      byCourse: MANY_TODAY_COURSES,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, loginAs);
+    await expect(todayChips(page)).toHaveCount(25);
+
+    const filters = await page.getByRole('button', { name: /Rango de fechas/ }).boundingBox();
+    const band = await todayBand(page).boundingBox();
+    const headline = await todayBand(page)
+      .getByText('50 faltas y 25 atrasos en 25 cursos')
+      .boundingBox();
+    const action = await registerLink(page).boundingBox();
+
+    expect(band).not.toBeNull();
+    expect(action).not.toBeNull();
+
+    expect(band!.y).toBeGreaterThanOrEqual(filters!.y + filters!.height);
+    expect(action!.y).toBeGreaterThanOrEqual(headline!.y + headline!.height);
+    expect(Math.abs(action!.width - (band!.width - 40))).toBeLessThanOrEqual(1);
+    expect(action!.height).toBeGreaterThanOrEqual(44);
+
+    expect(await overflow(page)).toEqual({ document: 0, main: 0 });
   });
 });

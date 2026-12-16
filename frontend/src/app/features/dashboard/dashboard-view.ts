@@ -1,4 +1,9 @@
-import type { AcademicYear, DashboardSummary, Quarter } from '../../core/models/index';
+import type {
+  AcademicYear,
+  DashboardSummary,
+  EffectivePermission,
+  Quarter,
+} from '../../core/models/index';
 
 export type RangePreset =
   'today' | 'yesterday' | '7d' | '15d' | '30d' | 'full' | 'custom' | 'quarter';
@@ -521,6 +526,98 @@ export function courseRows(byCourse: Summary['byCourse']): CourseRow[] {
     ...row,
     barPercent: max > 0 ? Math.round((row.totalAbsences * 100) / max) : 0,
   }));
+}
+
+export interface TodayChip {
+  course: string;
+  counts: string;
+  spoken: string;
+}
+
+const WEEKDAYS_ES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+export function todayHeading(today: string): string {
+  const date = parseDate(today);
+  return `Hoy, ${WEEKDAYS_ES[date.getDay()]} ${date.getDate()} de ${MONTHS_ES[date.getMonth()]}`;
+}
+
+interface TodayCourse {
+  course: string;
+  faltas: number;
+  atrasos: number;
+}
+
+function coursesWithRecords(byCourse: Summary['byCourse']): TodayCourse[] {
+  return (byCourse ?? [])
+    .map((course) => ({
+      course: course.course,
+      faltas: count(course.totalAbsences),
+      atrasos: count(course.totalTardies),
+    }))
+    .filter((row) => row.faltas + row.atrasos > 0);
+}
+
+export function todayHeadline(summary: Summary, courseName: string | null): string {
+  const faltas = count(summary.totalAbsences);
+  const atrasos = count(summary.totalTardies);
+
+  if (faltas === 0 && atrasos === 0) {
+    return courseName
+      ? `Sin faltas ni atrasos registrados hoy en ${courseName}.`
+      : 'Sin faltas ni atrasos registrados hoy.';
+  }
+
+  const parts: string[] = [];
+  if (faltas > 0) parts.push(`${faltas} ${faltas === 1 ? 'falta' : 'faltas'}`);
+  if (atrasos > 0) parts.push(`${atrasos} ${atrasos === 1 ? 'atraso' : 'atrasos'}`);
+
+  const courses = coursesWithRecords(summary.byCourse).length;
+  const where = courseName ?? `${courses} ${courses === 1 ? 'curso' : 'cursos'}`;
+  return `${parts.join(' y ')} en ${where}`;
+}
+
+export function todayChips(byCourse: Summary['byCourse']): TodayChip[] {
+  const rows = coursesWithRecords(byCourse);
+
+  rows.sort((a, b) => {
+    if (a.faltas !== b.faltas) return b.faltas - a.faltas;
+    if (a.atrasos !== b.atrasos) return b.atrasos - a.atrasos;
+    return a.course < b.course ? -1 : a.course > b.course ? 1 : 0;
+  });
+
+  return rows.map((row) => {
+    const counts: string[] = [];
+    const spoken: string[] = [];
+    if (row.faltas > 0) {
+      counts.push(`${row.faltas} F`);
+      spoken.push(`${row.faltas} ${row.faltas === 1 ? 'falta' : 'faltas'}`);
+    }
+    if (row.atrasos > 0) {
+      counts.push(`${row.atrasos} AT`);
+      spoken.push(`${row.atrasos} ${row.atrasos === 1 ? 'atraso' : 'atrasos'}`);
+    }
+    return {
+      course: row.course,
+      counts: counts.join(', '),
+      spoken: `${row.course}: ${spoken.join(', ')}`,
+    };
+  });
+}
+
+export function registerQueryParams(courseId: number | null): Record<string, string> {
+  const params: Record<string, string> = { tab: 'manual' };
+  if (courseId !== null) params['course'] = String(courseId);
+  return params;
+}
+
+export function canRegisterAbsences(
+  rows: readonly EffectivePermission[] | null,
+  isSuperAdmin: boolean,
+  canAccessAbsencesModule: boolean,
+): boolean {
+  if (isSuperAdmin) return true;
+  if (!canAccessAbsencesModule) return false;
+  return !!rows?.find((row) => row.resource === 'absences')?.canCreate;
 }
 
 export function seeAllQueryParams(
