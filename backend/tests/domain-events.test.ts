@@ -1791,7 +1791,7 @@ test('GET /api/audit-events answers the events of one enrollment', async (t) => 
         const enrollmentIndexes = names.filter((n) => n.includes('enrollment'));
         assert.ok(enrollmentIndexes.length > 0, `the migration adds an index for the enrollment filter: ${names.join(', ')}`);
 
-        const { text, params } = await buildAuditEventSql(fx.institution.id, null, { enrollment_id: String(fx.enrollment.id) });
+        const { text, params } = await buildAuditEventSql(fx.institution.id, null, { enrollment_id: fx.enrollment.id });
         const countEvents = async () =>
           Number((await AppDataSource.query(`SELECT COUNT(*)::int AS n FROM domain_events`))[0].n);
         const before = await countEvents();

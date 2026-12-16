@@ -4,18 +4,20 @@ import { requireInstitution } from '../middleware/institution.middleware';
 import * as svc from '../services/export.service';
 import { getSigners } from '../services/user.service';
 import { clientInfo } from '../middleware/client-info';
+import { validate } from '../middleware/validate.middleware';
+import { exportQuery, ExportRequest } from '../schemas/export.schema';
 
 const router = Router();
 
 router.use(requireInstitution);
 
-router.get('/excel', requirePermission('export','read'), async (req, res) => {
+router.get('/excel', requirePermission('export','read'), validate({ query: exportQuery }), async (req, res) => {
   if (!req.institutionId) {
     res.status(400).json({ error: 'Institución requerida' });
     return;
   }
 
-  const request = svc.parseExportQuery(req.query as Record<string, unknown>);
+  const request = req.query as unknown as ExportRequest;
 
   if (req.courseIds) {
     const unauthorized = request.courseIds.filter(id => !req.courseIds!.includes(id));
