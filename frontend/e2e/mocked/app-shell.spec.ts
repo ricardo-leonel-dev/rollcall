@@ -346,7 +346,10 @@ test.describe('R12 — shell colours come from tokens', () => {
       const panel = page.getByRole('dialog', { name: 'Menú' });
       await expect(panel).toBeVisible();
       const close = panel.getByRole('button', { name: 'Cerrar menú' });
-      expect(await computed(close, 'color')).toBe(tokens['--color-muted']);
+      // El panel entra deslizándose y el botón cambia de color con transición:
+      // el color se lee cuando el panel ya está en su sitio.
+      await expect.poll(async () => computed(panel, 'transform')).toBe('matrix(1, 0, 0, 1, 0, 0)');
+      await expect.poll(async () => computed(close, 'color')).toBe(tokens['--color-muted']);
       expect(await computed(panel, 'background-color')).toBe(tokens['--color-card']);
       const scrim = page.locator('.shell-scrim');
       expect(await computed(scrim, 'background-color')).toBe(tokens['--color-scrim']);
