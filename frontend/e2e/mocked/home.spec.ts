@@ -60,7 +60,7 @@ async function forceTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
 }
 
 const mockDashboard = (api: MockApi): void => {
-  api.on('GET', /^\/api\/dashboard\/summary/, {
+  api.on('GET', '/api/permissions/me', []).on('GET', /^\/api\/dashboard\/summary/, {
     totalAbsences: 12,
     totalTardies: 5,
     justifiedCount: 4,

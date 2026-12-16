@@ -1,0 +1,815 @@
+// Las reglas del dashboard rediseñado: saludo, subtítulo de contexto, menú de
+// rangos, KPIs del período, días del gráfico, alertas, franja de 10 días,
+// tabla de cursos y los parámetros de "Ver todo".
+//
+//   node --test tests/dashboard_view.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const FE_ROOT = resolve(__dirname, '..');
+
+const view = await import(
+  pathToFileURL(resolve(FE_ROOT, 'src/app/features/dashboard/dashboard-view.ts')).href
+);
+
+const {
+  greeting,
+  resolvePresetRange,
+  initialRange,
+  rangeMenuSections,
+  rangeLabel,
+  formatRangePhrase,
+  contextSubtitle,
+  validateCustomRange,
+  normalizeSummary,
+  periodKpis,
+  chartDays,
+  alertStudents,
+  alertTitle,
+  stripDays,
+  studentStrip,
+  stripLabel,
+  courseRows,
+  seeAllQueryParams,
+} = view;
+
+const quarter = (id, name, startDate, endDate) => ({
+  id,
+  academicYearId: 1,
+  institutionId: 1,
+  name,
+  sequenceNumber: id,
+  startDate,
+  endDate,
+  description: null,
+  isActive: true,
+  createdAt: '',
+  updatedAt: '',
+});
+
+const year = (name, startDate, endDate) => ({ id: 1, name, startDate, endDate, isActive: true });
+
+const QUARTERS = [
+  quarter(1, 'Primer trimestre', '2025-09-01', '2025-11-28'),
+  quarter(2, 'Segundo trimestre', '2025-12-01', '2026-03-13'),
+  quarter(3, 'Tercer trimestre', null, null),
+];
+
+const TODAY = '2025-12-15';
+
+const range = (preset, from = null, to = null, quarterId = null) => ({
+  preset,
+  from,
+  to,
+  quarterId,
+});
+
+const student = (overrides = {}) => ({
+  studentName: 'Kevin Naula Pintado',
+  rosterNumber: null,
+  courseId: 7,
+  course: '10mo A',
+  enrollmentId: 41,
+  totalAbsences: 7,
+  totalTardies: 2,
+  totalJustified: 1,
+  breakdown: [],
+  ...overrides,
+});
+
+const summary = (overrides = {}) => ({
+  totalAbsences: 0,
+  totalTardies: 0,
+  justifiedCount: 0,
+  unjustifiedCount: 0,
+  justifiedPercent: 0,
+  topStudents: [],
+  byCourse: [],
+  absencesByDay: [],
+  ...overrides,
+});
+
+// ----- Saludo -----
+
+test('el saludo depende de la hora local y usa el primer nombre', () => {
+  assert.equal(
+    greeting(new Date(2025, 11, 15, 8, 30), 'María Rodas', 'mrodas'),
+    'Buenos días, María',
+  );
+  assert.equal(
+    greeting(new Date(2025, 11, 15, 15, 0), 'María Rodas', 'mrodas'),
+    'Buenas tardes, María',
+  );
+  assert.equal(
+    greeting(new Date(2025, 11, 15, 21, 0), 'María Rodas', 'mrodas'),
+    'Buenas noches, María',
+  );
+});
+
+test('sin nombre completo el saludo usa el usuario, y sin ninguno queda solo', () => {
+  assert.equal(greeting(new Date(2025, 11, 15, 8, 30), null, 'mrodas'), 'Buenos días, mrodas');
+  assert.equal(greeting(new Date(2025, 11, 15, 8, 30), null, null), 'Buenos días');
+  assert.equal(greeting(new Date(2025, 11, 15, 8, 30), '   ', ''), 'Buenos días');
+});
+
+test('las fronteras del saludo son las 05:00, las 12:00 y las 19:00', () => {
+  assert.equal(greeting(new Date(2025, 11, 15, 4, 59), null, null), 'Buenas noches');
+  assert.equal(greeting(new Date(2025, 11, 15, 5, 0), null, null), 'Buenos días');
+  assert.equal(greeting(new Date(2025, 11, 15, 11, 59), null, null), 'Buenos días');
+  assert.equal(greeting(new Date(2025, 11, 15, 12, 0), null, null), 'Buenas tardes');
+  assert.equal(greeting(new Date(2025, 11, 15, 18, 59), null, null), 'Buenas tardes');
+  assert.equal(greeting(new Date(2025, 11, 15, 19, 0), null, null), 'Buenas noches');
+});
+
+// ----- Frase del rango -----
+
+test('la frase del rango nombra el día, el mes o los dos extremos', () => {
+  assert.equal(formatRangePhrase('2025-12-15', '2025-12-15'), '15 de diciembre');
+  assert.equal(formatRangePhrase('2025-12-01', '2025-12-15'), 'del 1 al 15 de diciembre');
+  assert.equal(
+    formatRangePhrase('2025-09-01', '2025-11-28'),
+    'del 1 de septiembre al 28 de noviembre',
+  );
+  assert.equal(
+    formatRangePhrase('2026-12-28', '2027-01-05'),
+    'del 28 de diciembre de 2026 al 5 de enero de 2027',
+  );
+});
+
+// ----- Subtítulo -----
+
+test('el subtítulo une el contexto y la frase del rango', () => {
+  assert.equal(
+    contextSubtitle(
+      range('15d', '2025-12-01', '2025-12-15'),
+      QUARTERS,
+      year('2025-2026', null, null),
+      TODAY,
+    ),
+    'Segundo trimestre · del 1 al 15 de diciembre',
+  );
+  assert.equal(
+    contextSubtitle(
+      range('quarter', '2025-09-01', '2025-11-28', 1),
+      QUARTERS,
+      year('2025-2026', null, null),
+      TODAY,
+    ),
+    'Primer trimestre · del 1 de septiembre al 28 de noviembre',
+  );
+  assert.equal(
+    contextSubtitle(
+      range('today', '2025-12-15', '2025-12-15'),
+      QUARTERS,
+      year('2025-2026', null, null),
+      TODAY,
+    ),
+    'Segundo trimestre · 15 de diciembre',
+  );
+  assert.equal(
+    contextSubtitle(range('full'), QUARTERS, year('2026-2027', null, null), TODAY),
+    '2026-2027 · año completo',
+  );
+});
+
+test('un rango que no cae en ningún trimestre con fechas muestra el año lectivo', () => {
+  assert.equal(
+    contextSubtitle(
+      range('custom', '2025-11-29', '2025-11-30'),
+      QUARTERS,
+      year('2025-2026', null, null),
+      TODAY,
+    ),
+    '2025-2026 · del 29 al 30 de noviembre',
+  );
+  assert.equal(
+    contextSubtitle(
+      range('custom', '2026-12-28', '2027-01-05'),
+      QUARTERS,
+      year('2026-2027', null, null),
+      TODAY,
+    ),
+    '2026-2027 · del 28 de diciembre de 2026 al 5 de enero de 2027',
+  );
+});
+
+// ----- Presets y rango inicial -----
+
+test('cada preset resuelve sus fechas a partir de hoy', () => {
+  assert.deepEqual(resolvePresetRange('today', '2026-12-15'), {
+    from: '2026-12-15',
+    to: '2026-12-15',
+  });
+  assert.deepEqual(resolvePresetRange('yesterday', '2026-12-15'), {
+    from: '2026-12-14',
+    to: '2026-12-14',
+  });
+  assert.deepEqual(resolvePresetRange('7d', '2026-12-15'), {
+    from: '2026-12-09',
+    to: '2026-12-15',
+  });
+  assert.deepEqual(resolvePresetRange('15d', '2026-12-15'), {
+    from: '2026-12-01',
+    to: '2026-12-15',
+  });
+  assert.deepEqual(resolvePresetRange('30d', '2026-12-15'), {
+    from: '2026-11-16',
+    to: '2026-12-15',
+  });
+  assert.deepEqual(resolvePresetRange('full', '2026-12-15'), { from: null, to: null });
+});
+
+test('el rango inicial es el trimestre por defecto cuando tiene ambas fechas', () => {
+  assert.deepEqual(initialRange(QUARTERS, 2), {
+    preset: 'quarter',
+    from: '2025-12-01',
+    to: '2026-03-13',
+    quarterId: 2,
+  });
+});
+
+test('sin trimestre por defecto, o sin fechas, el rango inicial es el año completo', () => {
+  assert.deepEqual(initialRange(QUARTERS, null), {
+    preset: 'full',
+    from: null,
+    to: null,
+    quarterId: null,
+  });
+  assert.deepEqual(initialRange(QUARTERS, 3), {
+    preset: 'full',
+    from: null,
+    to: null,
+    quarterId: null,
+  });
+  assert.deepEqual(initialRange(QUARTERS, 99), {
+    preset: 'full',
+    from: null,
+    to: null,
+    quarterId: null,
+  });
+});
+
+// ----- Menú de rangos -----
+
+test('el menú ofrece Días, Trimestres, Año completo y Personalizado en ese orden', () => {
+  const sections = rangeMenuSections(QUARTERS);
+
+  assert.deepEqual(
+    sections.map((section) => section.heading),
+    ['Días', 'Trimestres', null, null],
+  );
+  assert.deepEqual(
+    sections[0].items.map((item) => item.label),
+    ['Hoy', 'Ayer', 'Últimos 7 días', 'Últimos 15 días', 'Últimos 30 días'],
+  );
+  assert.deepEqual(
+    sections[1].items.map((item) => item.label),
+    ['Primer trimestre', 'Segundo trimestre'],
+  );
+  assert.deepEqual(
+    sections[2].items.map((item) => item.label),
+    ['Año completo'],
+  );
+  assert.deepEqual(
+    sections[3].items.map((item) => item.label),
+    ['Personalizado'],
+  );
+});
+
+test('un trimestre sin ambas fechas no se ofrece y su sección se oculta si no queda ninguno', () => {
+  const sections = rangeMenuSections([
+    quarter(3, 'Tercer trimestre', null, null),
+    quarter(4, 'Cuarto', '2026-04-01', null),
+  ]);
+
+  assert.deepEqual(
+    sections.map((section) => section.heading),
+    ['Días', null, null],
+  );
+});
+
+// ----- Etiqueta del rango -----
+
+test('la etiqueta del rango es el nombre del trimestre, el preset o las fechas propias', () => {
+  assert.equal(
+    rangeLabel(range('quarter', '2025-12-01', '2026-03-13', 2), QUARTERS),
+    'Segundo trimestre',
+  );
+  assert.equal(rangeLabel(range('full'), QUARTERS), 'Año completo');
+  assert.equal(rangeLabel(range('7d', '2026-12-09', '2026-12-15'), QUARTERS), 'Últimos 7 días');
+  assert.equal(
+    rangeLabel(range('custom', '2026-12-01', '2026-12-10'), QUARTERS),
+    'Del 1 al 10 de diciembre',
+  );
+  assert.equal(rangeLabel(range('custom'), QUARTERS), 'Personalizado');
+});
+
+// ----- Rango personalizado -----
+
+test('el rango personalizado solo es válido con ambas fechas y en orden', () => {
+  assert.equal(validateCustomRange(null, '2026-12-10'), 'incomplete');
+  assert.equal(validateCustomRange('2026-12-01', null), 'incomplete');
+  assert.equal(validateCustomRange('2026-12-10', '2026-12-01'), 'inverted');
+  assert.equal(validateCustomRange('2026-12-01', '2026-12-01'), 'ok');
+  assert.equal(validateCustomRange('2026-12-01', '2026-12-10'), 'ok');
+});
+
+// ----- Conteos -----
+
+test('los conteos que llegan como texto se convierten en números', () => {
+  const normalized = normalizeSummary(
+    summary({
+      totalAbsences: '74',
+      totalTardies: '31',
+      justifiedCount: '27',
+      unjustifiedCount: '47',
+      justifiedPercent: '36',
+      topStudents: [
+        student({ totalAbsences: '7', totalTardies: '2', totalJustified: '1', rosterNumber: '12' }),
+      ],
+      byCourse: [
+        {
+          course: '10mo A',
+          totalAbsences: '13',
+          totalTardies: '6',
+          justifiedAbsences: '5',
+          justifiedTardies: '1',
+        },
+      ],
+      absencesByDay: [{ date: '2025-12-01', count: '3', absences: '2', tardies: '1' }],
+    }),
+  );
+
+  assert.equal(normalized.totalAbsences, 74);
+  assert.equal(normalized.totalTardies, 31);
+  assert.equal(normalized.topStudents[0].totalAbsences, 7);
+  assert.equal(normalized.topStudents[0].totalTardies, 2);
+  assert.equal(normalized.topStudents[0].totalJustified, 1);
+  assert.equal(normalized.topStudents[0].rosterNumber, 12);
+  assert.equal(normalized.byCourse[0].justifiedAbsences, 5);
+  assert.equal(normalized.absencesByDay[0].absences, 2);
+  assert.equal(normalized.absencesByDay[0].tardies, 1);
+});
+
+test('un conteo ausente o vacío vale cero y un número de lista vacío queda en null', () => {
+  const normalized = normalizeSummary(
+    summary({
+      topStudents: [student({ rosterNumber: null })],
+      byCourse: [{ course: '8vo A', totalAbsences: 11, totalTardies: 4 }],
+      absencesByDay: [{ date: '2025-12-02', count: 4 }],
+    }),
+  );
+
+  assert.equal(normalized.topStudents[0].rosterNumber, null);
+  assert.equal(normalized.byCourse[0].justifiedAbsences, 0);
+  assert.equal(normalized.absencesByDay[0].absences, 0);
+  assert.equal(normalized.absencesByDay[0].tardies, 0);
+});
+
+// ----- KPIs del período -----
+
+test('las justificadas son un porcentaje de las faltas del período', () => {
+  const kpis = periodKpis(
+    summary({
+      totalAbsences: 74,
+      totalTardies: 31,
+      byCourse: [
+        {
+          course: '10mo A',
+          totalAbsences: 13,
+          totalTardies: 6,
+          justifiedAbsences: 15,
+          justifiedTardies: 2,
+        },
+        {
+          course: '8vo A',
+          totalAbsences: 11,
+          totalTardies: 4,
+          justifiedAbsences: 12,
+          justifiedTardies: 1,
+        },
+      ],
+    }),
+  );
+
+  assert.deepEqual(kpis, { faltas: 74, atrasos: 31, justifiedFaltas: 27, justifiedPercent: 36 });
+});
+
+test('sin faltas no hay porcentaje de justificadas', () => {
+  const kpis = periodKpis(summary({ totalAbsences: 0, totalTardies: 3 }));
+
+  assert.equal(kpis.justifiedPercent, null);
+  assert.equal(kpis.justifiedFaltas, 0);
+});
+
+test('el porcentaje de justificadas se redondea al entero más cercano', () => {
+  const kpis = periodKpis(
+    summary({
+      totalAbsences: 3,
+      byCourse: [
+        {
+          course: '9no A',
+          totalAbsences: 3,
+          totalTardies: 0,
+          justifiedAbsences: 1,
+          justifiedTardies: 0,
+        },
+      ],
+    }),
+  );
+
+  assert.equal(kpis.justifiedPercent, 33);
+});
+
+// ----- Días del gráfico -----
+
+const NOVEMBER_RANGE = range('custom', '2025-11-26', '2025-12-09');
+
+test('el gráfico dibuja un día hábil por barra y separa las semanas', () => {
+  const days = chartDays(NOVEMBER_RANGE, null, [], '2025-12-09');
+
+  assert.equal(days.length, 10);
+  assert.deepEqual(
+    days.map((day) => `${day.weekday} ${day.day}`),
+    ['Mi 26', 'J 27', 'V 28', 'L 1', 'Ma 2', 'Mi 3', 'J 4', 'V 5', 'L 8', 'Ma 9'],
+  );
+  assert.deepEqual(
+    days.map((day) => day.weekStart),
+    [false, false, false, true, false, false, false, false, true, false],
+  );
+  assert.ok(days.every((day) => day.labelled));
+});
+
+test('un día hábil sin registros aparece con altura cero', () => {
+  const days = chartDays(
+    NOVEMBER_RANGE,
+    null,
+    [{ date: '2025-12-01', count: 8, absences: 6, tardies: 2 }],
+    '2025-12-09',
+  );
+
+  assert.equal(days.length, 10);
+  assert.deepEqual(
+    days.map((day) => [day.date, day.absences, day.tardies]),
+    [
+      ['2025-11-26', 0, 0],
+      ['2025-11-27', 0, 0],
+      ['2025-11-28', 0, 0],
+      ['2025-12-01', 6, 2],
+      ['2025-12-02', 0, 0],
+      ['2025-12-03', 0, 0],
+      ['2025-12-04', 0, 0],
+      ['2025-12-05', 0, 0],
+      ['2025-12-08', 0, 0],
+      ['2025-12-09', 0, 0],
+    ],
+  );
+});
+
+test('un fin de semana solo aparece si tiene registros', () => {
+  const days = chartDays(
+    range('custom', '2025-11-28', '2025-12-01'),
+    null,
+    [{ date: '2025-11-29', count: 1, absences: 1, tardies: 0 }],
+    '2025-12-01',
+  );
+
+  assert.deepEqual(
+    days.map((day) => `${day.weekday} ${day.day}`),
+    ['V 28', 'S 29', 'L 1'],
+  );
+  assert.ok(days.every((day) => day.labelled));
+});
+
+test('no se dibujan barras después de hoy', () => {
+  const days = chartDays(range('custom', '2025-12-08', '2025-12-19'), null, [], '2025-12-10');
+
+  assert.deepEqual(
+    days.map((day) => day.date),
+    ['2025-12-08', '2025-12-09', '2025-12-10'],
+  );
+});
+
+test('con más de 15 barras solo se etiquetan los lunes', () => {
+  const days = chartDays(range('custom', '2025-09-01', '2025-10-31'), null, [], '2025-12-15');
+
+  assert.ok(days.length > 15);
+  assert.deepEqual(
+    days.filter((day) => day.labelled).map((day) => day.weekday),
+    days.filter((day) => day.weekday === 'L').map((day) => day.weekday),
+  );
+});
+
+test('el año completo usa las fechas del año lectivo o los días con registros', () => {
+  const withYear = chartDays(
+    range('full'),
+    year('2025-2026', '2025-09-01', '2026-06-30'),
+    [],
+    '2025-09-03',
+  );
+  assert.deepEqual(
+    withYear.map((day) => day.date),
+    ['2025-09-01', '2025-09-02', '2025-09-03'],
+  );
+
+  const withoutYear = chartDays(
+    range('full'),
+    year('2025-2026', null, null),
+    [
+      { date: '2025-09-03', count: 1, absences: 1, tardies: 0 },
+      { date: '2025-12-12', count: 2, absences: 1, tardies: 1 },
+    ],
+    '2025-12-15',
+  );
+  assert.equal(withoutYear[0].date, '2025-09-03');
+  assert.equal(withoutYear[withoutYear.length - 1].date, '2025-12-12');
+
+  assert.deepEqual(chartDays(range('full'), year('2025-2026', null, null), [], '2025-12-15'), []);
+});
+
+// ----- Para atender -----
+
+test('solo se listan los estudiantes con 5 o más faltas sin justificar', () => {
+  const listed = alertStudents(
+    summary({
+      topStudents: [
+        student({ studentName: 'Kevin Naula Pintado', totalAbsences: 7 }),
+        student({ studentName: 'Daniela Quizhpi Ortega', totalAbsences: 5 }),
+        student({ studentName: 'Mateo Guamán Loja', totalAbsences: 4 }),
+      ],
+    }),
+  );
+
+  assert.deepEqual(
+    listed.map((item) => item.studentName),
+    ['Kevin Naula Pintado', 'Daniela Quizhpi Ortega'],
+  );
+});
+
+test('el título de la alerta concuerda en número', () => {
+  assert.equal(alertTitle(3), '3 estudiantes tienen 5 o más faltas sin justificar');
+  assert.equal(alertTitle(1), '1 estudiante tiene 5 o más faltas sin justificar');
+});
+
+// ----- Franja de 10 días -----
+
+test('la franja son los últimos 10 días hábiles del rango', () => {
+  assert.deepEqual(stripDays(NOVEMBER_RANGE, null, '2025-12-09'), [
+    '2025-11-26',
+    '2025-11-27',
+    '2025-11-28',
+    '2025-12-01',
+    '2025-12-02',
+    '2025-12-03',
+    '2025-12-04',
+    '2025-12-05',
+    '2025-12-08',
+    '2025-12-09',
+  ]);
+});
+
+test('la franja no pasa de hoy ni se sale del rango', () => {
+  assert.deepEqual(stripDays(range('custom', '2025-12-01', '2025-12-19'), null, '2025-12-03'), [
+    '2025-12-01',
+    '2025-12-02',
+    '2025-12-03',
+  ]);
+});
+
+test('con "Año completo" y un año sin fechas la franja son los últimos 10 días hábiles que terminan hoy', () => {
+  const expected = [
+    '2025-11-26',
+    '2025-11-27',
+    '2025-11-28',
+    '2025-12-01',
+    '2025-12-02',
+    '2025-12-03',
+    '2025-12-04',
+    '2025-12-05',
+    '2025-12-08',
+    '2025-12-09',
+  ];
+  assert.deepEqual(stripDays(range('full'), year('2025-2026', null, null), '2025-12-09'), expected);
+  assert.deepEqual(stripDays(range('full'), null, '2025-12-09'), expected);
+
+  // Hoy sábado 13: la franja termina en el viernes anterior y salta el fin de semana.
+  assert.deepEqual(stripDays(range('full'), year('2025-2026', null, null), '2025-12-13'), [
+    '2025-12-01',
+    '2025-12-02',
+    '2025-12-03',
+    '2025-12-04',
+    '2025-12-05',
+    '2025-12-08',
+    '2025-12-09',
+    '2025-12-10',
+    '2025-12-11',
+    '2025-12-12',
+  ]);
+});
+
+const DAYS = ['2025-12-01', '2025-12-02', '2025-12-03', '2025-12-04', '2025-12-05'];
+
+test('cada día de la franja muestra un estado según su precedencia', () => {
+  const cases = [
+    {
+      name: 'falta sin justificar',
+      breakdown: [{ date: '2025-12-01', type: 'F', isJustified: false }],
+      cell: 'F',
+    },
+    {
+      name: 'falta justificada',
+      breakdown: [{ date: '2025-12-01', type: 'F', isJustified: true }],
+      cell: 'FJ',
+    },
+    {
+      name: 'atraso sin justificar',
+      breakdown: [{ date: '2025-12-01', type: 'AT', isJustified: false }],
+      cell: 'AT',
+    },
+    {
+      name: 'atraso justificado',
+      breakdown: [{ date: '2025-12-01', type: 'AT', isJustified: true }],
+      cell: 'ATJ',
+    },
+    { name: 'sin registros', breakdown: [], cell: null },
+    {
+      name: 'atraso sin justificar y falta justificada',
+      breakdown: [
+        { date: '2025-12-01', type: 'AT', isJustified: false },
+        { date: '2025-12-01', type: 'F', isJustified: true },
+      ],
+      cell: 'AT',
+    },
+    {
+      name: 'falta y atraso sin justificar',
+      breakdown: [
+        { date: '2025-12-01', type: 'AT', isJustified: false },
+        { date: '2025-12-01', type: 'F', isJustified: false },
+      ],
+      cell: 'F',
+    },
+    {
+      name: 'falta y atraso justificados',
+      breakdown: [
+        { date: '2025-12-01', type: 'AT', isJustified: true },
+        { date: '2025-12-01', type: 'F', isJustified: true },
+      ],
+      cell: 'FJ',
+    },
+    {
+      name: 'falta sin justificar y atraso justificado',
+      breakdown: [
+        { date: '2025-12-01', type: 'AT', isJustified: true },
+        { date: '2025-12-01', type: 'F', isJustified: false },
+      ],
+      cell: 'F',
+    },
+  ];
+
+  for (const { name, breakdown, cell } of cases) {
+    assert.deepEqual(studentStrip(DAYS, breakdown), [cell, null, null, null, null], name);
+  }
+});
+
+test('la etiqueta de la franja cuenta los cuatro estados y omite los ceros', () => {
+  assert.equal(
+    stripLabel(['F', 'F', 'F', 'FJ', 'AT', 'AT', 'ATJ', null, null, null]),
+    'En los últimos 10 días hábiles: 3 faltas, 1 falta justificada, 2 atrasos, 1 atraso justificado',
+  );
+  assert.equal(stripLabel(['F', null, null]), 'En los últimos 10 días hábiles: 1 falta');
+  assert.equal(
+    stripLabel([null, 'ATJ', 'ATJ']),
+    'En los últimos 10 días hábiles: 2 atrasos justificados',
+  );
+  assert.equal(stripLabel([null, null, null]), 'Sin registros en los últimos 10 días hábiles');
+});
+
+// ----- Cursos -----
+
+test('los cursos se ordenan por faltas y su barra es relativa al mayor', () => {
+  const rows = courseRows([
+    {
+      course: '8vo A',
+      totalAbsences: 11,
+      totalTardies: 4,
+      justifiedAbsences: 5,
+      justifiedTardies: 1,
+    },
+    {
+      course: '10mo A',
+      totalAbsences: 13,
+      totalTardies: 6,
+      justifiedAbsences: 5,
+      justifiedTardies: 2,
+    },
+  ]);
+
+  assert.deepEqual(
+    rows.map((row) => [row.course, row.barPercent, row.justifiedPercent]),
+    [
+      ['10mo A', 100, 38],
+      ['8vo A', 85, 45],
+    ],
+  );
+});
+
+test('con las mismas faltas los cursos van en orden alfabético', () => {
+  const rows = courseRows([
+    {
+      course: '9no A',
+      totalAbsences: 9,
+      totalTardies: 4,
+      justifiedAbsences: 3,
+      justifiedTardies: 0,
+    },
+    {
+      course: '10mo A',
+      totalAbsences: 9,
+      totalTardies: 4,
+      justifiedAbsences: 3,
+      justifiedTardies: 0,
+    },
+  ]);
+
+  assert.deepEqual(
+    rows.map((row) => row.course),
+    ['10mo A', '9no A'],
+  );
+});
+
+test('un curso sin faltas no muestra porcentaje ni barra', () => {
+  const rows = courseRows([
+    {
+      course: '8vo B',
+      totalAbsences: 0,
+      totalTardies: 2,
+      justifiedAbsences: 0,
+      justifiedTardies: 0,
+    },
+    {
+      course: '10mo A',
+      totalAbsences: 13,
+      totalTardies: 6,
+      justifiedAbsences: 5,
+      justifiedTardies: 2,
+    },
+  ]);
+
+  const without = rows.find((row) => row.course === '8vo B');
+  assert.equal(without.justifiedPercent, null);
+  assert.equal(without.barPercent, 0);
+});
+
+test('una tabla de cursos vacía no produce filas', () => {
+  assert.deepEqual(courseRows([]), []);
+});
+
+// ----- Ver todo -----
+
+test('"Ver todo" lleva el rango y el curso elegidos', () => {
+  assert.deepEqual(seeAllQueryParams(range('custom', '2026-12-01', '2026-12-15'), 7, null, []), {
+    tab: 'listado',
+    course: '7',
+    dateFrom: '2026-12-01',
+    dateTo: '2026-12-15',
+  });
+});
+
+test('"Ver todo" sin curso no envía el parámetro de curso', () => {
+  assert.deepEqual(seeAllQueryParams(range('custom', '2026-12-01', '2026-12-15'), null, null, []), {
+    tab: 'listado',
+    dateFrom: '2026-12-01',
+    dateTo: '2026-12-15',
+  });
+});
+
+test('"Ver todo" con el año completo usa las fechas del año lectivo', () => {
+  assert.deepEqual(
+    seeAllQueryParams(range('full'), 7, year('2026-2027', '2026-09-01', '2027-06-30'), []),
+    { tab: 'listado', course: '7', dateFrom: '2026-09-01', dateTo: '2027-06-30' },
+  );
+});
+
+test('"Ver todo" con un año sin fechas usa el primer y el último día con registros', () => {
+  assert.deepEqual(
+    seeAllQueryParams(range('full'), 7, year('2026-2027', null, null), [
+      { date: '2026-12-12', count: 3, absences: 2, tardies: 1 },
+      { date: '2026-09-03', count: 1, absences: 1, tardies: 0 },
+    ]),
+    { tab: 'listado', course: '7', dateFrom: '2026-09-03', dateTo: '2026-12-12' },
+  );
+});
+
+test('"Ver todo" sin rango ni registros solo lleva la pestaña y el curso', () => {
+  assert.deepEqual(seeAllQueryParams(range('full'), 7, year('2026-2027', null, null), []), {
+    tab: 'listado',
+    course: '7',
+  });
+  assert.deepEqual(seeAllQueryParams(range('full'), null, year('2026-2027', null, null), []), {
+    tab: 'listado',
+  });
+});

@@ -282,13 +282,20 @@ export interface DashboardSummary {
     rosterNumber: number | null;
     courseId: number;
     course: string;
+    enrollmentId: number;
     totalAbsences: number;
     totalTardies: number;
     totalJustified: number;
     breakdown: { date: string; type: 'F' | 'AT'; isJustified: boolean }[];
   }[];
-  byCourse: { course: string; totalAbsences: number; totalTardies: number }[];
-  absencesByDay: { date: string; count: number }[];
+  byCourse: {
+    course: string;
+    totalAbsences: number;
+    totalTardies: number;
+    justifiedAbsences: number;
+    justifiedTardies: number;
+  }[];
+  absencesByDay: { date: string; count: number; absences: number; tardies: number }[];
 }
 
 export interface InstitutionBranding {

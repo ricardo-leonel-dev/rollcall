@@ -24,7 +24,7 @@ import {
   formatCitationTimeOnly,
 } from '../../shared/utils/citation-date.util';
 import { CitationHistoryDialogComponent } from './citation-history-dialog.component';
-import { CitationDialogComponent } from './citation-dialog.component';
+import { CitationDialogComponent } from '../../shared/components/citation-dialog/citation-dialog.component';
 
 @Component({
   standalone: true,
