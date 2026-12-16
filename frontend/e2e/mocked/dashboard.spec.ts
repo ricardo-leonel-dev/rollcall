@@ -1785,24 +1785,57 @@ test.describe('dashboard — banda Hoy: distribución', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await go(page, loginAs);
     await expect(page.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    // La banda aparece antes que el resumen del período: hasta que "Para atender"
+    // no está en pantalla el resto de la página sigue moviendo el layout.
+    await expect(page.getByText('Segundo trimestre · del 1 al 15 de diciembre')).toBeVisible();
+    await expect(attentionCard(page)).toBeVisible();
 
-    const filters = await page.getByRole('button', { name: /Rango de fechas/ }).boundingBox();
-    const band = await todayBand(page).boundingBox();
-    const attention = await attentionCard(page).boundingBox();
-    const headline = await todayBand(page)
-      .getByText('7 faltas y 5 atrasos en 4 cursos')
-      .boundingBox();
-    const action = await registerLink(page).boundingBox();
+    // Las cinco cajas se leen en una sola pasada del navegador, así todas
+    // corresponden al mismo instante del layout.
+    const layout = () =>
+      page.evaluate(() => {
+        const box = (element: Element | null | undefined) => {
+          if (!element) return null;
+          const rect = element.getBoundingClientRect();
+          return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        };
+        const band = document.querySelector('section[aria-label="Hoy"]');
+        const filters = Array.from(document.querySelectorAll('button')).find((button) =>
+          (button.getAttribute('aria-label') ?? '').startsWith('Rango de fechas'),
+        );
+        const attention = Array.from(document.querySelectorAll('section')).find((section) =>
+          Array.from(section.querySelectorAll('h2')).some(
+            (heading) => heading.textContent?.trim() === 'Para atender',
+          ),
+        );
+        const headline = Array.from(band?.querySelectorAll('p') ?? []).find(
+          (paragraph) => paragraph.textContent?.trim() === '7 faltas y 5 atrasos en 4 cursos',
+        );
+        const action = Array.from(band?.querySelectorAll('a') ?? []).find((link) =>
+          link.textContent?.includes('Registrar inasistencias'),
+        );
+        return {
+          filters: box(filters),
+          band: box(band),
+          attention: box(attention),
+          headline: box(headline),
+          action: box(action),
+        };
+      });
 
-    expect(filters).not.toBeNull();
-    expect(band).not.toBeNull();
-    expect(attention).not.toBeNull();
-    expect(headline).not.toBeNull();
-    expect(action).not.toBeNull();
-
-    expect(band!.y).toBeGreaterThanOrEqual(filters!.y + filters!.height);
-    expect(band!.y + band!.height).toBeLessThanOrEqual(attention!.y);
-    expect(action!.x).toBeGreaterThanOrEqual(headline!.x + headline!.width);
+    await expect
+      .poll(async () => {
+        const { filters, band, attention, headline, action } = await layout();
+        if (!filters || !band || !attention || !headline || !action) {
+          return { belowFilters: false, aboveAttention: false, actionRightOfHeadline: false };
+        }
+        return {
+          belowFilters: band.y >= filters.y + filters.height,
+          aboveAttention: band.y + band.height <= attention.y,
+          actionRightOfHeadline: action.x >= headline.x + headline.width,
+        };
+      })
+      .toEqual({ belowFilters: true, aboveAttention: true, actionRightOfHeadline: true });
   });
 
   test('en móvil la banda sigue a los filtros y el botón ocupa el ancho @responsive', async ({

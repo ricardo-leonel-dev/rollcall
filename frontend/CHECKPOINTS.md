@@ -26,7 +26,7 @@
 
 - [ ] Tests exist for the code that changed.
 - [ ] Tests exercise real behavior, not mocks of the thing under test.
-- [ ] `pnpm run build` returns green (no automated test suite configured yet — see `docs/verification.md`; update this line if one is added and `verify_command` is set).
+- [ ] `pnpm run build` returns green, and both test suites pass: unit tests with `timeout 580 node --test tests/*.test.mjs` and mocked end-to-end tests with `pnpm e2e` (see `docs/verification.md`).
 
 ## C5 — The session closed successfully
 
