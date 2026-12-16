@@ -318,6 +318,13 @@ const controlHeights = (page: Page) =>
 const attentionCard = (page: Page) =>
   page.locator('section').filter({ has: page.getByRole('heading', { name: 'Para atender' }) });
 
+// La tarjeta del período es la que lleva el nombre del rango como título.
+const periodCard = (page: Page) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: 'Personalizado' }) });
+
+const coursesCard = (page: Page) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: 'Cursos' }) });
+
 test.describe('dashboard — cabecera, filtros y período', () => {
   test('saluda por la hora y muestra el contexto del rango', async ({ page, api, loginAs }) => {
     mockApi(api);
@@ -431,10 +438,13 @@ test.describe('dashboard — cabecera, filtros y período', () => {
     await page.getByLabel('Hasta').fill('12/01/2026');
 
     await expect(page.getByText('La fecha Desde debe ser anterior o igual a Hasta.')).toBeVisible();
+    await expect(page.getByText('Elige la fecha Desde y Hasta para ver el período.')).toHaveCount(
+      0,
+    );
     expect(summaryCalls(api).length).toBe(before);
   });
 
-  test('un rango personalizado con una sola fecha no mezcla datos del período anterior', async ({
+  test('un rango personalizado incompleto pide las dos fechas y no muestra ceros', async ({
     page,
     api,
     loginAs,
@@ -444,26 +454,46 @@ test.describe('dashboard — cabecera, filtros y período', () => {
     await expect(page.getByText('27 de 74 faltas')).toBeVisible();
 
     const before = summaryCalls(api).length;
+    const period = periodCard(page);
+    const hint = period.getByText('Elige la fecha Desde y Hasta para ver el período.');
 
     await page.getByRole('button', { name: /Rango de fechas/ }).click();
     await page.getByRole('menuitemradio', { name: 'Personalizado' }).click();
 
-    await expect(page.getByText('Sin faltas en este período')).toBeVisible();
+    // El aviso vive dentro de la tarjeta del período.
+    await expect(hint).toBeVisible();
+
+    // Las otras tres tarjetas siguen en pantalla con sus estados vacíos de siempre.
+    await expect(
+      attentionCard(page).getByText(
+        'Nada pendiente: ningún estudiante tiene 5 o más faltas sin justificar en este período.',
+      ),
+    ).toBeVisible();
+    await expect(
+      studentsCard(page).getByText(
+        'Ningún estudiante tiene faltas o atrasos sin justificar en este período.',
+      ),
+    ).toBeVisible();
+    await expect(
+      coursesCard(page).getByText(
+        'Sin registros en este período. Prueba con otro rango de fechas.',
+      ),
+    ).toBeVisible();
+
+    // En la tarjeta del período no quedan KPIs en 0, gráfico ni su texto vacío.
+    await expect(period.getByText('Faltas', { exact: true })).toHaveCount(0);
+    await expect(period.getByText('Atrasos', { exact: true })).toHaveCount(0);
+    await expect(period.getByText('Justificadas', { exact: true })).toHaveCount(0);
+    await expect(period.getByText('Sin faltas en este período')).toHaveCount(0);
+    await expect(period.getByText('Sin faltas ni atrasos en este período.')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Faltas y atrasos por día' })).toHaveCount(0);
     await expect(page.getByText('27 de 74 faltas')).toHaveCount(0);
-    await expect(
-      page.getByText('Sin faltas ni atrasos en este período. Prueba con otro rango de fechas.'),
-    ).toBeVisible();
-    await expect(
-      page.getByText('Ningún estudiante tiene faltas o atrasos sin justificar en este período.'),
-    ).toBeVisible();
-    await expect(
-      page.getByText('Sin registros en este período. Prueba con otro rango de fechas.'),
-    ).toBeVisible();
     expect(summaryCalls(api).length).toBe(before);
 
     await page.getByLabel('Desde').fill('12/01/2026');
 
-    await expect(page.getByText('Sin faltas en este período')).toBeVisible();
+    await expect(hint).toBeVisible();
+    await expect(period.getByText('Faltas', { exact: true })).toHaveCount(0);
     await expect(page.getByText('27 de 74 faltas')).toHaveCount(0);
     expect(summaryCalls(api).length).toBe(before);
 
@@ -471,6 +501,10 @@ test.describe('dashboard — cabecera, filtros y período', () => {
 
     await expect.poll(() => summaryParams(api).get('date_to')).toBe('2026-12-10');
     await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+    // El aviso desaparece de toda la pantalla, no solo de la tarjeta que ya cambió de título.
+    await expect(page.getByText('Elige la fecha Desde y Hasta para ver el período.')).toHaveCount(
+      0,
+    );
   });
 
   test('la tarjeta del período muestra los totales y las justificadas', async ({

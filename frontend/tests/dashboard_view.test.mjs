@@ -25,6 +25,7 @@ const {
   formatRangePhrase,
   contextSubtitle,
   validateCustomRange,
+  customRangeState,
   normalizeSummary,
   periodKpis,
   chartDays,
@@ -318,6 +319,23 @@ test('el rango personalizado solo es válido con ambas fechas y en orden', () =>
   assert.equal(validateCustomRange('2026-12-10', '2026-12-01'), 'inverted');
   assert.equal(validateCustomRange('2026-12-01', '2026-12-01'), 'ok');
   assert.equal(validateCustomRange('2026-12-01', '2026-12-10'), 'ok');
+});
+
+test('solo el rango personalizado sin las dos fechas queda incompleto', () => {
+  assert.equal(customRangeState(range('custom')), 'incomplete');
+  assert.equal(customRangeState(range('custom', '2026-12-01')), 'incomplete');
+  assert.equal(customRangeState(range('custom', null, '2026-12-10')), 'incomplete');
+  assert.equal(customRangeState(range('custom', '2026-12-01', '2026-12-10')), 'ok');
+});
+
+test('un rango personalizado invertido se distingue del que está incompleto', () => {
+  assert.equal(customRangeState(range('custom', '2026-12-10', '2026-12-01')), 'inverted');
+});
+
+test('los demás rangos no piden fechas aunque no las tengan', () => {
+  assert.equal(customRangeState(range('full')), 'ok');
+  assert.equal(customRangeState(range('quarter', '2026-09-01', '2026-11-28', 1)), 'ok');
+  assert.equal(customRangeState(range('today', '2026-12-15', '2026-12-15')), 'ok');
 });
 
 // ----- Conteos -----
