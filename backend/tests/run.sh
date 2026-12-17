@@ -19,6 +19,7 @@ rm -rf /tmp/test-build
   tests/message-template-catalog.test.ts \
   tests/user-modules.test.ts \
   tests/withdrawal-reasons.test.ts \
+  tests/non-school-days.test.ts \
   tests/request-validation.test.ts \
   tests/reason-body-validation.test.ts \
   tests/reason-usage-counts.test.ts \
@@ -76,6 +77,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/message-template-catalog.test.js \
   /tmp/test-build/tests/user-modules.test.js \
   /tmp/test-build/tests/withdrawal-reasons.test.js \
+  /tmp/test-build/tests/non-school-days.test.js \
   /tmp/test-build/tests/request-validation.test.js \
   /tmp/test-build/tests/reason-body-validation.test.js \
   /tmp/test-build/tests/reason-usage-counts.test.js \

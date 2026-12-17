@@ -22,6 +22,7 @@ import { UserMessageTemplate } from './entities/UserMessageTemplate';
 import { MessageTemplateAction } from './entities/MessageTemplateAction';
 import { CitationReason } from './entities/CitationReason';
 import { WithdrawalReason } from './entities/WithdrawalReason';
+import { NonSchoolDay } from './entities/NonSchoolDay';
 import { Citation } from './entities/Citation';
 import { CitationCitationReason } from './entities/CitationCitationReason';
 import { CitationAttachment } from './entities/CitationAttachment';
@@ -66,6 +67,7 @@ export const AppDataSource = new DataSource({
     MessageTemplateAction,
     CitationReason,
     WithdrawalReason,
+    NonSchoolDay,
     Citation,
     CitationCitationReason,
     CitationAttachment,

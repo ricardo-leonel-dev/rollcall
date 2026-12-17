@@ -4,6 +4,7 @@ import { AcademicYear } from '../entities/AcademicYear';
 import { lockOwner } from './enrollment.service';
 import { assertQuartersFitAcademicYearRange, lockYearQuarters, seedQuarters, softDeleteUntouchedQuarters } from './quarter.service';
 import { assertOwnerHasNoRelatedData } from './owner-related-data';
+import { softDeleteDaysOutsideSchoolPeriods } from './non-school-day.service';
 import type { AcademicYearCreate, AcademicYearUpdate } from '../schemas/academic-year.schema';
 
 const repo = () => AppDataSource.getRepository(AcademicYear);
@@ -70,7 +71,7 @@ export async function update(institutionId: number, id: number, data: AcademicYe
 // either lands before those locks — and is seen by the check — or waits for
 // the delete to end. A year with related data is not deleted at all; a year
 // without it takes its untouched quarters with it.
-export async function remove(institutionId: number, id: number) {
+export async function remove(institutionId: number, id: number, userId: number) {
   await findById(institutionId, id);
   await AppDataSource.transaction(async (em) => {
     await lockOwner(em, 'academicYear', id, institutionId, 'UPDATE');
@@ -78,5 +79,6 @@ export async function remove(institutionId: number, id: number) {
     await assertOwnerHasNoRelatedData(em, 'academicYear', id);
     await softDeleteUntouchedQuarters(em, id);
     await em.update(AcademicYear, { id }, { deletedAt: new Date(), isActive: false });
+    await softDeleteDaysOutsideSchoolPeriods(em, institutionId, userId);
   });
 }
