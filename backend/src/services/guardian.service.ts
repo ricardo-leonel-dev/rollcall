@@ -1,8 +1,22 @@
 import { AppDataSource } from '../data-source';
 import { Guardian } from '../entities/Guardian';
 import { ILike, IsNull } from 'typeorm';
+import { GuardianCreateBody, GuardianUpdateBody } from '../schemas/guardian.schema';
 
 const repo = () => AppDataSource.getRepository(Guardian);
+
+// The only fields a request may write; the WhatsApp link, institution,
+// deletion and timestamps are set by the service itself.
+const CREATE_FIELDS = ['name', 'idNumber', 'phone', 'email'] as const;
+const UPDATE_FIELDS = [...CREATE_FIELDS, 'isActive'] as const;
+
+function pickDefined<T extends object, K extends keyof T>(data: T, keys: readonly K[]): Partial<Pick<T, K>> {
+  const picked: Partial<Pick<T, K>> = {};
+  for (const key of keys) {
+    if (data[key] !== undefined) picked[key] = data[key];
+  }
+  return picked;
+}
 
 // Derived from phone, not user-editable directly — keeps the WhatsApp deep
 // link in sync whenever the phone number changes (Ecuador mobile numbers:
@@ -24,21 +38,15 @@ export async function findById(institutionId: number, id: number) {
   return g;
 }
 
-export async function create(institutionId: number, data: {
-  name: string; idNumber?: string; phone?: string;
-  whatsappLink?: string; email?: string;
-}) {
-  const g = repo().create({ ...data, institutionId, name: data.name.toUpperCase(), whatsappLink: buildWhatsappLink(data.phone) });
+export async function create(institutionId: number, data: GuardianCreateBody) {
+  const g = repo().create({ ...pickDefined(data, CREATE_FIELDS), institutionId, name: data.name.toUpperCase(), whatsappLink: buildWhatsappLink(data.phone) });
   return repo().save(g);
 }
 
-export async function update(institutionId: number, id: number, data: Partial<{
-  name: string; idNumber: string; phone: string;
-  whatsappLink: string; email: string; isActive: boolean;
-}>) {
+export async function update(institutionId: number, id: number, data: GuardianUpdateBody) {
   const g = await findById(institutionId, id);
   if (data.name) data.name = data.name.toUpperCase();
-  Object.assign(g, data);
+  Object.assign(g, pickDefined(data, UPDATE_FIELDS));
   if (data.phone !== undefined) g.whatsappLink = buildWhatsappLink(data.phone);
   return repo().save(g);
 }

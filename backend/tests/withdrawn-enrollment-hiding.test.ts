@@ -1164,8 +1164,8 @@ test('the visibility of a withdrawal can be changed', async (t) => {
           token: fx.token, institutionId: fx.institution.id,
           body: { statsVisibility: 'whole_year' },
         });
-        assert.equal(notANumber.status, 404);
-        assert.equal(notANumber.body.error, 'Retiro no encontrado');
+        assert.equal(notANumber.status, 400);
+        assert.equal(notANumber.body.error, 'El id debe ser un entero positivo');
       },
     },
     {
@@ -1260,7 +1260,7 @@ test('the visibility of a withdrawal can be changed', async (t) => {
       },
     },
     {
-      name: 'the checks keep their order: not found, then reverted, then an invalid visibility',
+      name: 'an invalid statsVisibility gets 400 first, before not found and reverted',
       run: async () => {
         const fx = await createFixture();
         const student = await createStudent(fx.institution.id, 'ORDEN DE LAS COMPROBACIONES');
@@ -1273,16 +1273,15 @@ test('the visibility of a withdrawal can be changed', async (t) => {
         });
         assert.equal(reverted.status, 200);
 
-        // The reverted withdrawal is refused before the value of the body is read.
+        // The shape of the body is refused before the row is read.
         const onReverted = await request('PATCH', `/api/student-withdrawals/${created.body.id}`, {
           token: fx.token, institutionId: fx.institution.id,
           body: { statsVisibility: 'foo' },
         });
-        assert.equal(onReverted.status, 409);
-        assert.equal(onReverted.body.error, 'El retiro ya fue revertido');
+        assert.equal(onReverted.status, 400);
+        assert.equal(onReverted.body.error, 'statsVisibility inválido');
 
-        // A withdrawal of another institution is not found before the reverted
-        // one is judged and before the value of the body is read.
+        // A withdrawal of another institution, with the same invalid body.
         const foreignYear = await createAcademicYear(
           fx.otherInstitution.id, uniqueName('y'), Y1_START, Y1_END, true,
         );
@@ -1312,8 +1311,8 @@ test('the visibility of a withdrawal can be changed', async (t) => {
           token: fx.token, institutionId: fx.institution.id,
           body: { statsVisibility: 'foo' },
         });
-        assert.equal(onForeign.status, 404);
-        assert.equal(onForeign.body.error, 'Retiro no encontrado');
+        assert.equal(onForeign.status, 400);
+        assert.equal(onForeign.body.error, 'statsVisibility inválido');
       },
     },
   ];
