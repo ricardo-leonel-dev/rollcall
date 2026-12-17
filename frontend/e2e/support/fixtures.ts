@@ -118,7 +118,11 @@ function registerDefaults(api: MockApi): void {
     .on('GET', '/api/academic-years', ACADEMIC_YEARS)
     .on('GET', /^\/api\/quarters/, QUARTERS)
     .on('GET', /^\/api\/courses(\?|$)/, COURSES)
-    .on('GET', /^\/api\/roles\/permissions/, PERMISSIONS_ALL);
+    .on('GET', /^\/api\/roles\/permissions/, PERMISSIONS_ALL)
+    // El dashboard los pide al abrir: sin días sin clases ni faltas sin
+    // justificar no hay comparación ni aviso. Cada spec los redefine si los usa.
+    .on('GET', /^\/api\/non-school-days/, [])
+    .on('GET', /^\/api\/absences(\?|$)/, []);
 }
 
 interface Fixtures {

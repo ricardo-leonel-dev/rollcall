@@ -273,6 +273,62 @@ const TODAY_COURSE_7 = {
 
 const EMPTY_TODAY_SUMMARY = { ...TODAY_SUMMARY, totalAbsences: 0, totalTardies: 0, byCourse: [] };
 
+const PREVIOUS_FROM = '2026-11-16';
+const PREVIOUS_QUERY = new RegExp(`^\\/api\\/dashboard\\/summary\\?.*date_from=${PREVIOUS_FROM}`);
+
+// El período anterior del rango por defecto (2026-12-01..2026-12-15) y de
+// "Últimos 15 días": 11 días hábiles, 2026-11-16..2026-11-30.
+const PREVIOUS_BY_COURSE = [
+  {
+    course: '10mo A',
+    totalAbsences: 8,
+    totalTardies: 3,
+    justifiedAbsences: 3,
+    justifiedTardies: 1,
+  },
+  { course: '8vo A', totalAbsences: 9, totalTardies: 8, justifiedAbsences: 4, justifiedTardies: 2 },
+  {
+    course: '2do BGU A',
+    totalAbsences: 12,
+    totalTardies: 6,
+    justifiedAbsences: 5,
+    justifiedTardies: 1,
+  },
+  { course: '9no A', totalAbsences: 7, totalTardies: 6, justifiedAbsences: 2, justifiedTardies: 1 },
+  {
+    course: '3ro BGU B',
+    totalAbsences: 8,
+    totalTardies: 0,
+    justifiedAbsences: 3,
+    justifiedTardies: 0,
+  },
+  {
+    course: '1ro BGU A',
+    totalAbsences: 8,
+    totalTardies: 6,
+    justifiedAbsences: 2,
+    justifiedTardies: 1,
+  },
+  {
+    course: '8vo B',
+    totalAbsences: 13,
+    totalTardies: 6,
+    justifiedAbsences: 3,
+    justifiedTardies: 1,
+  },
+];
+
+const PREVIOUS_SUMMARY = {
+  totalAbsences: 65,
+  totalTardies: 35,
+  justifiedCount: 0,
+  unjustifiedCount: 0,
+  justifiedPercent: 0,
+  topStudents: [],
+  byCourse: PREVIOUS_BY_COURSE,
+  absencesByDay: [],
+};
+
 const mockApi = (api: MockApi): void => {
   api
     .on('GET', /^\/api\/quarters/, QUARTERS)
@@ -280,6 +336,9 @@ const mockApi = (api: MockApi): void => {
     .on('GET', /^\/api\/dashboard\/summary/, (_route, url) =>
       isBandQuery(url) ? TODAY_SUMMARY : SUMMARY,
     )
+    .on('GET', PREVIOUS_QUERY, PREVIOUS_SUMMARY)
+    .on('GET', /^\/api\/non-school-days/, [])
+    .on('GET', /^\/api\/absences/, [])
     .on('GET', '/api/permissions/me', PERMISSIONS_ALL)
     .on('GET', /^\/api\/citations/, ROSTER)
     .on('GET', '/api/citation-reasons', []);
@@ -306,15 +365,52 @@ const go = async (
   await page.goto('/inspectors/dashboard');
 };
 
+const nextDay = (date: string): string => {
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(year, month - 1, day + 1);
+  const monthText = String(next.getMonth() + 1).padStart(2, '0');
+  const dayText = String(next.getDate()).padStart(2, '0');
+  return `${next.getFullYear()}-${monthText}-${dayText}`;
+};
+
+// El resumen del período anterior termina el día antes de que empiece el rango
+// elegido: así se distingue del resumen del período, que empieza en esa fecha.
+const summaryEntries = (api: MockApi): { path: string; previous: boolean }[] => {
+  const paths = api.calls
+    .filter((item) => item.path.startsWith('/api/dashboard/summary'))
+    .map((item) => item.path);
+  const starts = paths.map((path) =>
+    new URL(path, 'http://localhost').searchParams.get('date_from'),
+  );
+
+  return paths.map((path, index) => {
+    const to = new URL(path, 'http://localhost').searchParams.get('date_to');
+    const previous =
+      to !== null && starts.some((start, other) => other !== index && start === nextDay(to));
+    return { path, previous };
+  });
+};
+
+const previousPaths = (api: MockApi): string[] =>
+  summaryEntries(api)
+    .filter((entry) => entry.previous)
+    .map((entry) => entry.path);
+
+const nonSchoolCalls = (api: MockApi): string[] =>
+  api.calls.filter((item) => item.path.startsWith('/api/non-school-days')).map((item) => item.path);
+
+const absenceCalls = (api: MockApi): string[] =>
+  api.calls.filter((item) => item.path.startsWith('/api/absences')).map((item) => item.path);
+
 const summaryParams = (api: MockApi): URLSearchParams => {
-  const call = api.calls.filter((item) => item.path.startsWith('/api/dashboard/summary')).at(-1);
-  return new URL(call?.path ?? '', 'http://localhost').searchParams;
+  const call = summaryCalls(api).at(-1);
+  return new URL(call ?? '', 'http://localhost').searchParams;
 };
 
 const summaryCalls = (api: MockApi): string[] =>
-  api.calls
-    .filter((item) => item.path.startsWith('/api/dashboard/summary'))
-    .map((item) => item.path);
+  summaryEntries(api)
+    .filter((entry) => !entry.previous)
+    .map((entry) => entry.path);
 
 const bandCalls = (api: MockApi): string[] =>
   summaryCalls(api).filter((path) => isBandQuery(new URL(path, 'http://localhost')));
@@ -980,7 +1076,9 @@ test.describe('dashboard — estudiantes y cursos', () => {
     ]);
 
     await expect(page.getByRole('row', { name: /10mo A/ }).getByText('38 %')).toBeVisible();
-    await expect(page.getByText('Faltas vs. período anterior')).toHaveCount(0);
+    await expect(
+      page.getByRole('columnheader', { name: 'Faltas vs. período anterior' }),
+    ).toBeVisible();
     await expect(page.getByText('Exportar a Excel')).toHaveCount(0);
   });
 
@@ -1259,7 +1357,7 @@ test.describe('dashboard — carga y error', () => {
 
 test.describe('dashboard — lo que pertenece a otras pantallas', () => {
   for (const role of ['admin', 'superadmin'] as const) {
-    test(`no aparecen las tendencias ni la exportación, y la banda no registra por foto ni voz para ${role}`, async ({
+    test(`no aparece la exportación, y la banda no registra por foto ni voz para ${role}`, async ({
       page,
       api,
       loginAs,
@@ -1276,7 +1374,7 @@ test.describe('dashboard — lo que pertenece a otras pantallas', () => {
         page.getByText('3 estudiantes tienen 5 o más faltas sin justificar'),
       ).toBeVisible();
 
-      await expect(page.getByText(/vs\. .* anteriores/)).toHaveCount(0);
+      await expect(page.getByText('vs. los 11 días hábiles anteriores').first()).toBeVisible();
       await expect(page.getByText('Exportar a Excel')).toHaveCount(0);
 
       const band = todayBand(page);
@@ -1870,5 +1968,849 @@ test.describe('dashboard — banda Hoy: distribución', () => {
     expect(action!.height).toBeGreaterThanOrEqual(44);
 
     expect(await overflow(page)).toEqual({ document: 0, main: 0 });
+  });
+});
+
+// ----- Comparación con el período anterior -----
+
+const periodSummaryCard = (page: Page) =>
+  page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: /Segundo trimestre|Últimos \d+ días/ }) });
+
+const absence = (
+  id: number,
+  enrollmentId: number,
+  studentName: string,
+  course: string,
+  date: string,
+) => ({
+  id,
+  enrollmentId,
+  date,
+  type: 'F',
+  notes: null,
+  photoSource: null,
+  isJustified: false,
+  isActive: true,
+  studentName,
+  rosterNumber: null,
+  course,
+  academicYear: 'Año Lectivo 2026',
+  guardianPhone: null,
+  whatsappLink: null,
+});
+
+const KEVIN_ABSENCES = [
+  absence(1, 101, 'Kevin Naula Pintado', '10mo A', '2026-11-26'),
+  absence(2, 101, 'Kevin Naula Pintado', '10mo A', '2026-11-27'),
+  absence(3, 101, 'Kevin Naula Pintado', '10mo A', '2026-12-01'),
+];
+
+const ANA_ABSENCES = [absence(4, 102, 'Ana Ruiz', '8vo A', '2026-12-02')];
+
+const NINE_ABSENCES = [
+  ...KEVIN_ABSENCES,
+  ...ANA_ABSENCES,
+  absence(5, 103, 'Mateo Guamán Loja', '1ro BGU A', '2026-12-03'),
+  absence(6, 103, 'Mateo Guamán Loja', '1ro BGU A', '2026-12-04'),
+  absence(7, 104, 'Valentina Sarmiento Ochoa', '10mo A', '2026-12-07'),
+  absence(8, 105, 'Josué Peralta Vintimilla', '3ro BGU B', '2026-12-08'),
+  absence(9, 106, 'Camila Tenesaca Uyaguari', '9no A', '2026-12-09'),
+];
+
+const TEN_STUDENT_ABSENCES = Array.from({ length: 10 }, (_, index) =>
+  absence(100 + index, 200 + index, `Estudiante ${index + 1} de Prueba`, '10mo A', '2026-11-26'),
+);
+
+test.describe('dashboard — comparación: peticiones', () => {
+  test('al abrir pide los días sin clases y después el resumen del período anterior', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    await expect.poll(() => previousPaths(api).length).toBe(1);
+    expect(nonSchoolCalls(api)).toHaveLength(1);
+
+    const days = new URL(nonSchoolCalls(api)[0], 'http://localhost').searchParams;
+    expect(days.get('date_from')).toBe('2025-12-15');
+    expect(days.get('date_to')).toBe('2026-12-15');
+
+    const previous = new URL(previousPaths(api)[0], 'http://localhost').searchParams;
+    expect(previous.get('academic_year_id')).toBe('1');
+    expect(previous.get('course_id')).toBeNull();
+    expect(previous.get('date_from')).toBe('2026-11-16');
+    expect(previous.get('date_to')).toBe('2026-11-30');
+  });
+
+  test('con un curso elegido el resumen del período anterior lleva ese curso', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+
+    await expect.poll(() => previousPaths(api).length).toBe(2);
+    const params = new URL(previousPaths(api)[1], 'http://localhost').searchParams;
+    expect(params.get('course_id')).toBe('7');
+    expect(params.get('date_from')).toBe('2026-11-16');
+  });
+
+  test('con el año completo no se pide ninguna comparación', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    await go(page, loginAs);
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
+
+    const daysBefore = nonSchoolCalls(api).length;
+    const previousBefore = previousPaths(api).length;
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Año completo' }).click();
+    await expect.poll(() => summaryParams(api).get('date_from')).toBeNull();
+
+    await expect(page.getByText('vs. los 11 días hábiles anteriores')).toHaveCount(0);
+    await expect(
+      page.getByRole('columnheader', { name: 'Faltas vs. período anterior' }),
+    ).toHaveCount(0);
+    await expect(page.getByText('10mo A duplicó sus atrasos')).toHaveCount(0);
+    expect(nonSchoolCalls(api)).toHaveLength(daysBefore);
+    expect(previousPaths(api)).toHaveLength(previousBefore);
+  });
+
+  test('con un personalizado incompleto no se pide ninguna comparación', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
+
+    const daysBefore = nonSchoolCalls(api).length;
+    const previousBefore = previousPaths(api).length;
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Personalizado' }).click();
+    await expect(page.getByText('Elige la fecha Desde y Hasta para ver el período.')).toBeVisible();
+
+    expect(nonSchoolCalls(api)).toHaveLength(daysBefore);
+    expect(previousPaths(api)).toHaveLength(previousBefore);
+  });
+
+  test('si la comparación falla se avisa en la tarjeta del período, sin aviso emergente', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', /^\/api\/non-school-days/, { message: 'caído' }, 500);
+    await go(page, loginAs);
+
+    await expect(page.getByText('No se pudo comparar con el período anterior.')).toBeVisible();
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+    await expect(todayBand(page).getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    await expect(page.locator('table tbody tr')).toHaveCount(8);
+    await expect(toasts(page)).toHaveCount(0);
+    await expect(page.getByText('+9', { exact: true })).toHaveCount(0);
+
+    const summariesBefore = summaryCalls(api).length;
+    const daysBefore = nonSchoolCalls(api).length;
+    api.on('GET', /^\/api\/non-school-days/, []);
+
+    await periodSummaryCard(page).getByRole('button', { name: 'Reintentar' }).click();
+
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
+    await expect(page.getByText('No se pudo comparar con el período anterior.')).toHaveCount(0);
+    expect(nonSchoolCalls(api)).toHaveLength(daysBefore + 1);
+    expect(summaryCalls(api)).toHaveLength(summariesBefore);
+  });
+
+  test('una respuesta del período anterior que llega tarde se descarta', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    let first = true;
+    api.on('GET', PREVIOUS_QUERY, async () => {
+      if (first) {
+        first = false;
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        return { ...PREVIOUS_SUMMARY, totalAbsences: 999, byCourse: [] };
+      }
+      return PREVIOUS_SUMMARY;
+    });
+    await go(page, loginAs);
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Últimos 15 días' }).click();
+
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
+    await page.waitForTimeout(900);
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
+    await expect(page.getByText('−925', { exact: true })).toHaveCount(0);
+  });
+
+  test('mientras la comparación carga no se ve ninguna diferencia', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', PREVIOUS_QUERY, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return PREVIOUS_SUMMARY;
+    });
+    await go(page, loginAs);
+
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+    await expect(page.getByText('vs. los 11 días hábiles anteriores')).toHaveCount(0);
+    await expect(page.getByText('+9', { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole('columnheader', { name: 'Faltas vs. período anterior' }),
+    ).toHaveCount(0);
+    await expect(page.getByText('No se pudo comparar con el período anterior.')).toHaveCount(0);
+  });
+
+  test('si falla la comparación y las faltas sin justificar, la banda y el período siguen en pantalla', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', /^\/api\/non-school-days/, { message: 'caído' }, 500);
+    api.on('GET', /^\/api\/absences/, { message: 'caído' }, 500);
+    await go(page, loginAs);
+
+    await expect(page.getByText('No se pudo comparar con el período anterior.')).toBeVisible();
+    await expect(
+      attentionCard(page).getByText('No se pudieron cargar las faltas sin justificar.'),
+    ).toBeVisible();
+    await expect(todayBand(page).getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+    await expect(page.locator('table tbody tr')).toHaveCount(8);
+    await expect(toasts(page)).toHaveCount(0);
+  });
+});
+
+test.describe('dashboard — comparación: diferencias', () => {
+  test('los KPI de faltas y atrasos muestran su diferencia con su flecha', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    const card = periodSummaryCard(page);
+    await expect(card.getByText('+9', { exact: true })).toBeVisible();
+    await expect(card.getByText('−4', { exact: true })).toBeVisible();
+    await expect(card.getByText('vs. los 11 días hábiles anteriores')).toHaveCount(2);
+    await expect(card.getByText('trending_up', { exact: true })).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    await expect(card.getByText('trending_down', { exact: true })).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    await expect(card.getByText('Sin cambio', { exact: true })).toHaveCount(0);
+  });
+
+  test('cuando los totales son iguales el KPI dice "Sin cambio"', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', PREVIOUS_QUERY, {
+      ...PREVIOUS_SUMMARY,
+      totalAbsences: 74,
+      totalTardies: 31,
+    });
+    await go(page, loginAs);
+
+    const card = periodSummaryCard(page);
+    await expect(card.getByText('Sin cambio', { exact: true })).toHaveCount(2);
+    await expect(card.getByText('trending_flat', { exact: true })).toHaveCount(2);
+    await expect(card.getByText('vs. los 11 días hábiles anteriores')).toHaveCount(2);
+  });
+
+  test('con "Últimos 15 días" el texto nombra los días del preset', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Últimos 15 días' }).click();
+
+    await expect(page.getByText('vs. 15 días anteriores')).toHaveCount(2);
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
+  });
+
+  test('la columna de cursos muestra la diferencia de cada fila', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    const table = coursesCard(page);
+    await expect(
+      table.getByRole('columnheader', { name: 'Faltas vs. período anterior' }),
+    ).toBeVisible();
+
+    const row = (name: string) => table.getByRole('row', { name: new RegExp(name) });
+    await expect(row('10mo A').getByText('+5', { exact: true })).toBeVisible();
+    await expect(row('2do BGU A').getByText('−2', { exact: true })).toBeVisible();
+    await expect(row('1ro BGU A').getByText('igual', { exact: true })).toBeVisible();
+    await expect(row('8vo B').getByText('−6', { exact: true })).toBeVisible();
+    await expect(row('3ro BGU A').getByText('+7', { exact: true })).toBeVisible();
+    await expect(table.getByText('arrow_upward', { exact: true }).first()).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+  });
+
+  test('en móvil el texto de los KPI dice "antes" @responsive', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, loginAs);
+
+    await expect(page.getByText('vs. 11 días hábiles antes')).toHaveCount(2);
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
+  });
+});
+
+test.describe('dashboard — comparación: avisos de duplicó', () => {
+  test('un curso que duplicó sus atrasos y uno que subió desde cero aparecen en "Para atender"', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    await expect(card.getByText('10mo A duplicó sus atrasos')).toBeVisible();
+    await expect(
+      card.getByText('6 atrasos en este trimestre; 3 en los 11 días hábiles anteriores'),
+    ).toBeVisible();
+    await expect(card.getByText('3ro BGU B subió sus atrasos')).toBeVisible();
+    await expect(
+      card.getByText('5 atrasos en este trimestre; ninguno en los 11 días hábiles anteriores'),
+    ).toBeVisible();
+    await expect(card.getByText('3ro BGU A subió sus faltas')).toBeVisible();
+  });
+
+  test('sin registros en el período anterior no hay avisos, pero sí diferencias', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', PREVIOUS_QUERY, {
+      ...PREVIOUS_SUMMARY,
+      totalAbsences: 0,
+      totalTardies: 0,
+      byCourse: [],
+    });
+    await go(page, loginAs);
+
+    await expect(page.getByText('+74', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('columnheader', { name: 'Faltas vs. período anterior' }),
+    ).toBeVisible();
+    await expect(attentionCard(page).getByText(/duplicó|subió/)).toHaveCount(0);
+  });
+
+  test('"Ver curso" elige el curso, recarga todo y deja el foco en la pastilla', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    const item = attentionCard(page)
+      .locator('li')
+      .filter({ hasText: '10mo A duplicó sus atrasos' });
+    await item.getByRole('button', { name: 'Ver curso' }).click();
+
+    await expect(page.getByRole('button', { name: /Curso, 10mo A/ })).toBeVisible();
+    await expect.poll(() => summaryParams(api).get('course_id')).toBe('7');
+    await expect
+      .poll(() =>
+        new URL(bandCalls(api).at(-1) ?? '', 'http://localhost').searchParams.get('course_id'),
+      )
+      .toBe('7');
+    await expect
+      .poll(() =>
+        new URL(previousPaths(api).at(-1) ?? '', 'http://localhost').searchParams.get('course_id'),
+      )
+      .toBe('7');
+    await expect(page).toHaveURL(/\/inspectors\/dashboard/);
+    await expect(page.getByRole('button', { name: /Curso, 10mo A/ })).toBeFocused();
+  });
+
+  test('sin un curso con ese nombre, o con el curso ya elegido, no se ofrece "Ver curso"', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    const unknown = attentionCard(page)
+      .locator('li')
+      .filter({ hasText: '3ro BGU B subió sus atrasos' });
+    await expect(unknown.getByRole('button', { name: 'Ver curso' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+
+    const chosen = attentionCard(page)
+      .locator('li')
+      .filter({ hasText: '10mo A duplicó sus atrasos' });
+    await expect(chosen).toBeVisible();
+    await expect(chosen.getByRole('button', { name: 'Ver curso' })).toHaveCount(0);
+  });
+});
+
+test.describe('dashboard — faltas sin justificar de hace más de 3 días', () => {
+  test('pide las faltas sin justificar hasta hace cuatro días y sigue al curso', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    await expect.poll(() => absenceCalls(api).length).toBe(1);
+    const params = new URL(absenceCalls(api)[0], 'http://localhost').searchParams;
+    expect(params.get('type')).toBe('F');
+    expect(params.get('is_justified')).toBe('false');
+    expect(params.get('academic_year_id')).toBe('1');
+    expect(params.get('date_to')).toBe('2026-12-11');
+    expect(params.get('course_id')).toBeNull();
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+
+    await expect.poll(() => absenceCalls(api).length).toBe(2);
+    expect(new URL(absenceCalls(api)[1], 'http://localhost').searchParams.get('course_id')).toBe(
+      '7',
+    );
+  });
+
+  test('el aviso cuenta las faltas y nombra la más antigua', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, NINE_ABSENCES);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    await expect(card.getByText('9 faltas sin justificar de hace más de 3 días')).toBeVisible();
+    await expect(card.getByText('La más antigua es del 26 de noviembre')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Revisar' })).toBeVisible();
+  });
+
+  test('con una sola falta el aviso usa el singular', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, [
+      absence(1, 101, 'Kevin Naula Pintado', '10mo A', '2026-12-02'),
+    ]);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    await expect(card.getByText('1 falta sin justificar de hace más de 3 días')).toBeVisible();
+    await expect(card.getByText('Es del 2 de diciembre')).toBeVisible();
+  });
+
+  test('una falta de otro año lleva el año', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, [
+      absence(1, 101, 'Kevin Naula Pintado', '10mo A', '2025-11-26'),
+      absence(2, 101, 'Kevin Naula Pintado', '10mo A', '2025-11-27'),
+    ]);
+    await go(page, loginAs);
+
+    await expect(
+      attentionCard(page).getByText('La más antigua es del 26 de noviembre de 2025'),
+    ).toBeVisible();
+  });
+
+  test('sin faltas sin justificar no hay aviso', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    await expect.poll(() => absenceCalls(api).length).toBe(1);
+    await expect(
+      attentionCard(page).getByText(/faltas sin justificar de hace más de 3 días/),
+    ).toHaveCount(0);
+  });
+
+  test('cambiar el rango no vuelve a pedir las faltas sin justificar', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+    await expect.poll(() => absenceCalls(api).length).toBe(1);
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Últimos 7 días' }).click();
+    await expect.poll(() => summaryParams(api).get('date_from')).toBe('2026-12-09');
+
+    expect(absenceCalls(api)).toHaveLength(1);
+  });
+
+  test('sin permiso de lectura de faltas no se piden ni se muestran', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', '/api/permissions/me', CITACIONES_READ_CREATE);
+    await go(page, loginAs);
+
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+    expect(absenceCalls(api)).toHaveLength(0);
+    await expect(
+      attentionCard(page).getByText(/faltas sin justificar de hace más de 3 días/),
+    ).toHaveCount(0);
+  });
+
+  test('si los permisos no se pudieron leer no se piden las faltas', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', '/api/permissions/me', { message: 'caído' }, 500);
+    await go(page, loginAs);
+
+    await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+    expect(absenceCalls(api)).toHaveLength(0);
+  });
+
+  test('el superadmin las pide sin consultar sus permisos', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', '/api/institutions', INSTITUTIONS);
+    await go(page, loginAs, { ...SUPERADMIN });
+
+    await expect.poll(() => absenceCalls(api).length).toBe(1);
+    expect(api.calls.some((item) => item.path.startsWith('/api/permissions/me'))).toBe(false);
+  });
+
+  test('si fallan se avisa en "Para atender" y Reintentar repite solo esa petición', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, { message: 'caído' }, 500);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    await expect(card.getByText('No se pudieron cargar las faltas sin justificar.')).toBeVisible();
+    await expect(toasts(page)).toHaveCount(0);
+
+    const summariesBefore = summaryCalls(api).length;
+    const daysBefore = nonSchoolCalls(api).length;
+    const absencesBefore = absenceCalls(api).length;
+    api.on('GET', /^\/api\/absences/, NINE_ABSENCES);
+
+    await card.getByRole('button', { name: 'Reintentar' }).click();
+
+    await expect(card.getByText('9 faltas sin justificar de hace más de 3 días')).toBeVisible();
+    expect(absenceCalls(api)).toHaveLength(absencesBefore + 1);
+    expect(summaryCalls(api)).toHaveLength(summariesBefore);
+    expect(nonSchoolCalls(api)).toHaveLength(daysBefore);
+  });
+});
+
+test.describe('dashboard — lista de "Revisar"', () => {
+  test('"Revisar" abre la lista agrupada por estudiante y "Ocultar" la cierra', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, [...KEVIN_ABSENCES, ...ANA_ABSENCES]);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    const rows = card
+      .locator('li')
+      .filter({ has: page.getByRole('link', { name: 'Justificar' }) })
+      .filter({ hasNot: page.locator('li') });
+    const toggle = card.getByRole('button', { name: 'Revisar' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(rows).toHaveCount(0);
+
+    await toggle.click();
+
+    await expect(card.getByRole('button', { name: 'Ocultar' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).getByText('Kevin Naula Pintado')).toBeVisible();
+    await expect(
+      rows.nth(0).getByText('10mo A · 3 faltas · desde el 26 de noviembre'),
+    ).toBeVisible();
+    await expect(rows.nth(1).getByText('Ana Ruiz')).toBeVisible();
+    await expect(rows.nth(1).getByText('8vo A · 1 falta · desde el 2 de diciembre')).toBeVisible();
+
+    const kevin = await rows.nth(0).boundingBox();
+    const ana = await rows.nth(1).boundingBox();
+    expect(kevin!.y).toBeLessThan(ana!.y);
+
+    await card.getByRole('button', { name: 'Ocultar' }).click();
+
+    await expect(card.getByRole('button', { name: 'Revisar' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(rows).toHaveCount(0);
+  });
+
+  test('"Justificar" abre las justificaciones del curso y la matrícula del estudiante', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    mockAbsencesScreen(api);
+    api.on('GET', /^\/api\/absences/, KEVIN_ABSENCES);
+    api.on('GET', /^\/api\/justifications/, []);
+    await go(page, loginAs);
+
+    await attentionCard(page).getByRole('button', { name: 'Revisar' }).click();
+
+    const link = attentionCard(page).getByRole('link', { name: 'Justificar' });
+    await expect(link).toHaveAttribute(
+      'href',
+      /\/inspectors\/justifications\?course=7&enrollmentId=101/,
+    );
+
+    await link.click();
+
+    await expect(page).toHaveURL(/\/inspectors\/justifications/);
+    await expect
+      .poll(() =>
+        api.calls.some(
+          (item) =>
+            item.path.startsWith('/api/justifications') && item.path.includes('course_id=7'),
+        ),
+      )
+      .toBe(true);
+  });
+
+  test('sin el módulo de justificaciones, o sin un curso con ese nombre, no hay "Justificar"', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, [
+      ...KEVIN_ABSENCES,
+      absence(9, 109, 'Josué Peralta Vintimilla', '3ro BGU B', '2026-12-02'),
+    ]);
+    await go(page, loginAs, {
+      moduleKeys: ALL_MODULES.filter((module) => module !== 'justifications'),
+    });
+
+    await attentionCard(page).getByRole('button', { name: 'Revisar' }).click();
+    await expect(attentionCard(page).getByRole('link', { name: 'Justificar' })).toHaveCount(0);
+  });
+
+  test('un curso que no está en el filtro deja la fila sin "Justificar"', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, [
+      ...KEVIN_ABSENCES,
+      absence(9, 109, 'Josué Peralta Vintimilla', '3ro BGU B', '2026-12-02'),
+    ]);
+    await go(page, loginAs);
+
+    await attentionCard(page).getByRole('button', { name: 'Revisar' }).click();
+
+    const card = attentionCard(page);
+    await expect(card.getByRole('link', { name: 'Justificar' })).toHaveCount(1);
+    const row = card
+      .locator('li')
+      .filter({ hasText: 'Josué Peralta Vintimilla' })
+      .filter({ hasNot: page.getByRole('link', { name: 'Justificar' }) });
+    await expect(row).toHaveCount(1);
+  });
+});
+
+test.describe('dashboard — orden de "Para atender"', () => {
+  test('van la alerta de 5 o más faltas, las faltas antiguas y los avisos de duplicó', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, [...KEVIN_ABSENCES, ...ANA_ABSENCES]);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    const alert = card.getByText('3 estudiantes tienen 5 o más faltas sin justificar');
+    const old = card.getByText('4 faltas sin justificar de hace más de 3 días');
+    const doubled = card.getByText('10mo A duplicó sus atrasos');
+
+    await expect(alert).toBeVisible();
+    await expect(old).toBeVisible();
+    await expect(doubled).toBeVisible();
+
+    const alertBox = await alert.boundingBox();
+    const oldBox = await old.boundingBox();
+    const doubledBox = await doubled.boundingBox();
+    expect(alertBox!.y).toBeLessThan(oldBox!.y);
+    expect(oldBox!.y).toBeLessThan(doubledBox!.y);
+
+    await expect(
+      card.getByText('Nada pendiente: ningún estudiante tiene 5 o más faltas sin justificar'),
+    ).toHaveCount(0);
+  });
+
+  test('con solo avisos de duplicó no se muestra el texto de "nada pendiente"', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/dashboard\/summary/, (_route, url) =>
+      isBandQuery(url) ? TODAY_SUMMARY : { ...SUMMARY, topStudents: [] },
+    );
+    api.on('GET', PREVIOUS_QUERY, PREVIOUS_SUMMARY);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    await expect(card.getByText('10mo A duplicó sus atrasos')).toBeVisible();
+    await expect(
+      card.getByText('Nada pendiente: ningún estudiante tiene 5 o más faltas sin justificar'),
+    ).toHaveCount(0);
+  });
+});
+
+test.describe('dashboard — comparación: colores y tamaños', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`las diferencias usan los tokens del tema ${theme}`, async ({ page, api, loginAs }) => {
+      await page.addInitScript((dark) => {
+        localStorage.setItem('darkMode', String(dark));
+      }, theme === 'dark');
+      mockApi(api);
+      await go(page, loginAs);
+
+      const up = periodSummaryCard(page).getByText('+9', { exact: true });
+      const down = periodSummaryCard(page).getByText('−4', { exact: true });
+      const equal = coursesCard(page).getByText('igual', { exact: true });
+
+      const bad = await tokenColor(page, '--color-bad');
+      const good = await tokenColor(page, '--color-good');
+      const muted = await tokenColor(page, '--color-muted');
+      const card = await tokenColor(page, '--color-card');
+
+      expect(await styleOf(up, 'color')).toBe(bad);
+      expect(await styleOf(down, 'color')).toBe(good);
+      expect(await styleOf(equal, 'color')).toBe(muted);
+
+      for (const [name, color] of [
+        ['sube', bad],
+        ['baja', good],
+        ['igual', muted],
+      ] as const) {
+        expect(contrastRatio(color, card), name).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
+  test('cambiar de tema cambia los colores de las diferencias sin recargar', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    const up = periodSummaryCard(page).getByText('+9', { exact: true });
+    const light = await styleOf(up, 'color');
+    expect(light).toBe(await tokenColor(page, '--color-bad'));
+
+    await page.getByRole('button', { name: 'Cambiar a modo oscuro' }).click();
+
+    const dark = await tokenColor(page, '--color-bad');
+    expect(dark).not.toBe(light);
+    await expect.poll(() => styleOf(up, 'color')).toBe(dark);
+  });
+
+  test('los botones de los avisos miden al menos 44px', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, KEVIN_ABSENCES);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    const verCurso = await card.getByRole('button', { name: 'Ver curso' }).first().boundingBox();
+    const revisar = await card.getByRole('button', { name: 'Revisar' }).boundingBox();
+    expect(verCurso!.height).toBeGreaterThanOrEqual(44);
+    expect(revisar!.height).toBeGreaterThanOrEqual(44);
+
+    await card.getByRole('button', { name: 'Revisar' }).click();
+
+    const ocultar = await card.getByRole('button', { name: 'Ocultar' }).boundingBox();
+    const justificar = await card.getByRole('link', { name: 'Justificar' }).first().boundingBox();
+    expect(ocultar!.height).toBeGreaterThanOrEqual(44);
+    expect(justificar!.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('en móvil no hay scroll horizontal con la lista abierta @responsive', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, TEN_STUDENT_ABSENCES);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, loginAs);
+
+    await expect(page.locator('table tbody tr')).toHaveCount(8);
+    await attentionCard(page).getByRole('button', { name: 'Revisar' }).click();
+    await expect(attentionCard(page).getByRole('link', { name: 'Justificar' })).toHaveCount(10);
+
+    expect(await overflow(page)).toEqual({ document: 0, main: 0 });
+
+    const cardBox = await attentionCard(page).boundingBox();
+    const buttonBox = await attentionCard(page)
+      .getByRole('button', { name: 'Ocultar' })
+      .boundingBox();
+    expect(buttonBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
+    expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
   });
 });

@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnDestroy,
   OnInit,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
@@ -18,10 +20,12 @@ import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { firstValueFrom } from 'rxjs';
 import {
+  Absence,
   CitationRosterRow,
   Course,
   DashboardSummary,
   EffectivePermission,
+  NonSchoolDay,
 } from '../../core/models/index';
 import { AcademicYearContextService } from '../../core/services/academic-year-context.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -41,13 +45,21 @@ import {
   chartBarLabel,
   chartDays,
   chartSummaryText,
+  comparisonLookup,
+  comparisonWords,
   contextSubtitle,
+  courseIdByName,
   courseRows,
   customRangeState,
+  delta,
+  doubledItems,
   greeting,
   initialRange,
   normalizeSummary,
+  oldUnjustified,
+  oldUnjustifiedCutoff,
   periodKpis,
+  previousPeriod,
   rangeLabel,
   rangeMenuSections,
   registerQueryParams,
@@ -61,7 +73,18 @@ import {
   todayHeadline,
   validateCustomRange,
 } from './dashboard-view';
-import type { ChartDay, DashboardRange, RangeMenuItem, StripCell } from './dashboard-view';
+import type {
+  ChartDay,
+  ComparisonWords,
+  DashboardRange,
+  Delta,
+  DoubledItem,
+  OldUnjustified,
+  PendingStudent,
+  PreviousPeriod,
+  RangeMenuItem,
+  StripCell,
+} from './dashboard-view';
 
 type Student = DashboardSummary['topStudents'][number];
 
@@ -309,6 +332,118 @@ const EMPTY_SUMMARY: DashboardSummary = {
       .today-chip__counts {
         color: var(--color-acc-ink);
       }
+      .kpi-delta-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .kpi-delta {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 14px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .kpi-delta .material-symbols-rounded {
+        font-size: 18px !important;
+      }
+      .kpi-delta--up,
+      .course-delta--up {
+        color: var(--color-bad);
+      }
+      .kpi-delta--down,
+      .course-delta--down {
+        color: var(--color-good);
+      }
+      .kpi-delta--equal,
+      .course-delta--equal {
+        color: var(--color-muted);
+      }
+      .course-delta {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+      .course-delta .material-symbols-rounded {
+        font-size: 16px !important;
+      }
+      .attention-icon {
+        background: var(--color-acc-soft);
+        color: var(--color-acc);
+      }
+      .attention-icon .material-symbols-rounded {
+        font-size: 22px !important;
+      }
+      .attention-title {
+        color: var(--color-ink);
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .attention-detail {
+        color: var(--color-muted);
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      .attention-error {
+        color: var(--color-err-ink);
+        font-size: 14px;
+      }
+      .attention-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+      }
+      .attention-action {
+        flex: none;
+      }
+      .review-list {
+        animation: review-fade 150ms ease-out;
+      }
+      @keyframes review-fade {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      @media (max-width: 767px) {
+        .kpi-delta {
+          flex-basis: 100%;
+        }
+      }
+      @media (max-width: 399px) {
+        .attention-row {
+          display: grid;
+          grid-template-columns: 40px minmax(0, 1fr);
+          align-items: start;
+          gap: 10px 14px;
+        }
+        .attention-error {
+          grid-column: 1 / -1;
+        }
+        .attention-action {
+          grid-column: 2;
+          justify-self: start;
+        }
+        .review-list {
+          padding-left: 0;
+        }
+      }
+      @media (min-width: 400px) {
+        .review-list {
+          padding-left: 54px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .review-list {
+          animation: none;
+        }
+      }
       @media (min-width: 768px) {
         .today-band {
           padding: 28px 32px;
@@ -387,6 +522,7 @@ const EMPTY_SUMMARY: DashboardSummary = {
             </mat-menu>
 
             <button
+              #coursePill
               type="button"
               class="ds-context-pill w-full justify-start md:w-auto"
               aria-haspopup="menu"
@@ -542,6 +678,9 @@ const EMPTY_SUMMARY: DashboardSummary = {
                   {{ alertTitle(alerts().length) }}
                 </p>
               </div>
+            }
+
+            @if (attentionItems() > 0) {
               <ul class="m-0 list-none p-0">
                 @for (student of alerts(); track $index) {
                   <li class="row-line flex min-h-[44px] items-center gap-3.5 py-2.5">
@@ -563,6 +702,95 @@ const EMPTY_SUMMARY: DashboardSummary = {
                         (click)="cite(student)"
                       >
                         Citar
+                      </button>
+                    }
+                  </li>
+                }
+
+                @if (oldError()) {
+                  <li class="row-line attention-row py-4">
+                    <p class="attention-error m-0">
+                      No se pudieron cargar las faltas sin justificar.
+                    </p>
+                    <button
+                      type="button"
+                      class="ds-btn ds-btn--soft attention-action"
+                      (click)="loadOldUnjustified()"
+                    >
+                      Reintentar
+                    </button>
+                  </li>
+                } @else if (old(); as pending) {
+                  <li class="row-line py-4">
+                    <div class="attention-row">
+                      <span
+                        class="attention-icon flex h-10 w-10 flex-none items-center justify-center rounded-xl"
+                      >
+                        <span class="material-symbols-rounded" aria-hidden="true"
+                          >pending_actions</span
+                        >
+                      </span>
+                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span class="attention-title">{{ pending.title }}</span>
+                        <span class="attention-detail">{{ pending.detail }}</span>
+                      </span>
+                      <button
+                        type="button"
+                        class="ds-btn ds-btn--soft attention-action"
+                        [attr.aria-expanded]="reviewOpen()"
+                        aria-controls="dash-review-list"
+                        (click)="toggleReview()"
+                      >
+                        {{ reviewOpen() ? 'Ocultar' : 'Revisar' }}
+                      </button>
+                    </div>
+
+                    @if (reviewOpen()) {
+                      <ul id="dash-review-list" class="review-list m-0 mt-2 list-none p-0">
+                        @for (student of pending.students; track student.enrollmentId) {
+                          <li
+                            class="row-line flex min-h-[44px] flex-wrap items-center gap-3 py-2.5"
+                          >
+                            <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span class="alert-name text-[15px] font-medium">{{
+                                student.studentName
+                              }}</span>
+                              <span class="alert-meta text-sm">{{ student.detail }}</span>
+                            </span>
+                            @if (justifyParams(student); as params) {
+                              <a
+                                class="ds-btn ds-btn--soft flex-none"
+                                routerLink="/inspectors/justifications"
+                                [queryParams]="params"
+                              >
+                                Justificar
+                              </a>
+                            }
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </li>
+                }
+
+                @for (item of doubled(); track $index) {
+                  <li class="row-line attention-row py-4">
+                    <span
+                      class="attention-icon flex h-10 w-10 flex-none items-center justify-center rounded-xl"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">trending_up</span>
+                    </span>
+                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span class="attention-title">{{ item.title }}</span>
+                      <span class="attention-detail">{{ item.detail }}</span>
+                    </span>
+                    @if (seeCourseId(item.course); as courseId) {
+                      <button
+                        type="button"
+                        class="ds-btn ds-btn--soft attention-action"
+                        (click)="seeCourse(courseId)"
+                      >
+                        Ver curso
                       </button>
                     }
                   </li>
@@ -591,17 +819,53 @@ const EMPTY_SUMMARY: DashboardSummary = {
               <div class="mb-5 grid grid-cols-3 gap-4">
                 <div class="flex min-w-0 flex-col gap-1">
                   <span class="ds-type-mark ds-type-mark--f">Faltas</span>
-                  <span
-                    class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
-                    >{{ kpis().faltas }}</span
-                  >
+                  <span class="kpi-delta-row">
+                    <span
+                      class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
+                      >{{ kpis().faltas }}</span
+                    >
+                    @if (faltasDelta(); as faltaDelta) {
+                      <span
+                        class="kpi-delta"
+                        [class.kpi-delta--up]="faltaDelta.direction === 'up'"
+                        [class.kpi-delta--down]="faltaDelta.direction === 'down'"
+                        [class.kpi-delta--equal]="faltaDelta.direction === 'equal'"
+                      >
+                        <span class="material-symbols-rounded" aria-hidden="true">{{
+                          kpiDeltaIcon(faltaDelta.direction)
+                        }}</span>
+                        <span class="kpi-delta__value">{{ faltaDelta.text }}</span>
+                      </span>
+                    }
+                  </span>
+                  @if (kpiWords(); as words) {
+                    <span class="kpi-sub text-[13px]">{{ words.kpi }}</span>
+                  }
                 </div>
                 <div class="flex min-w-0 flex-col gap-1">
                   <span class="ds-type-mark ds-type-mark--at">Atrasos</span>
-                  <span
-                    class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
-                    >{{ kpis().atrasos }}</span
-                  >
+                  <span class="kpi-delta-row">
+                    <span
+                      class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
+                      >{{ kpis().atrasos }}</span
+                    >
+                    @if (atrasosDelta(); as atrasoDelta) {
+                      <span
+                        class="kpi-delta"
+                        [class.kpi-delta--up]="atrasoDelta.direction === 'up'"
+                        [class.kpi-delta--down]="atrasoDelta.direction === 'down'"
+                        [class.kpi-delta--equal]="atrasoDelta.direction === 'equal'"
+                      >
+                        <span class="material-symbols-rounded" aria-hidden="true">{{
+                          kpiDeltaIcon(atrasoDelta.direction)
+                        }}</span>
+                        <span class="kpi-delta__value">{{ atrasoDelta.text }}</span>
+                      </span>
+                    }
+                  </span>
+                  @if (kpiWords(); as words) {
+                    <span class="kpi-sub text-[13px]">{{ words.kpi }}</span>
+                  }
                 </div>
                 <div class="flex min-w-0 flex-col gap-1">
                   <span class="kpi-label text-sm">Justificadas</span>
@@ -612,6 +876,19 @@ const EMPTY_SUMMARY: DashboardSummary = {
                   <span class="kpi-sub text-[13px]">{{ justifiedDetail() }}</span>
                 </div>
               </div>
+
+              @if (comparisonError()) {
+                <div class="mb-5 flex flex-wrap items-center gap-3">
+                  <p class="attention-error m-0">No se pudo comparar con el período anterior.</p>
+                  <button
+                    type="button"
+                    class="ds-btn ds-btn--soft flex-none"
+                    (click)="loadComparison()"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              }
 
               @if (chartEmpty()) {
                 <p class="empty m-0 text-[15px] leading-[1.5]">
@@ -803,6 +1080,9 @@ const EMPTY_SUMMARY: DashboardSummary = {
                   <th scope="col">Faltas</th>
                   <th scope="col" class="course-number">Atrasos</th>
                   <th scope="col" class="course-number">Justificadas</th>
+                  @if (comparisonReady()) {
+                    <th scope="col" class="course-number">Faltas vs. período anterior</th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -821,6 +1101,26 @@ const EMPTY_SUMMARY: DashboardSummary = {
                     <td class="row-line course-number">
                       {{ row.justifiedPercent === null ? '—' : row.justifiedPercent + ' %' }}
                     </td>
+                    @if (comparisonReady()) {
+                      <td class="row-line course-number">
+                        @if (row.delta; as rowDelta) {
+                          @if (rowDelta.direction === 'equal') {
+                            <span class="course-delta course-delta--equal">igual</span>
+                          } @else {
+                            <span
+                              class="course-delta"
+                              [class.course-delta--up]="rowDelta.direction === 'up'"
+                              [class.course-delta--down]="rowDelta.direction === 'down'"
+                            >
+                              <span class="material-symbols-rounded" aria-hidden="true">{{
+                                courseDeltaIcon(rowDelta.direction)
+                              }}</span>
+                              <span class="course-delta__value">{{ rowDelta.text }}</span>
+                            </span>
+                          }
+                        }
+                      </td>
+                    }
                   </tr>
                 }
               </tbody>
@@ -853,6 +1153,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private requestId = 0;
   private todayRequestId = 0;
+  private comparisonRequestId = 0;
+  private oldRequestId = 0;
 
   readonly range = signal<DashboardRange>({
     preset: 'full',
@@ -875,6 +1177,18 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly todayLoading = signal(false);
   readonly todayError = signal(false);
   readonly registerAllowed = signal(false);
+  readonly nonSchoolDays = signal<string[]>([]);
+  readonly previous = signal<PreviousPeriod | null>(null);
+  readonly previousSummary = signal<DashboardSummary | null>(null);
+  readonly comparisonLoading = signal(false);
+  readonly comparisonError = signal(false);
+  readonly oldAbsences = signal<Absence[]>([]);
+  readonly oldLoading = signal(false);
+  readonly oldError = signal(false);
+  readonly absencesReadable = signal(false);
+  readonly reviewOpen = signal(false);
+
+  private readonly coursePill = viewChild<ElementRef<HTMLButtonElement>>('coursePill');
 
   readonly greetingText = computed(() => {
     const user = this.auth.currentUser();
@@ -962,7 +1276,62 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.isMobile() ? this.studentRows().slice(0, 5) : this.studentRows(),
   );
 
-  readonly rows = computed(() => courseRows(this.summary()?.byCourse ?? []));
+  readonly rows = computed(() => {
+    const previous = this.previousSummary();
+    return courseRows(
+      this.summary()?.byCourse ?? [],
+      this.comparisonReady() && previous ? previous.byCourse : null,
+    );
+  });
+
+  readonly comparisonReady = computed(
+    () =>
+      !this.comparisonLoading() &&
+      !this.comparisonError() &&
+      this.previous() !== null &&
+      this.previousSummary() !== null,
+  );
+
+  readonly kpiWords = computed<ComparisonWords | null>(() => {
+    const period = this.previous();
+    if (!this.comparisonReady() || period === null) return null;
+    return comparisonWords(this.range(), period.schoolDays, this.isMobile());
+  });
+
+  readonly faltasDelta = computed<Delta | null>(() => {
+    const previous = this.previousSummary();
+    if (!this.comparisonReady() || previous === null) return null;
+    return delta(this.kpis().faltas, previous.totalAbsences);
+  });
+
+  readonly atrasosDelta = computed<Delta | null>(() => {
+    const previous = this.previousSummary();
+    if (!this.comparisonReady() || previous === null) return null;
+    return delta(this.kpis().atrasos, previous.totalTardies);
+  });
+
+  readonly doubled = computed<DoubledItem[]>(() => {
+    const current = this.summary();
+    const previous = this.previousSummary();
+    const words = this.kpiWords();
+    if (!current || !previous || !words) return [];
+    return doubledItems(current, previous, words);
+  });
+
+  readonly old = computed<OldUnjustified | null>(() => {
+    if (this.oldLoading() || this.oldError()) return null;
+    const rows = this.oldAbsences();
+    return rows.length === 0 ? null : oldUnjustified(rows, this.today);
+  });
+
+  readonly attentionItems = computed(
+    () =>
+      this.alerts().length +
+      this.doubled().length +
+      (this.oldError() || this.old() !== null ? 1 : 0),
+  );
+
+  readonly canJustify = computed(() => this.auth.canAccessModule('justifications'));
 
   readonly todayHeadingText = computed(() => todayHeading(this.today));
 
@@ -984,6 +1353,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     void this.loadCourses();
     void this.loadPermissions();
     void this.loadToday();
+    void this.loadComparison();
     await this.loadSummary();
   }
 
@@ -1010,6 +1380,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         quarterId: quarter.id,
       });
       void this.loadSummary();
+      void this.loadComparison();
       return;
     }
 
@@ -1024,6 +1395,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const { from, to } = resolvePresetRange(item.preset, this.today);
     this.range.set({ preset: item.preset, from, to, quarterId: null });
     void this.loadSummary();
+    void this.loadComparison();
   }
 
   pickCourse(id: number | null): void {
@@ -1031,6 +1403,40 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.courseId.set(id);
     void this.loadToday();
     void this.loadSummary();
+    void this.loadComparison();
+    void this.loadOldUnjustified();
+  }
+
+  seeCourse(id: number): void {
+    this.pickCourse(id);
+    this.coursePill()?.nativeElement.focus();
+  }
+
+  seeCourseId(name: string): number | null {
+    const id = courseIdByName(this.courses(), name);
+    return id === null || id === this.courseId() ? null : id;
+  }
+
+  justifyParams(student: PendingStudent): { course: number; enrollmentId: number } | null {
+    if (!this.canJustify()) return null;
+    const course = courseIdByName(this.courses(), student.course);
+    return course === null ? null : { course, enrollmentId: student.enrollmentId };
+  }
+
+  toggleReview(): void {
+    this.reviewOpen.update((open) => !open);
+  }
+
+  kpiDeltaIcon(direction: Delta['direction']): string {
+    return direction === 'up'
+      ? 'trending_up'
+      : direction === 'down'
+        ? 'trending_down'
+        : 'trending_flat';
+  }
+
+  courseDeltaIcon(direction: Delta['direction']): string {
+    return direction === 'up' ? 'arrow_upward' : 'arrow_downward';
   }
 
   onCustomFrom(value: Date | null): void {
@@ -1049,6 +1455,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.range.set({ preset: 'custom', from, to, quarterId: null });
     if (validateCustomRange(from, to) === 'ok') {
       void this.loadSummary();
+      void this.loadComparison();
       return;
     }
     this.clearSummary();
@@ -1061,6 +1468,99 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.summary.set(null);
     this.loading.set(false);
     this.loadError.set(false);
+    this.clearComparison();
+  }
+
+  private clearComparison(): void {
+    this.comparisonRequestId += 1;
+    this.previous.set(null);
+    this.previousSummary.set(null);
+    this.comparisonLoading.set(false);
+    this.comparisonError.set(false);
+  }
+
+  async loadComparison(): Promise<void> {
+    const id = ++this.comparisonRequestId;
+    const range = this.range();
+    this.previous.set(null);
+    this.previousSummary.set(null);
+    this.comparisonError.set(false);
+
+    const lookup = comparisonLookup(range, this.today);
+    if (!lookup) {
+      this.comparisonLoading.set(false);
+      return;
+    }
+
+    this.comparisonLoading.set(true);
+
+    try {
+      const days = await firstValueFrom(
+        this.http.get<NonSchoolDay[]>(
+          `/api/non-school-days?date_from=${lookup.from}&date_to=${lookup.to}`,
+        ),
+      );
+      if (id !== this.comparisonRequestId) return;
+      this.nonSchoolDays.set((days ?? []).map((day) => day.date));
+
+      const period = previousPeriod(
+        range,
+        this.today,
+        this.nonSchoolDays(),
+        lookup.from,
+        this.academicYearContext.selected()?.startDate ?? null,
+      );
+      if (!period) {
+        this.comparisonLoading.set(false);
+        return;
+      }
+      this.previous.set(period);
+
+      const params: string[] = [];
+      const yearId = this.academicYearContext.selectedId();
+      if (yearId) params.push(`academic_year_id=${yearId}`);
+      if (this.courseId() !== null) params.push(`course_id=${this.courseId()}`);
+      params.push(`date_from=${period.from}`, `date_to=${period.to}`);
+
+      const data = await firstValueFrom(
+        this.http.get<DashboardSummary>(`/api/dashboard/summary?${params.join('&')}`),
+      );
+      if (id !== this.comparisonRequestId) return;
+      this.previousSummary.set(normalizeSummary(data));
+    } catch {
+      if (id !== this.comparisonRequestId) return;
+      this.comparisonError.set(true);
+    } finally {
+      if (id === this.comparisonRequestId) this.comparisonLoading.set(false);
+    }
+  }
+
+  async loadOldUnjustified(): Promise<void> {
+    if (!this.absencesReadable()) return;
+
+    const id = ++this.oldRequestId;
+    this.oldAbsences.set([]);
+    this.oldError.set(false);
+    this.oldLoading.set(true);
+
+    const params: string[] = ['type=F', 'is_justified=false'];
+    const yearId = this.academicYearContext.selectedId();
+    if (yearId) params.push(`academic_year_id=${yearId}`);
+    if (this.courseId() !== null) params.push(`course_id=${this.courseId()}`);
+    params.push(`date_to=${oldUnjustifiedCutoff(this.today)}`);
+
+    try {
+      const rows = await firstValueFrom(
+        this.http.get<Absence[]>(`/api/absences?${params.join('&')}`),
+      );
+      if (id !== this.oldRequestId) return;
+      this.oldAbsences.set(rows ?? []);
+    } catch {
+      if (id !== this.oldRequestId) return;
+      this.oldError.set(true);
+    } finally {
+      if (id === this.oldRequestId) this.oldLoading.set(false);
+    }
   }
 
   async loadSummary(): Promise<void> {
@@ -1131,6 +1631,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (isSuperAdmin) {
       this.citeAllowed.set(true);
       this.registerAllowed.set(true);
+      this.absencesReadable.set(true);
+      void this.loadOldUnjustified();
       return;
     }
 
@@ -1145,6 +1647,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.registerAllowed.set(
       canRegisterAbsences(rows, isSuperAdmin, this.auth.canAccessModule('absences')),
     );
+    this.absencesReadable.set(canReadResource(rows, 'absences', isSuperAdmin));
+    void this.loadOldUnjustified();
   }
 
   async cite(student: Student): Promise<void> {

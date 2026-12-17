@@ -298,6 +298,16 @@ export interface DashboardSummary {
   absencesByDay: { date: string; count: number; absences: number; tardies: number }[];
 }
 
+// A day the institution has no classes (backend GET /api/non-school-days).
+export interface NonSchoolDay {
+  id: number;
+  date: string;
+  reason: string;
+  createdBy: number | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
 export interface InstitutionBranding {
   id: number;
   name: string;
