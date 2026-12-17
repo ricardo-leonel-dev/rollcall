@@ -6,6 +6,7 @@ import { validate } from '../middleware/validate.middleware';
 import { voiceAbsenceQueue } from '../queues/voice-absence.queue';
 import { photoAbsenceQueue } from '../queues/photo-absence.queue';
 import { createUpload, requireFile } from '../middleware/upload.middleware';
+import * as courseService from '../services/course.service';
 import { photoAbsenceBody, voiceAbsenceBody, PhotoAbsenceBody, VoiceAbsenceBody } from '../schemas/ai.schema';
 
 const router = Router();
@@ -19,6 +20,8 @@ router.post('/voice-absence', requirePermission('absences', 'create'),
   validate({ body: voiceAbsenceBody }),
   async (req, res) => {
     const body = req.body as VoiceAbsenceBody;
+
+    await courseService.findById(req.institutionId!, req.courseIds ?? null, body.course_id);
 
     const job = await voiceAbsenceQueue.add('parse' as const, {
       audioBase64:   req.file!.buffer.toString('base64'),
@@ -38,6 +41,8 @@ router.post('/photo-absence', requirePermission('absences', 'create'),
   validate({ body: photoAbsenceBody }),
   async (req, res) => {
     const body = req.body as PhotoAbsenceBody;
+
+    await courseService.findById(req.institutionId!, req.courseIds ?? null, body.course_id);
 
     const job = await photoAbsenceQueue.add('parse' as const, {
       imageBase64:   req.file!.buffer.toString('base64'),

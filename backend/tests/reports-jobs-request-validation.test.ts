@@ -246,6 +246,9 @@ async function createFixture(): Promise<Fixture> {
     institutionId: otherInstitutionId,
   });
 
+  fakeJobScope.institutionId = institutionId;
+  fakeJobScope.courseId = courseId;
+
   return {
     institutionId,
     otherInstitutionId,
@@ -283,6 +286,7 @@ const photoAdded: RecordedJob[] = [];
 const voiceLookups: string[] = [];
 const photoLookups: string[] = [];
 const fakeJobs = new Map<string, FakeJob>();
+const fakeJobScope = { institutionId: 0, courseId: 0 };
 
 const realVoiceAdd = (voiceAbsenceQueue as any).add;
 const realPhotoAdd = (photoAbsenceQueue as any).add;
@@ -294,6 +298,7 @@ function fakeJobOf(id: string) {
   if (!job) return null;
   return {
     id: job.id,
+    data: { institutionId: fakeJobScope.institutionId, courseId: fakeJobScope.courseId },
     returnvalue: job.returnvalue,
     failedReason: job.failedReason,
     getState: async () => job.state,
