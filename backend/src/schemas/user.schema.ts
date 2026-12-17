@@ -22,6 +22,7 @@ export const MODULE_KEYS = [
   'admin', 'admin:users', 'admin:courses', 'admin:years', 'admin:permissions', 'admin:roster',
   'admin:withdrawal-reasons',
   'admin:citation-reasons',
+  'admin:non-school-days',
   'student-report',
   'citations',
 ];

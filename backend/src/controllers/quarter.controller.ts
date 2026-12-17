@@ -28,6 +28,6 @@ router.post('/',       requirePermission(R,'create'), validate({ body: quarterCr
 router.put('/:id',     requirePermission(R,'update'), validate({ params: idParams, body: quarterUpdate }), async (req, res) => {
   res.json(await svc.update(req.institutionId!, (req.params as unknown as IdParams).id, req.body as QuarterUpdate));
 });
-router.delete('/:id',  requirePermission(R,'delete'), validate({ params: idParams }), async (req, res) => { await svc.remove(req.institutionId!, (req.params as unknown as IdParams).id); res.status(204).send(); });
+router.delete('/:id',  requirePermission(R,'delete'), validate({ params: idParams }), async (req, res) => { await svc.remove(req.institutionId!, (req.params as unknown as IdParams).id, req.user!.id); res.status(204).send(); });
 
 export default router;

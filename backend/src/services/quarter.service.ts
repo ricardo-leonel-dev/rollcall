@@ -3,6 +3,7 @@ import { AppDataSource } from '../data-source';
 import { AcademicYear } from '../entities/AcademicYear';
 import { Quarter } from '../entities/Quarter';
 import { lockOwner } from './enrollment.service';
+import { softDeleteDaysOutsideSchoolPeriods } from './non-school-day.service';
 import { QUARTER_TOUCHED_SQL } from './owner-related-data';
 import type { QuarterCreate, QuarterUpdate } from '../schemas/quarter.schema';
 
@@ -162,11 +163,14 @@ export async function update(institutionId: number, id: number, data: QuarterUpd
   return repo().save(q);
 }
 
-export async function remove(institutionId: number, id: number): Promise<void> {
+export async function remove(institutionId: number, id: number, userId: number): Promise<void> {
   const ay = await findActiveAcademicYear(institutionId);
   const q = await repo().findOne({ where: { id, academicYearId: ay.id, institutionId, deletedAt: IsNull() } });
   if (!q) throw Object.assign(new Error('Trimestre no encontrado'), { status: 404 });
-  await repo().update({ id }, { deletedAt: new Date(), isActive: false });
+  await AppDataSource.transaction(async (em) => {
+    await em.update(Quarter, { id }, { deletedAt: new Date(), isActive: false });
+    await softDeleteDaysOutsideSchoolPeriods(em, institutionId, userId);
+  });
 }
 
 const DEFAULT_QUARTER_NAMES = ['Primer Trimestre', 'Segundo Trimestre', 'Tercer Trimestre'];

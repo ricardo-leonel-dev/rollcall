@@ -27,6 +27,7 @@ import notificationTemplateRouter from '../controllers/notification-template.con
 import citationReasonRouter    from '../controllers/citation-reason.controller';
 import citationRouter           from '../controllers/citation.controller';
 import withdrawalReasonRouter   from '../controllers/withdrawal-reason.controller';
+import nonSchoolDayRouter       from '../controllers/non-school-day.controller';
 import studentWithdrawalRouter from '../controllers/student-withdrawal.controller';
 import auditEventRouter       from '../controllers/audit-event.controller';
 
@@ -66,6 +67,7 @@ router.use('/notification-templates', notificationTemplateRouter);
 router.use('/citation-reasons',      citationReasonRouter);
 router.use('/citations',             citationRouter);
 router.use('/withdrawal-reasons',    withdrawalReasonRouter);
+router.use('/non-school-days',      nonSchoolDayRouter);
 router.use('/student-withdrawals',   studentWithdrawalRouter);
 router.use('/audit-events',         auditEventRouter);
 
