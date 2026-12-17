@@ -35,6 +35,7 @@ rm -rf /tmp/test-build
   tests/attendance-request-validation.test.ts \
   tests/academic-catalog-request-validation.test.ts \
   tests/reports-jobs-request-validation.test.ts \
+  tests/job-ai-tenant-scope.test.ts \
   tests/users-access-request-validation.test.ts \
   tests/students-request-validation.test.ts \
   tests/dashboard-summary-split.test.ts \
@@ -93,6 +94,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/attendance-request-validation.test.js \
   /tmp/test-build/tests/academic-catalog-request-validation.test.js \
   /tmp/test-build/tests/reports-jobs-request-validation.test.js \
+  /tmp/test-build/tests/job-ai-tenant-scope.test.js \
   /tmp/test-build/tests/users-access-request-validation.test.js \
   /tmp/test-build/tests/students-request-validation.test.js \
   /tmp/test-build/tests/dashboard-summary-split.test.js \

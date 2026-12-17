@@ -54,10 +54,21 @@ router.get('/voice-logs', requirePermission('absences', 'read'), validate({ quer
   res.json({ data: rows, total: Number(countResult[0].count) });
 });
 
-router.get('/:id', validate({ params: jobIdParams }), async (req, res) => {
+function jobInScope(
+  data: { institutionId?: unknown; courseId?: unknown } | undefined,
+  institutionId: number,
+  courseIds: number[] | null,
+): boolean {
+  if (typeof data?.institutionId !== 'number' || data.institutionId !== institutionId) return false;
+  return courseIds === null || courseIds.includes(data.courseId as number);
+}
+
+router.get('/:id', requirePermission('absences', 'read'), validate({ params: jobIdParams }), async (req, res) => {
   const { id } = req.params as unknown as JobIdParams;
-  const job = await voiceAbsenceQueue.getJob(id)
-           ?? await photoAbsenceQueue.getJob(id);
+  const inScope = <T extends { data?: { institutionId?: unknown; courseId?: unknown } }>(job: T | undefined) =>
+    job && jobInScope(job.data, req.institutionId!, req.courseIds ?? null) ? job : undefined;
+  const job = inScope(await voiceAbsenceQueue.getJob(id))
+           ?? inScope(await photoAbsenceQueue.getJob(id));
   if (!job) { res.status(404).json({ error: 'Job no encontrado' }); return; }
 
   const state = await job.getState();
