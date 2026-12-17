@@ -1,10 +1,12 @@
 import { AppDataSource } from '../data-source';
 import { recordEvents, LOCAL_TIME_ZONE } from './domain-event.service';
-import { isStatsVisibility, StatsVisibility } from './enrollment-withdrawal';
-
-const MAX_NOTES_LENGTH = 1000;
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { StatsVisibility } from './enrollment-withdrawal';
+import {
+  WithdrawalCreateBody,
+  WithdrawalListQuery,
+  WithdrawalStatsQuery,
+  WithdrawalVisibilityBody,
+} from '../schemas/student-withdrawal.schema';
 
 export interface WithdrawalActor {
   id: number;
@@ -37,24 +39,6 @@ export interface ReasonCount {
   count: number;
 }
 
-export interface WithdrawalQuery {
-  status?: unknown;
-  academic_year_id?: unknown;
-  course_id?: unknown;
-  reason_id?: unknown;
-  student_id?: unknown;
-  date_from?: unknown;
-  date_to?: unknown;
-}
-
-export interface WithdrawalStatsQuery {
-  academic_year_id?: unknown;
-  course_id?: unknown;
-  reason_id?: unknown;
-  date_from?: unknown;
-  date_to?: unknown;
-}
-
 type WithdrawalSnapshot = {
   id: number;
   enrollmentId: number;
@@ -78,48 +62,6 @@ function notFound(message: string): Error {
 
 function conflict(message: string): Error {
   return Object.assign(new Error(message), { status: 409 });
-}
-
-function invalidQuery(): Error {
-  return badRequest('Parámetros de consulta inválidos');
-}
-
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-}
-
-function single(value: unknown): unknown {
-  return Array.isArray(value) ? value[0] : value;
-}
-
-// A calendar date, not just a well-shaped string: 2026-02-30 is not a date.
-function isRealDate(raw: string): boolean {
-  const [year, month, day] = raw.split('-').map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
-}
-
-function parseQueryInt(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
-  const raw = single(value);
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) throw invalidQuery();
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) throw invalidQuery();
-  return parsed;
-}
-
-function parseQueryDate(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  const raw = single(value);
-  if (typeof raw !== 'string' || !DATE_RE.test(raw) || !isRealDate(raw)) throw invalidQuery();
-  return raw;
-}
-
-function parseStatus(value: unknown): 'active' | 'reverted' | 'all' {
-  if (value === undefined) return 'active';
-  const raw = single(value);
-  if (raw === 'active' || raw === 'reverted' || raw === 'all') return raw;
-  throw invalidQuery();
 }
 
 function rowsOf(result: any): any[] {
@@ -216,12 +158,11 @@ export async function withdraw(
   institutionId: number,
   courseIds: number[] | null,
   actorUserId: number | null,
-  body: unknown,
+  data: WithdrawalCreateBody,
 ): Promise<WithdrawalItem> {
-  const data = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-
-  const enrollmentId = data.enrollmentId;
-  if (!isPositiveInt(enrollmentId)) throw notFound('Enrollment not found');
+  const { enrollmentId, reasonId } = data;
+  const notes = data.notes ?? null;
+  const statsVisibility: StatsVisibility = data.statsVisibility ?? 'whole_year';
 
   const enrollments = await AppDataSource.query(
     `SELECT e.id, e.student_id, e.course_id, e.academic_year_id,
@@ -238,30 +179,13 @@ export async function withdraw(
     throw notFound('Enrollment not found');
   }
 
-  let notes: string | null = null;
-  if (data.notes !== undefined && data.notes !== null) {
-    if (typeof data.notes !== 'string') throw badRequest('Las observaciones no pueden superar 1000 caracteres');
-    const trimmed = data.notes.trim();
-    if (trimmed.length > MAX_NOTES_LENGTH) throw badRequest('Las observaciones no pueden superar 1000 caracteres');
-    notes = trimmed.length ? trimmed : null;
-  }
-
-  let statsVisibility: StatsVisibility = 'whole_year';
-  if (data.statsVisibility !== undefined) {
-    if (!isStatsVisibility(data.statsVisibility)) throw badRequest('statsVisibility inválido');
-    statsVisibility = data.statsVisibility;
-  }
-
   const [todayRow] = await AppDataSource.query(
     `SELECT (now() AT TIME ZONE '${LOCAL_TIME_ZONE}')::date::text AS today`,
   );
   const today: string = todayRow.today;
 
   let withdrawalDate = today;
-  if (data.withdrawalDate !== undefined && data.withdrawalDate !== null) {
-    if (typeof data.withdrawalDate !== 'string' || !DATE_RE.test(data.withdrawalDate) || !isRealDate(data.withdrawalDate)) {
-      throw badRequest('withdrawalDate debe tener formato YYYY-MM-DD');
-    }
+  if (data.withdrawalDate != null) {
     if (data.withdrawalDate > today) throw badRequest('La fecha de retiro no puede ser futura');
     withdrawalDate = data.withdrawalDate;
   }
@@ -272,8 +196,6 @@ export async function withdraw(
     throw badRequest('La fecha de retiro debe estar dentro del año lectivo');
   }
 
-  const reasonId = data.reasonId;
-  if (!isPositiveInt(reasonId)) throw badRequest('El motivo del retiro es obligatorio');
   const reasons = await AppDataSource.query(
     `SELECT 1 FROM withdrawal_reasons
       WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL AND is_active`,
@@ -354,8 +276,6 @@ export async function revert(
   actorUserId: number | null,
   id: number,
 ): Promise<WithdrawalItem> {
-  if (!isPositiveInt(id)) throw notFound('Retiro no encontrado');
-
   const rows = await AppDataSource.query(
     `SELECT w.id, w.enrollment_id, w.reason_id,
             to_char(w.withdrawal_date, 'YYYY-MM-DD') AS withdrawal_date,
@@ -417,10 +337,8 @@ export async function updateStatsVisibility(
   courseIds: number[] | null,
   actorUserId: number | null,
   id: number,
-  data: { statsVisibility?: unknown },
+  data: WithdrawalVisibilityBody,
 ): Promise<WithdrawalItem> {
-  if (!isPositiveInt(id)) throw notFound('Retiro no encontrado');
-
   const rows = await AppDataSource.query(
     `SELECT w.id, w.enrollment_id, w.reason_id,
             to_char(w.withdrawal_date, 'YYYY-MM-DD') AS withdrawal_date,
@@ -438,7 +356,6 @@ export async function updateStatsVisibility(
   }
   if (row.reverted_at !== null) throw conflict('El retiro ya fue revertido');
 
-  if (!isStatsVisibility(data.statsVisibility)) throw badRequest('statsVisibility inválido');
   const statsVisibility = data.statsVisibility;
 
   const before = snapshotOf(row, null);
@@ -481,15 +398,17 @@ export async function updateStatsVisibility(
 export async function findAll(
   institutionId: number,
   courseIds: number[] | null,
-  query: WithdrawalQuery,
+  query: WithdrawalListQuery,
 ): Promise<WithdrawalItem[]> {
-  const status = parseStatus(query.status);
-  const academicYearId = parseQueryInt(query.academic_year_id);
-  const courseId = parseQueryInt(query.course_id);
-  const reasonId = parseQueryInt(query.reason_id);
-  const studentId = parseQueryInt(query.student_id);
-  const dateFrom = parseQueryDate(query.date_from);
-  const dateTo = parseQueryDate(query.date_to);
+  const {
+    status,
+    academic_year_id: academicYearId,
+    course_id: courseId,
+    reason_id: reasonId,
+    student_id: studentId,
+    date_from: dateFrom,
+    date_to: dateTo,
+  } = query;
 
   const params: unknown[] = [institutionId];
   const conditions = [...BASE_CONDITIONS];
@@ -533,8 +452,6 @@ export async function findStudentHistory(
   courseIds: number[] | null,
   studentId: number,
 ): Promise<WithdrawalItem[]> {
-  if (!isPositiveInt(studentId)) throw notFound('Student not found');
-
   const students = await AppDataSource.query(
     `SELECT 1 FROM students WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL`,
     [studentId, institutionId],
@@ -562,11 +479,13 @@ export async function getStats(
   courseIds: number[] | null,
   query: WithdrawalStatsQuery,
 ): Promise<{ total: number; byReason: ReasonCount[] }> {
-  const academicYearId = parseQueryInt(query.academic_year_id);
-  const courseId = parseQueryInt(query.course_id);
-  const reasonId = parseQueryInt(query.reason_id);
-  const dateFrom = parseQueryDate(query.date_from);
-  const dateTo = parseQueryDate(query.date_to);
+  const {
+    academic_year_id: academicYearId,
+    course_id: courseId,
+    reason_id: reasonId,
+    date_from: dateFrom,
+    date_to: dateTo,
+  } = query;
 
   const params: unknown[] = [institutionId];
   const filters: string[] = [];

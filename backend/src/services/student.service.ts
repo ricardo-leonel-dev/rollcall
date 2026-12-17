@@ -3,8 +3,22 @@ import { Student } from '../entities/Student';
 import { IsNull } from 'typeorm';
 import { removeEmptyEnrollmentsOf } from './enrollment.service';
 import { notWithdrawnSql } from './enrollment-withdrawal';
+import { StudentCreateBody, StudentUpdateBody } from '../schemas/student.schema';
 
 const repo = () => AppDataSource.getRepository(Student);
+
+// The only fields a request may write; everything else on the row (id,
+// institution, deletion, timestamps) is set by the service itself.
+const CREATE_FIELDS = ['name', 'idNumber', 'gender', 'birthDate'] as const;
+const UPDATE_FIELDS = [...CREATE_FIELDS, 'isActive'] as const;
+
+function pickDefined<T extends object, K extends keyof T>(data: T, keys: readonly K[]): Partial<Pick<T, K>> {
+  const picked: Partial<Pick<T, K>> = {};
+  for (const key of keys) {
+    if (data[key] !== undefined) picked[key] = data[key];
+  }
+  return picked;
+}
 
 async function assertStudentInScope(courseIds: number[] | null, studentId: number): Promise<void> {
   if (courseIds === null) return;
@@ -56,21 +70,15 @@ export async function findById(institutionId: number, courseIds: number[] | null
   return s;
 }
 
-export async function create(institutionId: number, data: {
-  name: string; idNumber?: string; gender?: string;
-  birthDate?: string;
-}) {
-  const s = repo().create({ ...data, institutionId, name: data.name.toUpperCase() });
+export async function create(institutionId: number, data: StudentCreateBody) {
+  const s = repo().create({ ...pickDefined(data, CREATE_FIELDS), institutionId, name: data.name.toUpperCase() });
   return repo().save(s);
 }
 
-export async function update(institutionId: number, courseIds: number[] | null, id: number, data: Partial<{
-  name: string; idNumber: string; gender: string;
-  birthDate: string; isActive: boolean;
-}>) {
+export async function update(institutionId: number, courseIds: number[] | null, id: number, data: StudentUpdateBody) {
   const s = await findById(institutionId, courseIds, id);
   if (data.name) data.name = data.name.toUpperCase();
-  Object.assign(s, data);
+  Object.assign(s, pickDefined(data, UPDATE_FIELDS));
   return repo().save(s);
 }
 

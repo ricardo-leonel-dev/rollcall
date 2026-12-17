@@ -8,6 +8,7 @@ import { Guardian } from '../entities/Guardian';
 import { recordEvents } from './domain-event.service';
 import { notWithdrawnSql, assertEnrollmentNotWithdrawn } from './enrollment-withdrawal';
 import { rosterNumberCte, rosterNumberJoin, rosterNumberOf } from './roster-number';
+import { EnrollmentCreateBody, EnrollmentUpdateBody } from '../schemas/enrollment.schema';
 
 const repo = () => AppDataSource.getRepository(Enrollment);
 
@@ -226,11 +227,7 @@ export function enrollmentSnapshot(e: {
   };
 }
 
-export async function create(institutionId: number, courseIds: number[] | null, data: {
-  studentId: number; courseId: number; academicYearId: number;
-  guardianId?: number;
-  studentPhone?: string; studentEmail?: string;
-}, createdByUserId: number | null = null) {
+export async function create(institutionId: number, courseIds: number[] | null, data: EnrollmentCreateBody, createdByUserId: number | null = null) {
   await assertOwnership(institutionId, courseIds, data);
   // The enrollment and the audit event that describes it are written on the
   // same transaction: the event exists if and only if the enrollment was
@@ -293,10 +290,7 @@ function enrollmentChanged(before: EnrollmentSnapshot, after: EnrollmentSnapshot
     || before.isActive !== after.isActive;
 }
 
-export async function update(institutionId: number, courseIds: number[] | null, id: number, data: Partial<{
-  guardianId: number;
-  studentPhone: string; studentEmail: string; isActive: boolean;
-}>, actorUserId: number | null = null) {
+export async function update(institutionId: number, courseIds: number[] | null, id: number, data: EnrollmentUpdateBody, actorUserId: number | null = null) {
   // Course-scope check: an enrollment outside the caller's courses is a 404.
   await findById(institutionId, courseIds, id);
 
