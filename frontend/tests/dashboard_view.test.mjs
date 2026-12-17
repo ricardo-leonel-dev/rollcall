@@ -42,6 +42,15 @@ const {
   todayHeadline,
   todayChips,
   registerQueryParams,
+  comparisonLookup,
+  previousPeriod,
+  comparisonWords,
+  delta,
+  doubledItems,
+  courseIdByName,
+  oldUnjustifiedCutoff,
+  longDate,
+  oldUnjustified,
 } = view;
 
 const { canRegisterAbsences } = await import(
@@ -1040,4 +1049,619 @@ test('el permiso de creación de otro recurso no abre el registro de inasistenci
 test('el superadmin registra inasistencias sin consultar sus permisos', () => {
   assert.equal(canRegisterAbsences(null, true, true), true);
   assert.equal(canRegisterAbsences(null, true, false), true);
+});
+
+// ----- Período anterior -----
+
+const LOOKUP_TODAY = '2026-12-15';
+const RANGE_15D = range('15d', '2026-12-01', '2026-12-15');
+
+test('la ventana de días sin clases arranca 365 días antes del último día del rango', () => {
+  assert.deepEqual(comparisonLookup(RANGE_15D, LOOKUP_TODAY), {
+    from: '2025-12-15',
+    to: '2026-12-15',
+  });
+  assert.deepEqual(comparisonLookup(range('today', '2026-12-15', '2026-12-15'), LOOKUP_TODAY), {
+    from: '2025-12-15',
+    to: '2026-12-15',
+  });
+});
+
+test('un rango que termina en el futuro se recorta a hoy', () => {
+  assert.deepEqual(comparisonLookup(range('quarter', '2026-12-01', '2027-02-26'), LOOKUP_TODAY), {
+    from: '2025-12-15',
+    to: '2026-12-15',
+  });
+});
+
+test('el año completo, un personalizado incompleto o invertido y un rango futuro no se comparan', () => {
+  assert.equal(comparisonLookup(range('full'), LOOKUP_TODAY), null);
+  assert.equal(comparisonLookup(range('custom', '2026-12-01', null), LOOKUP_TODAY), null);
+  assert.equal(comparisonLookup(range('custom', null, '2026-12-01'), LOOKUP_TODAY), null);
+  assert.equal(comparisonLookup(range('custom', '2026-12-15', '2026-12-01'), LOOKUP_TODAY), null);
+  assert.equal(comparisonLookup(range('custom', '2027-03-01', '2027-03-31'), LOOKUP_TODAY), null);
+});
+
+test('el período anterior son los mismos días hábiles justo antes del rango', () => {
+  assert.deepEqual(previousPeriod(RANGE_15D, LOOKUP_TODAY, [], '2025-12-15', null), {
+    from: '2026-11-16',
+    to: '2026-11-30',
+    schoolDays: 11,
+  });
+});
+
+test('un día sin clases del período anterior lo alarga hacia atrás', () => {
+  assert.deepEqual(previousPeriod(RANGE_15D, LOOKUP_TODAY, ['2026-11-20'], '2025-12-15', null), {
+    from: '2026-11-13',
+    to: '2026-11-30',
+    schoolDays: 11,
+  });
+});
+
+test('un día sin clases dentro del rango acorta la comparación', () => {
+  assert.deepEqual(previousPeriod(RANGE_15D, LOOKUP_TODAY, ['2026-12-08'], '2025-12-15', null), {
+    from: '2026-11-17',
+    to: '2026-11-30',
+    schoolDays: 10,
+  });
+});
+
+test('el día de hoy se compara con el día hábil anterior', () => {
+  assert.deepEqual(
+    previousPeriod(
+      range('today', '2026-12-15', '2026-12-15'),
+      '2026-12-15',
+      [],
+      '2025-12-15',
+      null,
+    ),
+    { from: '2026-12-14', to: '2026-12-14', schoolDays: 1 },
+  );
+  assert.deepEqual(
+    previousPeriod(
+      range('today', '2026-12-14', '2026-12-14'),
+      '2026-12-14',
+      [],
+      '2025-12-14',
+      null,
+    ),
+    { from: '2026-12-11', to: '2026-12-13', schoolDays: 1 },
+  );
+});
+
+test('un rango sin días hábiles no tiene período anterior', () => {
+  assert.equal(
+    previousPeriod(
+      range('today', '2026-12-19', '2026-12-19'),
+      '2026-12-19',
+      [],
+      '2025-12-19',
+      null,
+    ),
+    null,
+  );
+  assert.equal(
+    previousPeriod(
+      range('yesterday', '2026-12-13', '2026-12-13'),
+      '2026-12-14',
+      [],
+      '2025-12-14',
+      null,
+    ),
+    null,
+  );
+  assert.equal(
+    previousPeriod(
+      RANGE_15D,
+      LOOKUP_TODAY,
+      [
+        '2026-12-01',
+        '2026-12-02',
+        '2026-12-03',
+        '2026-12-04',
+        '2026-12-07',
+        '2026-12-08',
+        '2026-12-09',
+        '2026-12-10',
+        '2026-12-11',
+        '2026-12-14',
+        '2026-12-15',
+      ],
+      '2025-12-15',
+      null,
+    ),
+    null,
+  );
+});
+
+test('el año completo y un personalizado sin las dos fechas no tienen período anterior', () => {
+  assert.equal(previousPeriod(range('full'), LOOKUP_TODAY, [], '2025-12-15', null), null);
+  assert.equal(
+    previousPeriod(range('custom', '2026-12-01', null), LOOKUP_TODAY, [], '2025-12-15', null),
+    null,
+  );
+  assert.equal(
+    previousPeriod(
+      range('custom', '2026-12-15', '2026-12-01'),
+      LOOKUP_TODAY,
+      [],
+      '2025-12-15',
+      null,
+    ),
+    null,
+  );
+});
+
+test('un trimestre en curso se cuenta solo hasta hoy', () => {
+  assert.deepEqual(
+    previousPeriod(
+      range('quarter', '2026-12-01', '2027-02-26'),
+      LOOKUP_TODAY,
+      [],
+      '2025-12-15',
+      null,
+    ),
+    { from: '2026-11-16', to: '2026-11-30', schoolDays: 11 },
+  );
+});
+
+test('un rango que empieza después de hoy no se compara', () => {
+  assert.equal(
+    previousPeriod(
+      range('custom', '2027-03-01', '2027-03-31'),
+      LOOKUP_TODAY,
+      [],
+      '2025-12-15',
+      null,
+    ),
+    null,
+  );
+});
+
+test('el período anterior no puede empezar antes del año lectivo', () => {
+  assert.equal(previousPeriod(RANGE_15D, LOOKUP_TODAY, [], '2025-12-15', '2026-11-20'), null);
+  assert.deepEqual(previousPeriod(RANGE_15D, LOOKUP_TODAY, [], '2025-12-15', null), {
+    from: '2026-11-16',
+    to: '2026-11-30',
+    schoolDays: 11,
+  });
+});
+
+test('un rango que empieza antes de la ventana consultada no se compara', () => {
+  assert.equal(
+    previousPeriod(
+      range('custom', '2025-09-01', '2026-12-15'),
+      LOOKUP_TODAY,
+      [],
+      '2025-12-15',
+      null,
+    ),
+    null,
+  );
+});
+
+test('el período anterior no puede salirse de la ventana consultada', () => {
+  assert.equal(
+    previousPeriod(
+      range('today', '2026-01-05', '2026-01-05'),
+      '2026-01-05',
+      [],
+      '2026-01-04',
+      null,
+    ),
+    null,
+  );
+});
+
+// ----- Palabras de la comparación -----
+
+test('los presets de días nombran los días del preset', () => {
+  assert.deepEqual(comparisonWords(range('15d'), 11, false), {
+    kpi: 'vs. 15 días anteriores',
+    current: 'estos 15 días',
+    previous: 'en los 15 anteriores',
+  });
+  assert.deepEqual(comparisonWords(range('15d'), 11, true), {
+    kpi: 'vs. 15 días antes',
+    current: 'estos 15 días',
+    previous: 'en los 15 anteriores',
+  });
+  assert.equal(comparisonWords(range('7d'), 5, false).kpi, 'vs. 7 días anteriores');
+  assert.equal(comparisonWords(range('30d'), 22, false).kpi, 'vs. 30 días anteriores');
+  assert.equal(comparisonWords(range('30d'), 22, true).kpi, 'vs. 30 días antes');
+});
+
+test('hoy y ayer se comparan con el día hábil anterior', () => {
+  assert.deepEqual(comparisonWords(range('today'), 1, false), {
+    kpi: 'vs. el día hábil anterior',
+    current: 'hoy',
+    previous: 'el día hábil anterior',
+  });
+  assert.deepEqual(comparisonWords(range('yesterday'), 1, true), {
+    kpi: 'vs. el día hábil anterior',
+    current: 'ayer',
+    previous: 'el día hábil anterior',
+  });
+});
+
+test('un trimestre y un personalizado nombran sus días hábiles', () => {
+  assert.deepEqual(comparisonWords(range('quarter'), 48, false), {
+    kpi: 'vs. los 48 días hábiles anteriores',
+    current: 'en este trimestre',
+    previous: 'en los 48 días hábiles anteriores',
+  });
+  assert.equal(comparisonWords(range('quarter'), 48, true).kpi, 'vs. 48 días hábiles antes');
+  assert.deepEqual(comparisonWords(range('custom'), 3, false), {
+    kpi: 'vs. los 3 días hábiles anteriores',
+    current: 'en este período',
+    previous: 'en los 3 días hábiles anteriores',
+  });
+});
+
+test('con un solo día hábil el trimestre y el personalizado usan el singular', () => {
+  assert.deepEqual(comparisonWords(range('quarter'), 1, false), {
+    kpi: 'vs. el día hábil anterior',
+    current: 'en este trimestre',
+    previous: 'el día hábil anterior',
+  });
+  assert.deepEqual(comparisonWords(range('custom'), 1, true), {
+    kpi: 'vs. el día hábil anterior',
+    current: 'en este período',
+    previous: 'el día hábil anterior',
+  });
+});
+
+// ----- Diferencias -----
+
+test('la diferencia marca el sentido y usa el signo menos tipográfico', () => {
+  assert.deepEqual(delta(74, 65), { direction: 'up', text: '+9' });
+  assert.deepEqual(delta(31, 35), { direction: 'down', text: '\u22124' });
+  assert.deepEqual(delta(20, 20), { direction: 'equal', text: 'Sin cambio' });
+  assert.deepEqual(delta('74', '65'), { direction: 'up', text: '+9' });
+  assert.deepEqual(delta('31', '35'), { direction: 'down', text: '\u22124' });
+  assert.deepEqual(delta(null, undefined), { direction: 'equal', text: 'Sin cambio' });
+});
+
+// ----- Cursos con período anterior -----
+
+const courseRow = (course, totalAbsences, totalTardies = 0) => ({
+  course,
+  totalAbsences,
+  totalTardies,
+  justifiedAbsences: 0,
+  justifiedTardies: 0,
+});
+
+test('cada curso muestra su diferencia de faltas contra el período anterior', () => {
+  const rows = courseRows(
+    [
+      courseRow('10mo A', 13),
+      courseRow('2do BGU A', 10),
+      courseRow('1ro BGU A', 8),
+      courseRow('8vo B', 4),
+    ],
+    [
+      courseRow('10mo A', 8),
+      courseRow('2do BGU A', 12),
+      courseRow('1ro BGU A', 8),
+      courseRow('9no A', 5),
+    ],
+  );
+
+  assert.deepEqual(
+    rows.map((row) => [row.course, row.delta]),
+    [
+      ['10mo A', { direction: 'up', text: '+5' }],
+      ['2do BGU A', { direction: 'down', text: '\u22122' }],
+      ['1ro BGU A', { direction: 'equal', text: 'Sin cambio' }],
+      ['8vo B', { direction: 'up', text: '+4' }],
+    ],
+  );
+});
+
+test('sin período anterior las filas no llevan diferencia', () => {
+  const rows = courseRows([courseRow('10mo A', 13)], null);
+  assert.equal(rows[0].delta, null);
+  assert.equal(courseRows([courseRow('10mo A', 13)])[0].delta, null);
+});
+
+test('con período anterior el orden de las filas sigue siendo por faltas', () => {
+  const rows = courseRows(
+    [courseRow('8vo A', 11), courseRow('10mo A', 13), courseRow('9no A', 11)],
+    [courseRow('8vo A', 1), courseRow('10mo A', 1), courseRow('9no A', 1)],
+  );
+  assert.deepEqual(
+    rows.map((row) => row.course),
+    ['10mo A', '8vo A', '9no A'],
+  );
+});
+
+// ----- Duplicó -----
+
+const WORDS_15D = comparisonWords(range('15d'), 11, false);
+
+const doubledSummary = (byCourse, totals = {}) =>
+  summary({
+    totalAbsences: byCourse.reduce((sum, course) => sum + course.totalAbsences, 0),
+    totalTardies: byCourse.reduce((sum, course) => sum + course.totalTardies, 0),
+    byCourse,
+    ...totals,
+  });
+
+test('un curso que duplica sus atrasos produce su aviso', () => {
+  const items = doubledItems(
+    doubledSummary([courseRow('10mo A', 13, 6)]),
+    doubledSummary([courseRow('10mo A', 8, 3)]),
+    WORDS_15D,
+  );
+
+  assert.deepEqual(items, [
+    {
+      course: '10mo A',
+      type: 'AT',
+      current: 6,
+      previous: 3,
+      title: '10mo A duplicó sus atrasos',
+      detail: '6 atrasos estos 15 días; 3 en los 15 anteriores',
+    },
+  ]);
+});
+
+test('sin llegar al doble no hay aviso, y no hay mínimo de faltas', () => {
+  assert.deepEqual(
+    doubledItems(
+      doubledSummary([courseRow('8vo A', 5)]),
+      doubledSummary([courseRow('8vo A', 3)]),
+      WORDS_15D,
+    ),
+    [],
+  );
+
+  const small = doubledItems(
+    doubledSummary([courseRow('9no A', 2)]),
+    doubledSummary([courseRow('9no A', 1)]),
+    WORDS_15D,
+  );
+  assert.deepEqual(
+    small.map((item) => [item.course, item.type, item.title, item.detail]),
+    [['9no A', 'F', '9no A duplicó sus faltas', '2 faltas estos 15 días; 1 en los 15 anteriores']],
+  );
+});
+
+test('subir desde cero no dice "duplicó" y cuenta el singular', () => {
+  const items = doubledItems(
+    doubledSummary([courseRow('3ro BGU B', 0, 2), courseRow('9no A', 1), courseRow('8vo A', 3)]),
+    doubledSummary([courseRow('3ro BGU B', 0, 0), courseRow('9no A', 0), courseRow('8vo A', 2)]),
+    WORDS_15D,
+  );
+
+  assert.deepEqual(
+    items.map((item) => [item.title, item.detail]),
+    [
+      ['3ro BGU B subió sus atrasos', '2 atrasos estos 15 días; ninguno en los 15 anteriores'],
+      ['9no A subió sus faltas', '1 falta estos 15 días; ninguno en los 15 anteriores'],
+    ],
+  );
+});
+
+test('un conteo que sigue en cero y un curso que duplica ambas cosas', () => {
+  assert.deepEqual(
+    doubledItems(
+      doubledSummary([courseRow('8vo B', 0, 0)]),
+      doubledSummary([courseRow('8vo B', 0, 0)]),
+      WORDS_15D,
+    ),
+    [],
+  );
+
+  const both = doubledItems(
+    doubledSummary([courseRow('10mo A', 6, 6)]),
+    doubledSummary([courseRow('10mo A', 3, 3)]),
+    WORDS_15D,
+  );
+  assert.deepEqual(
+    both.map((item) => [item.course, item.type]),
+    [
+      ['10mo A', 'F'],
+      ['10mo A', 'AT'],
+    ],
+  );
+});
+
+test('los avisos van por cantidad actual, luego nombre y luego faltas antes que atrasos', () => {
+  const items = doubledItems(
+    doubledSummary([courseRow('9no A', 4), courseRow('10mo A', 6, 6), courseRow('8vo B', 6)]),
+    doubledSummary([courseRow('9no A', 2), courseRow('10mo A', 3, 3), courseRow('8vo B', 2)]),
+    WORDS_15D,
+  );
+
+  assert.deepEqual(
+    items.map((item) => [item.course, item.type]),
+    [
+      ['10mo A', 'F'],
+      ['10mo A', 'AT'],
+      ['8vo B', 'F'],
+      ['9no A', 'F'],
+    ],
+  );
+});
+
+test('si el período anterior no tuvo ningún registro no hay avisos de duplicó', () => {
+  const items = doubledItems(
+    doubledSummary([courseRow('10mo A', 13, 6)]),
+    doubledSummary([courseRow('10mo A', 0, 0)]),
+    WORDS_15D,
+  );
+  assert.deepEqual(items, []);
+});
+
+test('no hay tope de avisos', () => {
+  const courses = Array.from({ length: 7 }, (_, index) => courseRow(`Curso ${index + 1}`, 4));
+  const before = courses.map((course) => courseRow(course.course, 2));
+  assert.equal(doubledItems(doubledSummary(courses), doubledSummary(before), WORDS_15D).length, 7);
+});
+
+// ----- Curso por nombre -----
+
+const filterCourse = (id, name) => ({
+  id,
+  name,
+  fullName: null,
+  section: null,
+  shift: 'Matutina',
+  isActive: true,
+});
+
+test('el id del curso sale del nombre exacto cuando hay uno solo', () => {
+  assert.equal(courseIdByName([filterCourse(7, '10mo A'), filterCourse(8, '8vo A')], '10mo A'), 7);
+  assert.equal(courseIdByName([filterCourse(7, '10mo A')], '10mo B'), null);
+  assert.equal(
+    courseIdByName([filterCourse(7, '10mo A'), filterCourse(9, '10mo A')], '10mo A'),
+    null,
+  );
+});
+
+// ----- Faltas sin justificar de hace más de 3 días -----
+
+const absence = (enrollmentId, studentName, course, date) => ({
+  id: `${enrollmentId}-${date}`,
+  enrollmentId,
+  date,
+  type: 'F',
+  notes: null,
+  photoSource: null,
+  isJustified: false,
+  isActive: true,
+  studentName,
+  rosterNumber: null,
+  course,
+  academicYear: 'Año Lectivo 2026',
+  guardianPhone: null,
+  whatsappLink: null,
+});
+
+test('el corte de "más de 3 días" es hace cuatro días calendario', () => {
+  assert.equal(oldUnjustifiedCutoff('2026-12-15'), '2026-12-11');
+  assert.equal(oldUnjustifiedCutoff('2026-01-03'), '2025-12-30');
+});
+
+test('la fecha larga nombra el día, el mes y el año cuando es otro', () => {
+  assert.equal(longDate('2026-11-26', '2026-12-15'), '26 de noviembre');
+  assert.equal(longDate('2025-11-26', '2026-12-15'), '26 de noviembre de 2025');
+  assert.equal(longDate('2026-01-02', '2026-12-15'), '2 de enero');
+});
+
+test('el aviso cuenta las faltas y nombra la más antigua', () => {
+  const old = oldUnjustified(
+    [
+      absence(101, 'Kevin Naula', '10mo A', '2026-11-26'),
+      absence(102, 'Ana Ruiz', '8vo A', '2026-12-02'),
+      absence(101, 'Kevin Naula', '10mo A', '2026-12-01'),
+    ],
+    '2026-12-15',
+  );
+
+  assert.equal(old.total, 3);
+  assert.equal(old.oldest, '2026-11-26');
+  assert.equal(old.title, '3 faltas sin justificar de hace más de 3 días');
+  assert.equal(old.detail, 'La más antigua es del 26 de noviembre');
+});
+
+test('con una sola falta el aviso usa el singular', () => {
+  const old = oldUnjustified([absence(101, 'Kevin Naula', '10mo A', '2026-12-02')], '2026-12-15');
+  assert.equal(old.title, '1 falta sin justificar de hace más de 3 días');
+  assert.equal(old.detail, 'Es del 2 de diciembre');
+});
+
+test('una falta de otro año lleva el año', () => {
+  const old = oldUnjustified([absence(101, 'Kevin Naula', '10mo A', '2025-11-26')], '2026-12-15');
+  assert.equal(old.detail, 'Es del 26 de noviembre de 2025');
+});
+
+test('sin faltas no hay aviso', () => {
+  assert.deepEqual(oldUnjustified([], '2026-12-15'), {
+    total: 0,
+    oldest: null,
+    title: '',
+    detail: '',
+    students: [],
+  });
+});
+
+test('la lista agrupa por matrícula y ordena por la falta más antigua', () => {
+  const old = oldUnjustified(
+    [
+      absence(101, 'Kevin Naula', '10mo A', '2026-11-26'),
+      absence(101, 'Kevin Naula', '10mo A', '2026-11-27'),
+      absence(101, 'Kevin Naula', '10mo A', '2026-12-01'),
+      absence(102, 'Ana Ruiz', '8vo A', '2026-12-02'),
+    ],
+    '2026-12-15',
+  );
+
+  assert.deepEqual(
+    old.students.map((student) => [
+      student.enrollmentId,
+      student.studentName,
+      student.count,
+      student.detail,
+    ]),
+    [
+      [101, 'Kevin Naula', 3, '10mo A · 3 faltas · desde el 26 de noviembre'],
+      [102, 'Ana Ruiz', 1, '8vo A · 1 falta · desde el 2 de diciembre'],
+    ],
+  );
+});
+
+test('con la misma fecha antigua va primero quien tiene más faltas', () => {
+  const old = oldUnjustified(
+    [
+      absence(101, 'Ana Ruiz', '8vo A', '2026-11-26'),
+      absence(102, 'Kevin Naula', '10mo A', '2026-11-26'),
+      absence(102, 'Kevin Naula', '10mo A', '2026-11-27'),
+    ],
+    '2026-12-15',
+  );
+
+  assert.deepEqual(
+    old.students.map((student) => student.studentName),
+    ['Kevin Naula', 'Ana Ruiz'],
+  );
+});
+
+test('con la misma fecha y las mismas faltas se ordena por nombre', () => {
+  const old = oldUnjustified(
+    [
+      absence(101, 'Zoila Ruiz', '8vo A', '2026-11-26'),
+      absence(102, 'Kevin Naula', '10mo A', '2026-11-26'),
+    ],
+    '2026-12-15',
+  );
+
+  assert.deepEqual(
+    old.students.map((student) => student.studentName),
+    ['Kevin Naula', 'Zoila Ruiz'],
+  );
+});
+
+test('dos estudiantes con el mismo nombre siguen siendo filas aparte', () => {
+  const old = oldUnjustified(
+    [
+      absence(101, 'Kevin Naula', '10mo A', '2026-11-26'),
+      absence(102, 'Kevin Naula', '8vo A', '2026-11-27'),
+    ],
+    '2026-12-15',
+  );
+
+  assert.deepEqual(
+    old.students.map((student) => student.enrollmentId),
+    [101, 102],
+  );
+});
+
+test('la lista no tiene tope de estudiantes', () => {
+  const rows = Array.from({ length: 40 }, (_, index) =>
+    absence(200 + index, `Estudiante ${index + 1}`, '10mo A', '2026-11-26'),
+  );
+  assert.equal(oldUnjustified(rows, '2026-12-15').students.length, 40);
 });
