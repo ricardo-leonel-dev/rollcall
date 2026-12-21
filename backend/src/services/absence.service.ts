@@ -143,6 +143,8 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
     SELECT
       a.id, a.enrollment_id AS "enrollmentId", a.date::text AS date, a.type,
       a.notes, a.photo_source AS "photoSource", a.is_active AS "isActive",
+      a.notified_at AS "notifiedAt", a.notified_by_user_id AS "notifiedByUserId",
+      COALESCE(NULLIF(nu.full_name, ''), nu.username) AS "notifiedByName",
       e.name AS "studentName", rn.roster_position AS "rosterNumber",
       c.name AS course, al.name AS "academicYear",
       g.phone AS "guardianPhone", g.whatsapp_link AS "whatsappLink",
@@ -159,6 +161,7 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
     JOIN courses c           ON c.id = m.course_id
     JOIN academic_years al   ON al.id = m.academic_year_id
     LEFT JOIN guardians g    ON g.id = m.guardian_id
+    LEFT JOIN users nu       ON nu.id = a.notified_by_user_id AND nu.deleted_at IS NULL
     ${rosterNumberJoin('m.id')}
     WHERE ${conditions.join(' AND ')}
     ${justifiedFilter}
@@ -255,6 +258,10 @@ export async function createRange(institutionId: number, courseIds: number[] | n
           notes: data.notes ?? null,
           deletedAt: null as unknown as Date,
           isActive: true,
+          // The notice belonged to the deleted record: a restored absence
+          // comes back not notified.
+          notifiedAt: null,
+          notifiedByUserId: null,
           updatedAt: new Date(),
           createdByUserId,
         });
@@ -379,6 +386,88 @@ export async function update(institutionId: number, courseIds: number[] | null, 
     }
 
     return em.findOneOrFail(Absence, { where: { id } });
+  });
+}
+
+// The audit snapshot of the notice: it carries the enrollment on both sides
+// so the event shows in the audit listing of that enrollment.
+function notifiedSnapshot(a: Absence) {
+  return {
+    id: a.id,
+    enrollmentId: a.enrollmentId,
+    date: a.date,
+    notified: a.notifiedAt !== null,
+    notifiedAt: a.notifiedAt ? a.notifiedAt.toISOString() : null,
+    notifiedByUserId: a.notifiedByUserId ?? null,
+  };
+}
+
+// "Avisado por": the display name the codebase already uses for a user
+// (full_name, falling back to username). A user that was deleted reads null.
+async function notifiedByNameOf(em: EntityManager, userId: number | null): Promise<string | null> {
+  if (userId === null) return null;
+  const [row] = await em.query(
+    `SELECT COALESCE(NULLIF(full_name, ''), username) AS name FROM users WHERE id = $1 AND deleted_at IS NULL`,
+    [userId],
+  );
+  return row?.name ?? null;
+}
+
+export async function setNotified(
+  institutionId: number,
+  courseIds: number[] | null,
+  id: number,
+  notified: boolean,
+  actorUserId: number | null,
+): Promise<{ id: number; notified: boolean; notifiedAt: string | null; notifiedByUserId: number | null; notifiedByName: string | null }> {
+  // The state read, the write and the event share one transaction behind the
+  // enrollment lock: a failing event insert rolls the change back, and two
+  // concurrent toggles are serialized, so the no-op rule below holds.
+  return AppDataSource.transaction(async (em) => {
+    // Course scope first (a 404), then the enrollment lock and the absence;
+    // the withdrawal check runs under the enrollment lock, exactly like the
+    // delete.
+    const a = await lockRecordOfEnrollment(
+      em, Absence, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
+    if (!a) throw Object.assign(new Error('Ausencia no encontrada'), { status: 404 });
+
+    const wasNotified = a.notifiedAt !== null;
+    if (wasNotified === notified) {
+      // Nothing changes: the current state answers, who and when are kept and
+      // no event is written.
+      return {
+        id: a.id,
+        notified: wasNotified,
+        notifiedAt: a.notifiedAt ? a.notifiedAt.toISOString() : null,
+        notifiedByUserId: a.notifiedByUserId ?? null,
+        notifiedByName: await notifiedByNameOf(em, a.notifiedByUserId ?? null),
+      };
+    }
+
+    const before = notifiedSnapshot(a);
+    await em.update(Absence, { id }, notified
+      ? { notifiedAt: new Date(), notifiedByUserId: actorUserId }
+      : { notifiedAt: null, notifiedByUserId: null });
+    const updated = await em.findOneOrFail(Absence, { where: { id } });
+
+    await recordEvents(em, [{
+      institutionId,
+      eventType: 'AbsenceNotifiedChanged',
+      entityType: 'absence',
+      entityId: id,
+      actorUserId,
+      payload: { before, after: notifiedSnapshot(updated) },
+    }]);
+
+    return {
+      id: updated.id,
+      notified: updated.notifiedAt !== null,
+      notifiedAt: updated.notifiedAt ? updated.notifiedAt.toISOString() : null,
+      notifiedByUserId: updated.notifiedByUserId ?? null,
+      notifiedByName: await notifiedByNameOf(em, updated.notifiedByUserId ?? null),
+    };
   });
 }
 

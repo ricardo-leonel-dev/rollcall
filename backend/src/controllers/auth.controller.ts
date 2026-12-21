@@ -2,10 +2,16 @@ import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
 import * as authService from '../services/auth.service';
+import * as userPreferenceService from '../services/user-preference.service';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { createUpload, requireFile } from '../middleware/upload.middleware';
 import { clientInfo } from '../middleware/client-info';
 import { validate } from '../middleware/validate.middleware';
+import {
+  preferencesUpdateBody,
+  PreferencesUpdateBody,
+} from '../schemas/user-preference.schema';
+import { institutionMiddleware } from '../middleware/institution.middleware';
 import {
   avatarPresetBody,
   loginBody,
@@ -56,6 +62,36 @@ router.get('/me', authMiddleware, async (req, res) => {
   const user = await authService.getMe(req.user!.id);
   res.json(user);
 });
+
+// The UI preferences of the logged-in user: read and written by that user
+// only, so the id always comes from the verified JWT. /auth is mounted before
+// institutionMiddleware, so these routes run it themselves; there is no
+// requireInstitution, because a superadmin without a chosen institution may
+// still read and save the register mode.
+const preferenceContext = (req: Parameters<typeof authMiddleware>[0]) => ({
+  institutionId: req.institutionId,
+  courseIds: req.courseIds ?? null,
+});
+
+router.get('/me/preferences', authMiddleware, institutionMiddleware, async (req, res) => {
+  res.json(await userPreferenceService.getPreferences(req.user!.id, preferenceContext(req)));
+});
+
+router.put(
+  '/me/preferences',
+  authMiddleware,
+  institutionMiddleware,
+  validate({ body: preferencesUpdateBody }),
+  async (req, res) => {
+    res.json(
+      await userPreferenceService.updatePreferences(
+        req.user!.id,
+        preferenceContext(req),
+        req.body as PreferencesUpdateBody,
+      ),
+    );
+  },
+);
 
 router.put('/me', authMiddleware, validate({ body: profileUpdateBody }), async (req, res) => {
   const user = await authService.updateMe(req.user!.id, req.body as ProfileUpdateBody);

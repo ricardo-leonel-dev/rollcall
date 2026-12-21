@@ -7,6 +7,7 @@ export type DomainEventType =
   | 'AbsenceRecorded'
   | 'AbsenceUpdated'
   | 'AbsenceDeleted'
+  | 'AbsenceNotifiedChanged'
   | 'CitationCreated'
   | 'CitationUpdated'
   | 'CitationClosed'

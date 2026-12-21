@@ -59,6 +59,15 @@ export const absenceUpdate = z.object(
   { error: BODY_NOT_OBJECT },
 );
 
+const NOTIFIED_INVALID = 'notified debe ser true o false';
+
+// The toggle sends the state it wants, so a double click is harmless.
+export const absenceNotifiedBody = z.object(
+  { notified: z.boolean({ error: NOTIFIED_INVALID }) },
+  { error: BODY_NOT_OBJECT },
+);
+
 export type AbsenceListQuery = z.infer<typeof absenceListQuery>;
+export type AbsenceNotifiedBody = z.infer<typeof absenceNotifiedBody>;
 export type AbsenceCreate = z.infer<typeof absenceCreate>;
 export type AbsenceUpdate = z.infer<typeof absenceUpdate>;

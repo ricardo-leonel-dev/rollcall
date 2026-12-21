@@ -90,9 +90,11 @@ test('T10: migration 24 runs twice without error and seeds exactly one row per a
   assert.ok(absences, 'absences row missing');
   assert.equal(absences!.active, true);
   assert.equal(absences!.defaultTemplate, ABSENCES_DEFAULT);
+  // Migration 24 seeds the first four and never overwrites an existing row;
+  // migration 42 appends {{motivo}} to the live absences row (feature 78).
   assert.deepEqual(
     absences!.placeholders.map(p => p.key),
-    ['nombre', 'fecha', 'tipo', 'curso'],
+    ['nombre', 'fecha', 'tipo', 'curso', 'motivo'],
   );
   for (const ph of absences!.placeholders) {
     assert.equal(typeof ph.label, 'string');
