@@ -28,6 +28,24 @@ interface Rule {
   status: number;
 }
 
+/**
+ * Route handed to a handler: its own `fulfill` is the answer, so the call
+ * records the status that is actually sent instead of the rule's.
+ */
+const recordingStatus = (route: Route, call: { status: number }): Route =>
+  new Proxy(route, {
+    get(target, property) {
+      if (property === 'fulfill') {
+        return (options?: Parameters<Route['fulfill']>[0]): Promise<void> => {
+          call.status = options?.status ?? options?.response?.status() ?? 200;
+          return target.fulfill(options);
+        };
+      }
+      const value: unknown = Reflect.get(target, property);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
 export class MockApi {
   /** The user /api/auth/me and /api/auth/login answer with; loginAs() sets it. */
   user: MockUser = ADMIN;
@@ -39,6 +57,7 @@ export class MockApi {
     path: string;
     body: unknown;
     headers: Record<string, string>;
+    status: number;
   }[] = [];
 
   /**
@@ -67,7 +86,14 @@ export class MockApi {
       } catch {
         body = req.postData();
       }
-      this.calls.push({ method, path: url.pathname + url.search, body, headers: req.headers() });
+      const call = {
+        method,
+        path: url.pathname + url.search,
+        body,
+        headers: req.headers(),
+        status: 0,
+      };
+      this.calls.push(call);
 
       const rule = this.rules.find(
         (r) =>
@@ -79,6 +105,7 @@ export class MockApi {
       if (!rule) {
         const key = `${method} ${url.pathname}`;
         if (!this.tolerated.some((p) => p.test(key))) this.unhandled.push(key);
+        call.status = 501;
         return route.fulfill({
           status: 501,
           contentType: 'application/json',
@@ -87,9 +114,10 @@ export class MockApi {
       }
       const payload =
         typeof rule.handler === 'function'
-          ? await (rule.handler as (r: Route, u: URL) => unknown)(route, url)
+          ? await (rule.handler as (r: Route, u: URL) => unknown)(recordingStatus(route, call), url)
           : rule.handler;
       if (payload === undefined) return; // the handler answered the route itself
+      call.status = rule.status;
       return route.fulfill({
         status: rule.status,
         contentType: 'application/json',
