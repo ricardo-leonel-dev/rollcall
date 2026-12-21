@@ -473,11 +473,11 @@ test('an id that is not a positive integer is rejected before the record is touc
   await t.test('a valid id that does not exist keeps the 404 of today', async () => {
     const fx = await createFixture();
     const cases: Array<{ name: string; method: string; url: string; body: unknown; error: string }> = [
-      { name: 'academic year', method: 'PUT', url: '/api/academic-years/99999999', body: { name: 'X' }, error: 'Academic year not found' },
-      { name: 'course', method: 'PUT', url: '/api/courses/99999999', body: { name: 'X' }, error: 'Course not found' },
-      { name: 'course-academic-year', method: 'PUT', url: '/api/course-academic-year/99999999', body: { teacher: 'T' }, error: 'Assignment not found' },
+      { name: 'academic year', method: 'PUT', url: '/api/academic-years/99999999', body: { name: 'X' }, error: 'Año lectivo no encontrado' },
+      { name: 'course', method: 'PUT', url: '/api/courses/99999999', body: { name: 'X' }, error: 'Curso no encontrado' },
+      { name: 'course-academic-year', method: 'PUT', url: '/api/course-academic-year/99999999', body: { teacher: 'T' }, error: 'Asignación no encontrada' },
       { name: 'quarter', method: 'PUT', url: '/api/quarters/99999999', body: { description: 'X' }, error: 'Trimestre no encontrado' },
-      { name: 'institution', method: 'PUT', url: '/api/institutions/99999999', body: { name: uniqueName(TEST_INST_PREFIX) }, error: 'Institution not found' },
+      { name: 'institution', method: 'PUT', url: '/api/institutions/99999999', body: { name: uniqueName(TEST_INST_PREFIX) }, error: 'Institución no encontrada' },
     ];
     for (const c of cases) {
       const res = await request(fx, c.method, c.url, { body: c.body });
@@ -912,7 +912,7 @@ test('the academic_year_id filter of the quarter list is validated', async (t) =
     const fx = await createFixture();
     const res = await request(fx, 'GET', `/api/quarters?academic_year_id=${fx.otherAcademicYearId}`);
     assert.equal(res.status, 404);
-    assert.equal(res.body?.error, 'Academic year not found');
+    assert.equal(res.body?.error, 'Año lectivo no encontrado');
     assertNoIssues(res);
   });
 });
@@ -1336,7 +1336,7 @@ test('the institution logo upload validates its file', async (t) => {
 
     const res = await upload(fx, '/api/institutions/99999999/logo/upload', [{ field: 'logo', file: pngFile() }]);
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body?.error, 'Institution not found');
+    assert.equal(res.body?.error, 'Institución no encontrada');
 
     assert.deepEqual([...listLogos()].sort(), [...filesBeforeUpload].sort(), 'no new file was written');
   });

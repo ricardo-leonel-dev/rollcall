@@ -85,7 +85,7 @@ export async function lockEnrollmentForNewRecord(enrollmentId: number, em: Entit
     [enrollmentId],
   );
   if (!row || row.deleted_at !== null) {
-    throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+    throw Object.assign(new Error('Matrícula no encontrada'), { status: 404 });
   }
   await assertEnrollmentNotWithdrawn(enrollmentId, em);
 }

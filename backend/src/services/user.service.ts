@@ -141,7 +141,7 @@ export async function create(isActorSuperAdmin: boolean, targetInstitutionId: nu
     }
   } else {
     const institution = await AppDataSource.getRepository(Institution).findOne({ where: { id: targetInstitutionId } });
-    if (!institution) throw Object.assign(new Error('Institution not found'), { status: 404 });
+    if (!institution) throw Object.assign(new Error('Institución no encontrada'), { status: 404 });
   }
 
   // The hash is CPU work: it is computed before the transaction so it does
@@ -304,7 +304,7 @@ export async function setCourses(institutionId: number, userId: number, academic
   await findById(institutionId, userId);
 
   const year = await AppDataSource.getRepository(AcademicYear).findOne({ where: { id: academicYearId, institutionId } });
-  if (!year) throw Object.assign(new Error('Academic year not found'), { status: 404 });
+  if (!year) throw Object.assign(new Error('Año lectivo no encontrado'), { status: 404 });
 
   // The request may repeat a course: the set is what the endpoint stores, so
   // the repeated id is collapsed before the courses are looked up (a course
@@ -313,7 +313,7 @@ export async function setCourses(institutionId: number, userId: number, academic
   if (uniqueCourseIds.length) {
     const validCourses = await AppDataSource.getRepository(Course).find({ where: { id: In(uniqueCourseIds), institutionId } });
     if (validCourses.length !== uniqueCourseIds.length) {
-      throw Object.assign(new Error('One or more courses not found'), { status: 404 });
+      throw Object.assign(new Error('Uno o más cursos no encontrados'), { status: 404 });
     }
   }
 
@@ -332,7 +332,7 @@ export async function setCourses(institutionId: number, userId: number, academic
         [wanted, institutionId],
       );
       if (locked.length !== wanted.length) {
-        throw Object.assign(new Error('One or more courses not found'), { status: 404 });
+        throw Object.assign(new Error('Uno o más cursos no encontrados'), { status: 404 });
       }
     }
     const before = await courseIdsOf(em, userId, academicYearId);

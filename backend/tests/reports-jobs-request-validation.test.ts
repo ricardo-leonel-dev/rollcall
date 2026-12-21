@@ -1200,7 +1200,7 @@ test('the answers that depend on the database keep their shape', async (t) => {
 
     const res = await request('GET', `/api/audit-events?enrollment_id=${otherEnrollmentId}`, { token: fx.adminToken });
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'Enrollment not found');
+    assert.equal(res.body.error, 'Matrícula no encontrada');
     assertNoIssues(res);
   });
 

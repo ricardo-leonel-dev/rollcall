@@ -442,7 +442,7 @@ test('a course outside the scope of the caller is not found', async () => {
   );
 
   assert.equal(res.status, 404);
-  assert.deepEqual(res.json, { error: 'Course not found' });
+  assert.deepEqual(res.json, { error: 'Curso no encontrado' });
   assert.equal(receivedQueries.length, 0, 'excel-service received no request');
 });
 

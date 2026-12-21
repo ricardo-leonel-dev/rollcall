@@ -656,7 +656,7 @@ test('an upload enqueues only a course inside the scope of the caller', async (t
 
         assert.equal(res.status, uploadCase.status, JSON.stringify(res.body));
         if (uploadCase.status === 404) {
-          assert.equal(res.body.error, 'Course not found');
+          assert.equal(res.body.error, 'Curso no encontrado');
           assert.equal(voiceAdded.length + photoAdded.length, 0, 'no job was enqueued');
         } else {
           assert.ok(res.body.jobId, 'the answer names the job');

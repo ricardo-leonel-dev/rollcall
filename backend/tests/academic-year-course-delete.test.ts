@@ -844,7 +844,7 @@ test('writers of related data reject a deleted or being-deleted owner', async (t
       courseId: fx.courseId, academicYearId: fx.yearId,
     });
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'Course not found');
+    assert.equal(res.body.error, 'Curso no encontrado');
     const rows = await AppDataSource.query(
       `SELECT id FROM course_academic_years WHERE course_id = $1`, [fx.courseId],
     );
@@ -859,7 +859,7 @@ test('writers of related data reject a deleted or being-deleted owner', async (t
       courseId: fx.courseId, academicYearId: fx.yearId,
     });
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'Academic year not found');
+    assert.equal(res.body.error, 'Año lectivo no encontrado');
     const rows = await AppDataSource.query(
       `SELECT id FROM course_academic_years WHERE academic_year_id = $1`, [fx.yearId],
     );
@@ -879,7 +879,7 @@ test('writers of related data reject a deleted or being-deleted owner', async (t
       academicYearId: fx.yearId, courseIds: [fx.courseId],
     });
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'One or more courses not found');
+    assert.equal(res.body.error, 'Uno o más cursos no encontrados');
     const after = await AppDataSource.query(
       `SELECT id, user_id, course_id, academic_year_id FROM user_courses WHERE user_id = $1 ORDER BY id`,
       [fx.admin.id],
@@ -900,7 +900,7 @@ test('writers of related data reject a deleted or being-deleted owner', async (t
       academicYearId: fx.yearId, courseIds: [fx.courseId],
     });
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'Academic year not found');
+    assert.equal(res.body.error, 'Año lectivo no encontrado');
     const after = await AppDataSource.query(
       `SELECT id, user_id, course_id, academic_year_id FROM user_courses WHERE user_id = $1 ORDER BY id`,
       [fx.admin.id],
@@ -1111,14 +1111,14 @@ test('a superadmin deleting an unknown or deleted academic year or course gets 4
     const fx = await createFixture();
     const res = await ownerRequest('DELETE', '/api/academic-years/999999999', fx);
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'Academic year not found');
+    assert.equal(res.body.error, 'Año lectivo no encontrado');
   });
 
   await t.test('an unknown course', async () => {
     const fx = await createFixture();
     const res = await ownerRequest('DELETE', '/api/courses/999999999', fx);
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'Course not found');
+    assert.equal(res.body.error, 'Curso no encontrado');
   });
 
   await t.test('a deleted academic year', async () => {
@@ -1126,7 +1126,7 @@ test('a superadmin deleting an unknown or deleted academic year or course gets 4
     await AppDataSource.query(`UPDATE academic_years SET deleted_at = now() WHERE id = $1`, [fx.yearId]);
     const res = await ownerRequest('DELETE', `/api/academic-years/${fx.yearId}`, fx);
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'Academic year not found');
+    assert.equal(res.body.error, 'Año lectivo no encontrado');
   });
 
   await t.test('a deleted course', async () => {
@@ -1134,6 +1134,6 @@ test('a superadmin deleting an unknown or deleted academic year or course gets 4
     await AppDataSource.query(`UPDATE courses SET deleted_at = now() WHERE id = $1`, [fx.courseId]);
     const res = await ownerRequest('DELETE', `/api/courses/${fx.courseId}`, fx);
     assert.equal(res.status, 404, JSON.stringify(res.body));
-    assert.equal(res.body.error, 'Course not found');
+    assert.equal(res.body.error, 'Curso no encontrado');
   });
 });

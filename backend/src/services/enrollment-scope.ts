@@ -14,7 +14,7 @@ export async function assertEnrollmentInScope(
 ): Promise<Enrollment> {
   const enrollment = await em.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
   if (!enrollment || (courseIds !== null && !courseIds.includes(enrollment.courseId))) {
-    throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+    throw Object.assign(new Error('Matrícula no encontrada'), { status: 404 });
   }
   return enrollment;
 }

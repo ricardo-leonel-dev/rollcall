@@ -270,7 +270,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
       prepare: async () => 99999999,
       body: { notes: 'Tarde' },
       status: 404,
-      message: 'Absence not found',
+      message: 'Ausencia no encontrada',
     },
     {
       name: 'an absence of another institution',
@@ -304,7 +304,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
       },
       body: { notes: 'Tarde' },
       status: 404,
-      message: 'Absence not found',
+      message: 'Ausencia no encontrada',
     },
     {
       name: 'a deleted absence',
@@ -314,7 +314,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
       },
       body: { notes: 'Tarde' },
       status: 404,
-      message: 'Absence not found',
+      message: 'Ausencia no encontrada',
     },
     {
       name: 'the absence of a withdrawn enrollment',

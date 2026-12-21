@@ -492,13 +492,13 @@ test('an id that is not a positive integer is rejected before the record is touc
     const fx = await createFixture();
 
     const cases: Array<{ method: string; url: string; body?: unknown; error: string }> = [
-      { method: 'PUT', url: '/api/absences/99999999', body: { notes: 'Cambio' }, error: 'Absence not found' },
-      { method: 'DELETE', url: '/api/absences/99999999', error: 'Absence not found' },
-      { method: 'PUT', url: '/api/justifications/99999999', body: { reason: 'Cambio' }, error: 'Justification not found' },
-      { method: 'DELETE', url: '/api/justifications/99999999', error: 'Justification not found' },
-      { method: 'PUT', url: '/api/citations/99999999', body: { observations: 'Cambio' }, error: 'Citation not found' },
-      { method: 'PUT', url: '/api/citations/99999999/close', error: 'Citation not found' },
-      { method: 'DELETE', url: '/api/citations/99999999', error: 'Citation not found' },
+      { method: 'PUT', url: '/api/absences/99999999', body: { notes: 'Cambio' }, error: 'Ausencia no encontrada' },
+      { method: 'DELETE', url: '/api/absences/99999999', error: 'Ausencia no encontrada' },
+      { method: 'PUT', url: '/api/justifications/99999999', body: { reason: 'Cambio' }, error: 'Justificación no encontrada' },
+      { method: 'DELETE', url: '/api/justifications/99999999', error: 'Justificación no encontrada' },
+      { method: 'PUT', url: '/api/citations/99999999', body: { observations: 'Cambio' }, error: 'Citación no encontrada' },
+      { method: 'PUT', url: '/api/citations/99999999/close', error: 'Citación no encontrada' },
+      { method: 'DELETE', url: '/api/citations/99999999', error: 'Citación no encontrada' },
     ];
     for (const c of cases) {
       const res = await request(fx, c.method, c.url, { body: c.body });
@@ -1140,6 +1140,19 @@ test('an upload with one file keeps the answer of today', async () => {
     assert.equal(res.status, 201, url);
     assert.equal(res.body.length, 1, 'one attachment comes back');
     assert.ok(String(res.body[0].url).startsWith('/api/uploads/'), 'the attachment carries its url');
+  }
+});
+
+test('an attachment that does not exist answers 404 in Spanish', async () => {
+  const fx = await createFixture();
+
+  for (const url of [
+    `/api/justifications/${fx.justificationId}/attachments/99999999`,
+    `/api/citations/${fx.citationId}/attachments/99999999`,
+  ]) {
+    const res = await request(fx, 'DELETE', url);
+    assert.equal(res.status, 404, url);
+    assert.equal(res.body?.error, 'Adjunto no encontrado', url);
   }
 });
 

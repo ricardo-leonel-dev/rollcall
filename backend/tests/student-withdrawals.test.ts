@@ -1120,7 +1120,7 @@ test('R3: POST /api/student-withdrawals withdraws an enrollment', async (t) => {
             body: { enrollmentId, reasonId: fx.reasonA.id },
           });
           assert.equal(res.status, 404, `enrollment ${enrollmentId}`);
-          assert.equal(res.body.error, 'Enrollment not found');
+          assert.equal(res.body.error, 'Matrícula no encontrada');
         }
 
         assert.equal((await withdrawalsOf(fx.institution.id)).length, 0, 'no row was written');
@@ -1142,7 +1142,7 @@ test('R3: POST /api/student-withdrawals withdraws an enrollment', async (t) => {
           body: { enrollmentId: enrollment.id, reasonId: fx.reasonA.id },
         });
         assert.equal(res.status, 404);
-        assert.equal(res.body.error, 'Enrollment not found');
+        assert.equal(res.body.error, 'Matrícula no encontrada');
 
         assert.equal((await withdrawalsOf(fx.institution.id)).length, 0, 'no row was written');
       },
@@ -1983,7 +1983,7 @@ test('R8: GET /api/student-withdrawals/students/:studentId/history lists the his
             institutionId: fx.institution.id,
           });
           assert.equal(res.status, 404, `student ${id}`);
-          assert.equal(res.body.error, 'Student not found');
+          assert.equal(res.body.error, 'Estudiante no encontrado');
         }
       },
     },
@@ -2035,7 +2035,7 @@ test('R8: GET /api/student-withdrawals/students/:studentId/history lists the his
           institutionId: fx.institution.id,
         });
         assert.equal(res.status, 404);
-        assert.equal(res.body.error, 'Student not found');
+        assert.equal(res.body.error, 'Estudiante no encontrado');
       },
     },
   ];

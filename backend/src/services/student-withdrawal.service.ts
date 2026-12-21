@@ -174,9 +174,9 @@ export async function withdraw(
     [enrollmentId, institutionId],
   );
   const enrollment = enrollments[0];
-  if (!enrollment) throw notFound('Enrollment not found');
+  if (!enrollment) throw notFound('Matrícula no encontrada');
   if (courseIds !== null && !courseIds.includes(Number(enrollment.course_id))) {
-    throw notFound('Enrollment not found');
+    throw notFound('Matrícula no encontrada');
   }
 
   const [todayRow] = await AppDataSource.query(
@@ -217,7 +217,7 @@ export async function withdraw(
         `SELECT deleted_at FROM enrollments WHERE id = $1 FOR UPDATE`,
         [enrollmentId],
       );
-      if (!locked || locked.deleted_at !== null) throw notFound('Enrollment not found');
+      if (!locked || locked.deleted_at !== null) throw notFound('Matrícula no encontrada');
       const active = await em.query(
         `SELECT 1 FROM student_withdrawals WHERE enrollment_id = $1 AND reverted_at IS NULL LIMIT 1`,
         [enrollmentId],
@@ -456,7 +456,7 @@ export async function findStudentHistory(
     `SELECT 1 FROM students WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL`,
     [studentId, institutionId],
   );
-  if (!students.length) throw notFound('Student not found');
+  if (!students.length) throw notFound('Estudiante no encontrado');
 
   const params: unknown[] = [institutionId, studentId];
   const conditions = [...BASE_CONDITIONS, 'e.student_id = $2'];
@@ -466,7 +466,7 @@ export async function findStudentHistory(
       `SELECT 1 FROM enrollments WHERE student_id = $1 AND course_id = ANY($2) AND deleted_at IS NULL LIMIT 1`,
       [studentId, courseIds],
     );
-    if (!scoped.length) throw notFound('Student not found');
+    if (!scoped.length) throw notFound('Estudiante no encontrado');
     params.push(courseIds);
     conditions.push(`e.course_id = ANY($${params.length})`);
   }

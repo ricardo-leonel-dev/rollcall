@@ -45,7 +45,7 @@ async function assertEnrollmentInScope(
 ): Promise<Enrollment> {
   const enrollment = await em.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
   if (!enrollment || (courseIds !== null && !courseIds.includes(enrollment.courseId))) {
-    throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+    throw Object.assign(new Error('Matrícula no encontrada'), { status: 404 });
   }
   return enrollment;
 }
@@ -105,7 +105,7 @@ async function assertNoGuardianConflict(
 
 async function findOwned(institutionId: number, courseIds: number[] | null, id: number): Promise<Citation> {
   const c = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
-  if (!c) throw Object.assign(new Error('Citation not found'), { status: 404 });
+  if (!c) throw Object.assign(new Error('Citación no encontrada'), { status: 404 });
   if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, c.enrollmentId);
   return c;
 }
@@ -166,7 +166,7 @@ function citationChanged(before: CitationSnapshot, after: CitationSnapshot): boo
 
 export async function findRoster(institutionId: number, courseIds: number[] | null, courseId: number, academicYearId: number) {
   if (courseIds !== null && !courseIds.includes(courseId)) {
-    throw Object.assign(new Error('Course not found'), { status: 404 });
+    throw Object.assign(new Error('Curso no encontrado'), { status: 404 });
   }
   const sql = `${rosterNumberCte({
     institutionId: '$1',
@@ -299,7 +299,7 @@ export async function update(institutionId: number, courseIds: number[] | null, 
       em, Citation, { id, institutionId, deletedAt: IsNull() },
       (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
     );
-    if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+    if (!current) throw Object.assign(new Error('Citación no encontrada'), { status: 404 });
 
     if (current.guardianId === null) {
       throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede editarse'), { status: 400 });
@@ -360,7 +360,7 @@ export async function close(institutionId: number, courseIds: number[] | null, i
       em, Citation, { id, institutionId, deletedAt: IsNull() },
       (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
     );
-    if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+    if (!current) throw Object.assign(new Error('Citación no encontrada'), { status: 404 });
 
     if (current.status === 'closed') {
       throw Object.assign(new Error('La citación ya está cerrada'), { status: 409 });
@@ -402,7 +402,7 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
       em, Citation, { id, institutionId, deletedAt: IsNull() },
       (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
     );
-    if (!current) throw Object.assign(new Error('Citation not found'), { status: 404 });
+    if (!current) throw Object.assign(new Error('Citación no encontrada'), { status: 404 });
 
     const before = await citationState(em, id);
 
@@ -446,7 +446,7 @@ export async function removeAttachment(institutionId: number, courseIds: number[
   const att = await AppDataSource.transaction(async (em) => {
     await assertEnrollmentNotWithdrawn(c.enrollmentId, em);
     const found = await em.findOne(CitationAttachment, { where: { id: attachmentId, citationId } });
-    if (!found) throw Object.assign(new Error('Attachment not found'), { status: 404 });
+    if (!found) throw Object.assign(new Error('Adjunto no encontrado'), { status: 404 });
     await em.remove(found);
     return found;
   });

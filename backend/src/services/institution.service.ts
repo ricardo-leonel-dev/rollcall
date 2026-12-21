@@ -65,7 +65,7 @@ export async function findAll(): Promise<InstitutionWithStats[]> {
 
 export async function findById(id: number) {
   const inst = await repo().findOne({ where: { id } });
-  if (!inst) throw Object.assign(new Error('Institution not found'), { status: 404 });
+  if (!inst) throw Object.assign(new Error('Institución no encontrada'), { status: 404 });
   return inst;
 }
 

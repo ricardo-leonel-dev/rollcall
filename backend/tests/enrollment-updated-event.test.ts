@@ -348,7 +348,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
       target: async () => 99999999,
       body: () => ({ studentPhone: '0988888888' }),
       status: 404,
-      message: 'Enrollment not found',
+      message: 'Matrícula no encontrada',
     },
     {
       name: 'an enrollment of another institution',
@@ -361,14 +361,14 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
       },
       body: () => ({ studentPhone: '0988888888' }),
       status: 404,
-      message: 'Enrollment not found',
+      message: 'Matrícula no encontrada',
     },
     {
       name: 'a guardian that does not exist',
       target: async (fx) => fx.enrollmentId,
       body: () => ({ guardianId: 99999999 }),
       status: 404,
-      message: 'Guardian not found',
+      message: 'Representante no encontrado',
     },
     {
       name: 'a guardian of another institution',
@@ -378,7 +378,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
         return { guardianId: await createGuardian(otherInstitution) };
       },
       status: 404,
-      message: 'Guardian not found',
+      message: 'Representante no encontrado',
     },
     {
       name: 'the enrollment of a withdrawn student',
@@ -434,7 +434,7 @@ test('an enrollment outside the course scope of the caller is rejected and recor
   const res = await put(token, institutionId, enrollmentId, { studentPhone: '0988888888' });
   assert.equal(res.status, 404, JSON.stringify(res.body));
   assert.ok(
-    String(res.body?.error).includes('Enrollment not found'),
+    String(res.body?.error).includes('Matrícula no encontrada'),
     `the error message is the one of today (${res.body?.error})`,
   );
 

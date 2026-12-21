@@ -561,7 +561,7 @@ test('a rejected operation records no event', async (t) => {
         academicYearId: fx.yearId,
       }),
       status: 404,
-      message: 'Student not found',
+      message: 'Estudiante no encontrado',
     },
     {
       name: 'the creation of an enrollment in a course of another institution',
@@ -575,13 +575,13 @@ test('a rejected operation records no event', async (t) => {
         });
       },
       status: 404,
-      message: 'Course not found',
+      message: 'Curso no encontrado',
     },
     {
       name: 'the deletion of an enrollment that does not exist',
       run: async (fx) => del(fx.token, fx.institutionId, 99999999),
       status: 404,
-      message: 'Enrollment not found',
+      message: 'Matrícula no encontrada',
     },
     {
       name: 'the deletion of an enrollment of another institution',
@@ -594,7 +594,7 @@ test('a rejected operation records no event', async (t) => {
         return del(fx.token, fx.institutionId, otherEnrollment);
       },
       status: 404,
-      message: 'Enrollment not found',
+      message: 'Matrícula no encontrada',
     },
     {
       name: 'the deletion of the enrollment of a withdrawn student',

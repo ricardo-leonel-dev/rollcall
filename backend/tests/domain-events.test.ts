@@ -1679,7 +1679,7 @@ test('GET /api/audit-events answers the events of one enrollment', async (t) => 
 
         const res = await request('GET', `/api/audit-events?enrollment_id=${other.enrollment.id}`, { token, institutionId: fx.institution.id });
         assert.equal(res.status, 404);
-        assert.equal(res.body.error, 'Enrollment not found');
+        assert.equal(res.body.error, 'Matrícula no encontrada');
       },
     },
     {
@@ -1691,7 +1691,7 @@ test('GET /api/audit-events answers the events of one enrollment', async (t) => 
 
         const res = await request('GET', '/api/audit-events?enrollment_id=987654321', { token, institutionId: fx.institution.id });
         assert.equal(res.status, 404);
-        assert.equal(res.body.error, 'Enrollment not found');
+        assert.equal(res.body.error, 'Matrícula no encontrada');
       },
     },
     {
@@ -1722,7 +1722,7 @@ test('GET /api/audit-events answers the events of one enrollment', async (t) => 
 
         const outside = await request('GET', `/api/audit-events?enrollment_id=${other.enrollment.id}`, { token, institutionId: fx.institution.id });
         assert.equal(outside.status, 404, 'the enrollment of another course is not found');
-        assert.equal(outside.body.error, 'Enrollment not found');
+        assert.equal(outside.body.error, 'Matrícula no encontrada');
 
         const list = await request('GET', '/api/audit-events', { token, institutionId: fx.institution.id });
         assert.equal(list.status, 403, 'the listing without the filter stays institution-wide');

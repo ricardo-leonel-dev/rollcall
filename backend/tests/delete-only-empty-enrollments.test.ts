@@ -497,7 +497,7 @@ test('a withdrawal racing the delete of its enrollment never lands on a deleted 
       () => withdraw(fx, reasonId));
     assert.equal(deleted.status, 204, JSON.stringify(deleted.body));
     assert.equal(withdrawn.status, 404, JSON.stringify(withdrawn.body));
-    assert.equal(withdrawn.body.error, 'Enrollment not found');
+    assert.equal(withdrawn.body.error, 'Matrícula no encontrada');
     assert.deepEqual(await withdrawals(fx), [], 'no withdrawal on the deleted enrollment');
     assert.deepEqual(
       (await eventsOf(fx.institutionId)).map((e) => e.event_type), ['EnrollmentDeleted'],
@@ -521,7 +521,7 @@ test('a withdrawal racing the delete of its enrollment never lands on a deleted 
 
 test('an enrollment created while its student, course or academic year is deleted never stays alive under a deleted owner', async (t) => {
   const notFound: Record<string, string> = {
-    students: 'Student not found', courses: 'Course not found', academic_years: 'Academic year not found',
+    students: 'Estudiante no encontrado', courses: 'Curso no encontrado', academic_years: 'Año lectivo no encontrado',
   };
   for (const owner of owners) {
     // The new enrollment is of a student with no other one; the owner of the
@@ -636,8 +636,8 @@ async function importOverOwners(fx: Fixture): Promise<{ courseName: string; uplo
 
 test('a roster import racing the delete of its course or academic year neither deadlocks nor leaves an enrollment under a deleted owner', async (t) => {
   const cases = [
-    { name: 'the course', table: 'courses', id: (fx: Fixture) => fx.courseId, url: (fx: Fixture) => `/api/courses/${fx.courseId}`, notFound: 'Course not found', relatedMessage: 'El curso tiene datos relacionados (matrículas): no se puede borrar' },
-    { name: 'the academic year', table: 'academic_years', id: (fx: Fixture) => fx.yearId, url: (fx: Fixture) => `/api/academic-years/${fx.yearId}`, notFound: 'Academic year not found', relatedMessage: 'El año lectivo tiene datos relacionados (matrículas): no se puede borrar' },
+    { name: 'the course', table: 'courses', id: (fx: Fixture) => fx.courseId, url: (fx: Fixture) => `/api/courses/${fx.courseId}`, notFound: 'Curso no encontrado', relatedMessage: 'El curso tiene datos relacionados (matrículas): no se puede borrar' },
+    { name: 'the academic year', table: 'academic_years', id: (fx: Fixture) => fx.yearId, url: (fx: Fixture) => `/api/academic-years/${fx.yearId}`, notFound: 'Año lectivo no encontrado', relatedMessage: 'El año lectivo tiene datos relacionados (matrículas): no se puede borrar' },
   ];
   for (const owner of cases) {
     const hold = `SELECT 1 FROM ${owner.table} WHERE id = $1 FOR UPDATE`;

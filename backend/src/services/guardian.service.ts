@@ -34,7 +34,7 @@ export async function findAll(institutionId: number, search?: string) {
 
 export async function findById(institutionId: number, id: number) {
   const g = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
-  if (!g) throw Object.assign(new Error('Guardian not found'), { status: 404 });
+  if (!g) throw Object.assign(new Error('Representante no encontrado'), { status: 404 });
   return g;
 }
 

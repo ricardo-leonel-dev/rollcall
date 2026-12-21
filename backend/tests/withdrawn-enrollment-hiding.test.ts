@@ -2664,13 +2664,13 @@ test('the students of an institution can be filtered by academic year', async (t
           token: fx.token, institutionId: fx.institution.id,
         });
         assert.equal(foreign.status, 404);
-        assert.equal(foreign.body.error, 'Academic year not found');
+        assert.equal(foreign.body.error, 'Año lectivo no encontrado');
 
         const missing = await request('GET', '/api/students?academic_year_id=987654', {
           token: fx.token, institutionId: fx.institution.id,
         });
         assert.equal(missing.status, 404);
-        assert.equal(missing.body.error, 'Academic year not found');
+        assert.equal(missing.body.error, 'Año lectivo no encontrado');
       },
     },
     {
