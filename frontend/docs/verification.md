@@ -193,6 +193,39 @@ adding a new feature that introduces a new endpoint, extend the `mockApi`
 function in the same file — don't let the smoke fall back to an empty
 `{}` for a new endpoint without thinking about it.
 
+## Before running the full checks
+
+The full unit run, the build and Playwright each print hundreds of lines. Keep that output out of your
+context and run each full check **once**, at the end, after these steps:
+
+1. **Find the existing tests that pin what you are changing.** Before editing a template, a selector, a
+   visible text or a `data-testid`, search the tests for it instead of reading the spec files whole
+   (`e2e/mocked/dashboard.spec.ts` alone is over 100 kB):
+   ```bash
+   /bin/grep -rln "<selector|visible text|data-testid>" tests/ e2e/
+   /bin/grep -n "<selector|visible text>" e2e/mocked/<feature>.spec.ts | head -20
+   ```
+   Adapt those tests in the same change (stricter, never looser), then run them on their own first.
+2. **Run the files you touched on their own** before the full checks:
+   ```bash
+   scripts/harness.sh test tests/<file>.test.mjs [tests/<other>.test.mjs ...]   # one result line; log in progress/test_last.log
+   npx playwright test e2e/mocked/<feature>.spec.ts --project=mocked --reporter=line > progress/e2e_last.log 2>&1; echo "rc=$?"
+   ```
+3. **Never print a full run into your context.** Send it to a file and read only the summary and the
+   failing lines:
+   ```bash
+   node --test --test-reporter=dot tests/*.test.mjs > progress/test_last.log 2>&1; echo "rc=$?"
+   /bin/grep -nE "^# (tests|pass|fail)|not ok" progress/test_last.log | head -20
+   pnpm build > progress/build_last.log 2>&1; echo "rc=$?"
+   /bin/grep -nE "ERROR|<component-or-file-you-touched>" progress/build_last.log | head -20
+   npx playwright test --reporter=line > progress/e2e_last.log 2>&1; echo "rc=$?"
+   /bin/grep -nE "passed|failed|flaky|✘" progress/e2e_last.log | head -20
+   ```
+   To answer a later question about a run, grep its log; do not run the command again.
+4. **Read large files by parts.** Locate with `grep -n`, then read only that range (`sed -n '<from>,<to>p'`
+   or Read with offset/limit). Never read a large component, spec or log whole, and do not re-open a file
+   just to check an edit that already succeeded.
+
 ## Anti-patterns (do not do)
 
 - "I added the feature, it should work." → missing executable proof (at
