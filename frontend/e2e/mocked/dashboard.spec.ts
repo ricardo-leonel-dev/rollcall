@@ -364,30 +364,47 @@ const go = async (
   await loginAs(overrides);
   await page.goto('/inspectors/dashboard');
 };
+const queryOf = (path: string): URLSearchParams => new URL(path, 'http://localhost').searchParams;
 
-const nextDay = (date: string): string => {
-  const [year, month, day] = date.split('-').map(Number);
-  const next = new Date(year, month - 1, day + 1);
-  const monthText = String(next.getMonth() + 1).padStart(2, '0');
-  const dayText = String(next.getDate()).padStart(2, '0');
-  return `${next.getFullYear()}-${monthText}-${dayText}`;
-};
-
-// El resumen del período anterior termina el día antes de que empiece el rango
-// elegido: así se distingue del resumen del período, que empieza en esa fecha.
+// Cada comparación lee primero los días sin clases del rango que se está
+// viendo —el último resumen pedido antes de esa lectura— y después pide el
+// resumen del período anterior, que termina antes de ese rango. Un resumen que
+// sirve de rango comparado nunca es una comparación, así que la clasificación
+// no depende de que las fechas de los dos rangos sean contiguas.
 const summaryEntries = (api: MockApi): { path: string; previous: boolean }[] => {
-  const paths = api.calls
-    .filter((item) => item.path.startsWith('/api/dashboard/summary'))
-    .map((item) => item.path);
-  const starts = paths.map((path) =>
-    new URL(path, 'http://localhost').searchParams.get('date_from'),
-  );
+  const rows: { path: string; afterDays: boolean; compared: number }[] = [];
+  const comparedIndexes = new Set<number>();
+  let lastSummary = -1;
+  let compared = -1;
+  let afterDays = false;
 
-  return paths.map((path, index) => {
-    const to = new URL(path, 'http://localhost').searchParams.get('date_to');
-    const previous =
-      to !== null && starts.some((start, other) => other !== index && start === nextDay(to));
-    return { path, previous };
+  for (const call of api.calls) {
+    if (call.path.startsWith('/api/non-school-days')) {
+      compared = lastSummary;
+      comparedIndexes.add(compared);
+      afterDays = true;
+      continue;
+    }
+    if (!call.path.startsWith('/api/dashboard/summary')) continue;
+    rows.push({ path: call.path, afterDays, compared });
+    lastSummary = rows.length - 1;
+  }
+
+  return rows.map((row, index) => {
+    const url = new URL(row.path, 'http://localhost');
+    const to = url.searchParams.get('date_to');
+    const comparedFrom =
+      row.compared >= 0 ? queryOf(rows[row.compared].path).get('date_from') : null;
+    return {
+      path: row.path,
+      previous:
+        row.afterDays &&
+        !comparedIndexes.has(index) &&
+        comparedFrom !== null &&
+        to !== null &&
+        to < comparedFrom &&
+        !isBandQuery(url),
+    };
   });
 };
 
@@ -2063,6 +2080,28 @@ test.describe('dashboard — comparación: peticiones', () => {
     expect(params.get('date_from')).toBe('2026-11-16');
   });
 
+  test('con "Ayer" la comparación es el día hábil anterior y no el propio rango', async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockApi(api);
+    await go(page, loginAs);
+
+    await page.getByRole('button', { name: /Rango de fechas/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Ayer' }).click();
+
+    // La llamada principal del rango es la de ayer, no la de su comparación.
+    await expect.poll(() => summaryParams(api).get('date_from')).toBe('2026-12-14');
+    expect(summaryParams(api).get('date_to')).toBe('2026-12-14');
+
+    await expect.poll(() => previousPaths(api).length).toBe(2);
+    const previous = new URL(previousPaths(api).at(-1) ?? '', 'http://localhost').searchParams;
+    expect(previous.get('date_from')).toBe('2026-12-11');
+    expect(previous.get('date_to')).toBe('2026-12-13');
+    await expect(page.getByText('vs. el día hábil anterior')).toHaveCount(2);
+  });
+
   test('con el año completo no se pide ninguna comparación', async ({ page, api, loginAs }) => {
     mockApi(api);
     await go(page, loginAs);
@@ -2594,6 +2633,29 @@ test.describe('dashboard — lista de "Revisar"', () => {
       'false',
     );
     await expect(rows).toHaveCount(0);
+  });
+
+  test('cambiar de curso cierra la lista desplegada', async ({ page, api, loginAs }) => {
+    mockApi(api);
+    api.on('GET', /^\/api\/absences/, [...KEVIN_ABSENCES, ...ANA_ABSENCES]);
+    await go(page, loginAs);
+
+    const card = attentionCard(page);
+    await card.getByRole('button', { name: 'Revisar' }).click();
+    await expect(card.getByRole('button', { name: 'Ocultar' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(card.getByRole('link', { name: 'Justificar' })).toHaveCount(2);
+
+    await page.getByRole('button', { name: /Curso/ }).click();
+    await page.getByRole('menuitemradio', { name: '10mo A' }).click();
+
+    await expect(card.getByRole('button', { name: 'Revisar' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(card.getByRole('link', { name: 'Justificar' })).toHaveCount(0);
   });
 
   test('"Justificar" abre las justificaciones del curso y la matrícula del estudiante', async ({

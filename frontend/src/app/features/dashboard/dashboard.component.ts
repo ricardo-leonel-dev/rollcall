@@ -1401,6 +1401,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   pickCourse(id: number | null): void {
     if (this.courseId() === id) return;
     this.courseId.set(id);
+    // La lista desplegada describe las faltas de otro curso: se cierra con el cambio.
+    this.reviewOpen.set(false);
     void this.loadToday();
     void this.loadSummary();
     void this.loadComparison();

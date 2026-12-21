@@ -60,19 +60,22 @@ async function forceTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
 }
 
 const mockDashboard = (api: MockApi): void => {
-  api.on('GET', '/api/permissions/me', []).on('GET', /^\/api\/dashboard\/summary/, {
-    totalAbsences: 12,
-    totalTardies: 5,
-    justifiedCount: 4,
-    unjustifiedCount: 8,
-    justifiedPercent: 33,
-    topStudents: [],
-    byCourse: [{ course: '5° A', totalAbsences: 12, totalTardies: 5 }],
-    absencesByDay: [
-      { date: '2026-09-01', count: 3 },
-      { date: '2026-09-02', count: 9 },
-    ],
-  });
+  api
+    .on('GET', '/api/permissions/me', [])
+    .on('GET', /^\/api\/non-school-days/, [])
+    .on('GET', /^\/api\/dashboard\/summary/, {
+      totalAbsences: 12,
+      totalTardies: 5,
+      justifiedCount: 4,
+      unjustifiedCount: 8,
+      justifiedPercent: 33,
+      topStudents: [],
+      byCourse: [{ course: '5° A', totalAbsences: 12, totalTardies: 5 }],
+      absencesByDay: [
+        { date: '2026-09-01', count: 3 },
+        { date: '2026-09-02', count: 9 },
+      ],
+    });
 };
 
 const overflow = (page: Page) =>

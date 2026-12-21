@@ -9,19 +9,22 @@ test('login muestra el formulario @responsive', async ({ page }) => {
 
 test('admin ve el resumen del dashboard @responsive', async ({ page, api, loginAs }) => {
   // Feature data goes in the spec; shared defaults live in e2e/support/data.ts.
-  api.on('GET', '/api/permissions/me', []).on('GET', /^\/api\/dashboard\/summary/, {
-    totalAbsences: 12,
-    totalTardies: 5,
-    justifiedCount: 4,
-    unjustifiedCount: 8,
-    justifiedPercent: 33,
-    topStudents: [],
-    byCourse: [{ course: '5° A', totalAbsences: 12, totalTardies: 5 }],
-    absencesByDay: [
-      { date: '2026-09-01', count: 3 },
-      { date: '2026-09-02', count: 9 },
-    ],
-  });
+  api
+    .on('GET', '/api/permissions/me', [])
+    .on('GET', /^\/api\/non-school-days/, [])
+    .on('GET', /^\/api\/dashboard\/summary/, {
+      totalAbsences: 12,
+      totalTardies: 5,
+      justifiedCount: 4,
+      unjustifiedCount: 8,
+      justifiedPercent: 33,
+      topStudents: [],
+      byCourse: [{ course: '5° A', totalAbsences: 12, totalTardies: 5 }],
+      absencesByDay: [
+        { date: '2026-09-01', count: 3 },
+        { date: '2026-09-02', count: 9 },
+      ],
+    });
   await loginAs();
   await page.goto('/inspectors/dashboard');
   await expect(page.getByText('12', { exact: true }).first()).toBeVisible();
