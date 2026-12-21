@@ -78,7 +78,7 @@ async function findOwnedAcademicYear(institutionId: number, academicYearId: numb
   const ay = await AppDataSource.getRepository(AcademicYear).findOne({
     where: { id: academicYearId, institutionId, deletedAt: IsNull() },
   });
-  if (!ay) throw Object.assign(new Error('Academic year not found'), { status: 404 });
+  if (!ay) throw Object.assign(new Error('Año lectivo no encontrado'), { status: 404 });
   return ay;
 }
 
@@ -177,7 +177,7 @@ const DEFAULT_QUARTER_NAMES = ['Primer Trimestre', 'Segundo Trimestre', 'Tercer 
 
 export async function seedQuarters(em: EntityManager, academicYearId: number): Promise<void> {
   const ay = await em.findOne(AcademicYear, { where: { id: academicYearId } });
-  if (!ay) throw Object.assign(new Error('Academic year not found'), { status: 404 });
+  if (!ay) throw Object.assign(new Error('Año lectivo no encontrado'), { status: 404 });
   const quarters = DEFAULT_QUARTER_NAMES.map((name, i) => em.create(Quarter, {
     academicYearId,
     institutionId: ay.institutionId,

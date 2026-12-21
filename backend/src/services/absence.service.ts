@@ -164,14 +164,14 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
 async function assertEnrollmentInScope(institutionId: number, courseIds: number[] | null, enrollmentId: number, em: EntityManager = AppDataSource.manager): Promise<Enrollment> {
   const enrollment = await em.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
   if (!enrollment || (courseIds !== null && !courseIds.includes(enrollment.courseId))) {
-    throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+    throw Object.assign(new Error('Matrícula no encontrada'), { status: 404 });
   }
   return enrollment;
 }
 
 export async function findById(institutionId: number, courseIds: number[] | null, id: number) {
   const a = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
-  if (!a) throw Object.assign(new Error('Absence not found'), { status: 404 });
+  if (!a) throw Object.assign(new Error('Ausencia no encontrada'), { status: 404 });
   if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, a.enrollmentId);
   return a;
 }
@@ -329,13 +329,13 @@ export async function update(institutionId: number, courseIds: number[] | null, 
     // an edit made by someone else in between instead of applying over it.
     const where = { id, institutionId, deletedAt: IsNull() };
     const seen = await em.findOne(Absence, { where });
-    if (!seen) throw Object.assign(new Error('Absence not found'), { status: 404 });
+    if (!seen) throw Object.assign(new Error('Ausencia no encontrada'), { status: 404 });
     // Course scope before the lock and the withdrawal check: a record outside
     // the caller's courses is a 404, whatever its enrollment's state.
     if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, seen.enrollmentId, em);
     await assertEnrollmentNotWithdrawn(seen.enrollmentId, em);
     const a = await em.findOne(Absence, { where });
-    if (!a) throw Object.assign(new Error('Absence not found'), { status: 404 });
+    if (!a) throw Object.assign(new Error('Ausencia no encontrada'), { status: 404 });
 
     const before = absenceSnapshot(a);
 
@@ -389,7 +389,7 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
       em, Absence, { id, institutionId, deletedAt: IsNull() },
       (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
     );
-    if (!a) throw Object.assign(new Error('Absence not found'), { status: 404 });
+    if (!a) throw Object.assign(new Error('Ausencia no encontrada'), { status: 404 });
 
     const before = absenceSnapshot(a);
 

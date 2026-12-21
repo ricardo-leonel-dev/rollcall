@@ -320,7 +320,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
       target: async () => 99999999,
       body: () => ({ reason: 'Cambiado' }),
       status: 404,
-      message: 'Justification not found',
+      message: 'Justificación no encontrada',
     },
     {
       name: 'a justification of another institution',
@@ -332,7 +332,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
       },
       body: () => ({ reason: 'Cambiado' }),
       status: 404,
-      message: 'Justification not found',
+      message: 'Justificación no encontrada',
     },
     {
       name: 'the justification of a withdrawn enrollment',
@@ -353,7 +353,7 @@ test('a rejected edit records no event and keeps its status code', async (t) => 
         return { absenceIds: [await insertAbsence(otherInstitution, otherEnrollment, '2026-03-04')] };
       },
       status: 404,
-      message: 'not found',
+      message: 'no encontrada',
     },
     {
       name: 'an absence of a different enrollment',

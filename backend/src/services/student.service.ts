@@ -26,7 +26,7 @@ async function assertStudentInScope(courseIds: number[] | null, studentId: numbe
     `SELECT 1 FROM enrollments WHERE student_id = $1 AND course_id = ANY($2) AND deleted_at IS NULL LIMIT 1`,
     [studentId, courseIds]
   );
-  if (!rows.length) throw Object.assign(new Error('Student not found'), { status: 404 });
+  if (!rows.length) throw Object.assign(new Error('Estudiante no encontrado'), { status: 404 });
 }
 
 export async function findAll(institutionId: number, courseIds: number[] | null, search?: string, academicYearId?: number) {
@@ -35,7 +35,7 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
       `SELECT 1 FROM academic_years WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL`,
       [academicYearId, institutionId],
     );
-    if (!years.length) throw Object.assign(new Error('Academic year not found'), { status: 404 });
+    if (!years.length) throw Object.assign(new Error('Año lectivo no encontrado'), { status: 404 });
   }
 
   const qb = repo().createQueryBuilder('s')
@@ -65,7 +65,7 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
 
 export async function findById(institutionId: number, courseIds: number[] | null, id: number) {
   const s = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
-  if (!s) throw Object.assign(new Error('Student not found'), { status: 404 });
+  if (!s) throw Object.assign(new Error('Estudiante no encontrado'), { status: 404 });
   await assertStudentInScope(courseIds, id);
   return s;
 }

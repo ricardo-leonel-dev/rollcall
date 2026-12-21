@@ -568,15 +568,15 @@ test('a malformed id in the path is refused before anything is read', async (t) 
 
   await t.test('a well formed id that does not exist keeps its 404', async () => {
     const cases: Array<[string, string, unknown, string]> = [
-      ['PUT', '/api/students/99999999', { name: 'X' }, 'Student not found'],
-      ['DELETE', '/api/students/99999999', undefined, 'Student not found'],
-      ['PUT', '/api/guardians/99999999', { name: 'X' }, 'Guardian not found'],
-      ['DELETE', '/api/guardians/99999999', undefined, 'Guardian not found'],
-      ['PUT', '/api/enrollments/99999999', { studentPhone: '0991234567' }, 'Enrollment not found'],
-      ['DELETE', '/api/enrollments/99999999', undefined, 'Enrollment not found'],
+      ['PUT', '/api/students/99999999', { name: 'X' }, 'Estudiante no encontrado'],
+      ['DELETE', '/api/students/99999999', undefined, 'Estudiante no encontrado'],
+      ['PUT', '/api/guardians/99999999', { name: 'X' }, 'Representante no encontrado'],
+      ['DELETE', '/api/guardians/99999999', undefined, 'Representante no encontrado'],
+      ['PUT', '/api/enrollments/99999999', { studentPhone: '0991234567' }, 'Matrícula no encontrada'],
+      ['DELETE', '/api/enrollments/99999999', undefined, 'Matrícula no encontrada'],
       ['PATCH', '/api/student-withdrawals/99999999', { statsVisibility: 'whole_year' }, 'Retiro no encontrado'],
       ['POST', '/api/student-withdrawals/99999999/revert', undefined, 'Retiro no encontrado'],
-      ['GET', '/api/student-withdrawals/students/99999999/history', undefined, 'Student not found'],
+      ['GET', '/api/student-withdrawals/students/99999999/history', undefined, 'Estudiante no encontrado'],
     ];
 
     for (const [method, urlPath, body, error] of cases) {
@@ -626,7 +626,7 @@ test('the student and guardian list filters are validated', async (t) => {
   await t.test('a well formed year that does not exist answers 404', async () => {
     const res = await request('GET', '/api/students?academic_year_id=987654', { token: fx.adminToken });
     assert.equal(res.status, 404);
-    assert.equal(res.body.error, 'Academic year not found');
+    assert.equal(res.body.error, 'Año lectivo no encontrado');
     assertNoIssues(res);
   });
 
@@ -1080,7 +1080,7 @@ test('the enrollment creation body is validated', async (t) => {
       body: { studentId: 99999999, courseId: fx.courseId, academicYearId: fx.yearId },
     });
     assert.equal(res.status, 404);
-    assert.equal(res.body.error, 'Student not found');
+    assert.equal(res.body.error, 'Estudiante no encontrado');
     assertNoIssues(res);
   });
 });
@@ -1776,24 +1776,24 @@ test('the answers of the services keep their text without issues', async (t) => 
   await t.test('a record that does not exist answers 404', async () => {
     const student = await newStudent('ESTUDIANTE');
 
-    assertAnswer(await request('PUT', '/api/students/99999999', { token: fx.adminToken, body: { name: 'X' } }), 404, 'Student not found');
-    assertAnswer(await request('DELETE', '/api/students/99999999', { token: fx.adminToken }), 404, 'Student not found');
-    assertAnswer(await request('PUT', '/api/guardians/99999999', { token: fx.adminToken, body: { name: 'X' } }), 404, 'Guardian not found');
-    assertAnswer(await request('DELETE', '/api/guardians/99999999', { token: fx.adminToken }), 404, 'Guardian not found');
-    assertAnswer(await request('PUT', '/api/enrollments/99999999', { token: fx.adminToken, body: { studentPhone: '0991234567' } }), 404, 'Enrollment not found');
-    assertAnswer(await request('DELETE', '/api/enrollments/99999999', { token: fx.adminToken }), 404, 'Enrollment not found');
-    assertAnswer(await request('GET', '/api/students?academic_year_id=987654', { token: fx.adminToken }), 404, 'Academic year not found');
+    assertAnswer(await request('PUT', '/api/students/99999999', { token: fx.adminToken, body: { name: 'X' } }), 404, 'Estudiante no encontrado');
+    assertAnswer(await request('DELETE', '/api/students/99999999', { token: fx.adminToken }), 404, 'Estudiante no encontrado');
+    assertAnswer(await request('PUT', '/api/guardians/99999999', { token: fx.adminToken, body: { name: 'X' } }), 404, 'Representante no encontrado');
+    assertAnswer(await request('DELETE', '/api/guardians/99999999', { token: fx.adminToken }), 404, 'Representante no encontrado');
+    assertAnswer(await request('PUT', '/api/enrollments/99999999', { token: fx.adminToken, body: { studentPhone: '0991234567' } }), 404, 'Matrícula no encontrada');
+    assertAnswer(await request('DELETE', '/api/enrollments/99999999', { token: fx.adminToken }), 404, 'Matrícula no encontrada');
+    assertAnswer(await request('GET', '/api/students?academic_year_id=987654', { token: fx.adminToken }), 404, 'Año lectivo no encontrado');
     assertAnswer(await request('POST', '/api/enrollments', {
       token: fx.adminToken,
       body: { studentId: student, courseId: 99999999, academicYearId: fx.yearId },
-    }), 404, 'Course not found');
+    }), 404, 'Curso no encontrado');
     assertAnswer(await request('POST', '/api/enrollments', {
       token: fx.adminToken,
       body: { studentId: student, courseId: fx.courseId, academicYearId: 99999999 },
-    }), 404, 'Academic year not found');
+    }), 404, 'Año lectivo no encontrado');
     assertAnswer(await request('PATCH', '/api/student-withdrawals/99999999', { token: fx.adminToken, body: { statsVisibility: 'whole_year' } }), 404, 'Retiro no encontrado');
     assertAnswer(await request('POST', '/api/student-withdrawals/99999999/revert', { token: fx.adminToken }), 404, 'Retiro no encontrado');
-    assertAnswer(await request('GET', '/api/student-withdrawals/students/99999999/history', { token: fx.adminToken }), 404, 'Student not found');
+    assertAnswer(await request('GET', '/api/student-withdrawals/students/99999999/history', { token: fx.adminToken }), 404, 'Estudiante no encontrado');
   });
 
   await t.test('the withdrawal date and the reason keep their 400', async () => {

@@ -65,7 +65,7 @@
 3. **Error handling.** Centralized in `middleware/error.middleware.ts`.
    Throw errors, don't handle-and-respond inline in a service: the
    established pattern (52 call sites) is
-   `throw Object.assign(new Error('Student not found'), { status: 404 })`.
+   `throw Object.assign(new Error('Estudiante no encontrado'), { status: 404 })`.
    `errorMiddleware` also auto-maps raw Postgres errors it recognizes by
    message (`duplicate key`/`unique` → 409, `violates foreign key` → 409) —
    don't catch and re-wrap those yourself, let them propagate. Any `Error`

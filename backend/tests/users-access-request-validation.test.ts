@@ -1977,7 +1977,7 @@ test('the answers of the services keep their text without issues', async (t) => 
       },
     });
     assert.equal(res.status, 404);
-    assert.equal(res.body.error, 'Institution not found');
+    assert.equal(res.body.error, 'Institución no encontrada');
     assertNoIssues(res);
   });
 
@@ -1998,7 +1998,7 @@ test('the answers of the services keep their text without issues', async (t) => 
       body: { academicYearId: 99999999, courseIds: [] },
     });
     assert.equal(year.status, 404);
-    assert.equal(year.body.error, 'Academic year not found');
+    assert.equal(year.body.error, 'Año lectivo no encontrado');
     assertNoIssues(year);
 
     const course = await call('PUT', `/api/users/${target.id}/courses`, {
@@ -2006,7 +2006,7 @@ test('the answers of the services keep their text without issues', async (t) => 
       body: { academicYearId: fx.academicYearId, courseIds: [99999999] },
     });
     assert.equal(course.status, 404);
-    assert.equal(course.body.error, 'One or more courses not found');
+    assert.equal(course.body.error, 'Uno o más cursos no encontrados');
     assertNoIssues(course);
   });
 

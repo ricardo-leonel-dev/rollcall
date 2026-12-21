@@ -22,7 +22,7 @@ router.get('/excel', requirePermission('export','read'), validate({ query: expor
   if (req.courseIds) {
     const unauthorized = request.courseIds.filter(id => !req.courseIds!.includes(id));
     if (unauthorized.length > 0) {
-      res.status(404).json({ error: 'Course not found' });
+      res.status(404).json({ error: 'Curso no encontrado' });
       return;
     }
   }

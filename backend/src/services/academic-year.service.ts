@@ -18,7 +18,7 @@ export async function findAll(institutionId: number) {
 
 export async function findById(institutionId: number, id: number) {
   const ay = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
-  if (!ay) throw Object.assign(new Error('Academic year not found'), { status: 404 });
+  if (!ay) throw Object.assign(new Error('Año lectivo no encontrado'), { status: 404 });
   return ay;
 }
 

@@ -19,7 +19,7 @@ const attachmentUrl = (fileName: string) => `/api/uploads/justifications/${fileN
 async function assertEnrollmentInScope(institutionId: number, courseIds: number[] | null, enrollmentId: number): Promise<Enrollment> {
   const enrollment = await AppDataSource.getRepository(Enrollment).findOne({ where: { id: enrollmentId, institutionId } });
   if (!enrollment || (courseIds !== null && !courseIds.includes(enrollment.courseId))) {
-    throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+    throw Object.assign(new Error('Matrícula no encontrada'), { status: 404 });
   }
   return enrollment;
 }
@@ -146,7 +146,7 @@ export async function findAll(
 
 export async function findById(institutionId: number, courseIds: number[] | null, id: number) {
   const j = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
-  if (!j) throw Object.assign(new Error('Justification not found'), { status: 404 });
+  if (!j) throw Object.assign(new Error('Justificación no encontrada'), { status: 404 });
   if (courseIds !== null) await assertEnrollmentInScope(institutionId, courseIds, j.enrollmentId);
   return j;
 }
@@ -192,7 +192,7 @@ async function assertAbsencesLinkable(
 ): Promise<void> {
   for (const absId of absenceIds) {
     const abs = await em.getRepository(Absence).findOne({ where: { id: absId, institutionId, deletedAt: IsNull() } });
-    if (!abs) throw Object.assign(new Error(`Absence ${absId} not found`), { status: 404 });
+    if (!abs) throw Object.assign(new Error(`Ausencia ${absId} no encontrada`), { status: 404 });
     if (abs.enrollmentId !== enrollmentId) {
       throw Object.assign(new Error(`Absence ${absId} does not belong to this enrollment`), { status: 400 });
     }
@@ -259,7 +259,7 @@ export async function update(institutionId: number, courseIds: number[] | null, 
     // locks. A rejection throws, rolling the transaction back, so a rejected
     // edit leaves no trace.
     const current = await lockRecordOfEnrollment(em, Justification, { id, institutionId, deletedAt: IsNull() });
-    if (!current) throw Object.assign(new Error('Justification not found'), { status: 404 });
+    if (!current) throw Object.assign(new Error('Justificación no encontrada'), { status: 404 });
     if (data.absenceIds !== undefined) {
       await assertAbsencesLinkable(institutionId, current.enrollmentId, data.absenceIds, id, em);
     }
@@ -378,7 +378,7 @@ export async function removeAttachment(
   const att = await AppDataSource.transaction(async (em) => {
     await assertEnrollmentNotWithdrawn(j.enrollmentId, em);
     const found = await em.findOne(JustificationAttachment, { where: { id: attachmentId, justificationId } });
-    if (!found) throw Object.assign(new Error('Attachment not found'), { status: 404 });
+    if (!found) throw Object.assign(new Error('Adjunto no encontrado'), { status: 404 });
     await em.remove(found);
     return found;
   });

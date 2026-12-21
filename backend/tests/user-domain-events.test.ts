@@ -395,7 +395,7 @@ test('creating a user records one UserCreated event', async (t) => {
           body: { username: uniqueName(`${TEST_USER_PREFIX}created_`), password: PASSWORD, email: 'ana@correo.test', institutionId: 99999999 },
         }),
         status: 404,
-        message: 'Institution not found',
+        message: 'Institución no encontrada',
       },
       {
         name: 'a username that already exists',

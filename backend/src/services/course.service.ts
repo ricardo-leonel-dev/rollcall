@@ -15,10 +15,10 @@ export async function findAll(institutionId: number, courseIds: number[] | null)
 
 export async function findById(institutionId: number, courseIds: number[] | null, id: number) {
   if (courseIds !== null && !courseIds.includes(id)) {
-    throw Object.assign(new Error('Course not found'), { status: 404 });
+    throw Object.assign(new Error('Curso no encontrado'), { status: 404 });
   }
   const c = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
-  if (!c) throw Object.assign(new Error('Course not found'), { status: 404 });
+  if (!c) throw Object.assign(new Error('Curso no encontrado'), { status: 404 });
   return c;
 }
 

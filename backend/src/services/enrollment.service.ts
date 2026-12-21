@@ -55,9 +55,9 @@ async function softDeleteEnrollments(
 }
 
 const OWNERS = {
-  academicYear: { table: 'academic_years', column: 'academic_year_id', notFound: 'Academic year not found' },
-  course: { table: 'courses', column: 'course_id', notFound: 'Course not found' },
-  student: { table: 'students', column: 'student_id', notFound: 'Student not found' },
+  academicYear: { table: 'academic_years', column: 'academic_year_id', notFound: 'Año lectivo no encontrado' },
+  course: { table: 'courses', column: 'course_id', notFound: 'Curso no encontrado' },
+  student: { table: 'students', column: 'student_id', notFound: 'Estudiante no encontrado' },
 } as const;
 
 // Locks the row of an enrollment's owner (a student, a course, an academic
@@ -112,22 +112,22 @@ async function assertOwnership(institutionId: number, courseIds: number[] | null
 }, em: EntityManager = AppDataSource.manager) {
   if (data.studentId !== undefined) {
     const s = await em.getRepository(Student).findOne({ where: { id: data.studentId, institutionId } });
-    if (!s) throw Object.assign(new Error('Student not found'), { status: 404 });
+    if (!s) throw Object.assign(new Error('Estudiante no encontrado'), { status: 404 });
   }
   if (data.courseId !== undefined) {
     if (courseIds !== null && !courseIds.includes(data.courseId)) {
-      throw Object.assign(new Error('Course not found'), { status: 404 });
+      throw Object.assign(new Error('Curso no encontrado'), { status: 404 });
     }
     const c = await em.getRepository(Course).findOne({ where: { id: data.courseId, institutionId } });
-    if (!c) throw Object.assign(new Error('Course not found'), { status: 404 });
+    if (!c) throw Object.assign(new Error('Curso no encontrado'), { status: 404 });
   }
   if (data.academicYearId !== undefined) {
     const ay = await em.getRepository(AcademicYear).findOne({ where: { id: data.academicYearId, institutionId } });
-    if (!ay) throw Object.assign(new Error('Academic year not found'), { status: 404 });
+    if (!ay) throw Object.assign(new Error('Año lectivo no encontrado'), { status: 404 });
   }
   if (data.guardianId) {
     const g = await em.getRepository(Guardian).findOne({ where: { id: data.guardianId, institutionId } });
-    if (!g) throw Object.assign(new Error('Guardian not found'), { status: 404 });
+    if (!g) throw Object.assign(new Error('Representante no encontrado'), { status: 404 });
   }
 }
 
@@ -202,7 +202,7 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
 export async function findById(institutionId: number, courseIds: number[] | null, id: number) {
   const e = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
   if (!e || (courseIds !== null && !courseIds.includes(e.courseId))) {
-    throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+    throw Object.assign(new Error('Matrícula no encontrada'), { status: 404 });
   }
   return e;
 }
@@ -303,7 +303,7 @@ export async function update(institutionId: number, courseIds: number[] | null, 
       where: { id, institutionId, deletedAt: IsNull() },
       lock: { mode: 'pessimistic_write' },
     });
-    if (!current) throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+    if (!current) throw Object.assign(new Error('Matrícula no encontrada'), { status: 404 });
 
     // Checked under the row lock: a withdrawal committed before the lock is
     // seen here, so the edit and its event never land on a withdrawn
@@ -356,7 +356,7 @@ export async function remove(institutionId: number, courseIds: number[] | null, 
       where: { id, institutionId, deletedAt: IsNull() },
       lock: { mode: 'pessimistic_write' },
     });
-    if (!current) throw Object.assign(new Error('Enrollment not found'), { status: 404 });
+    if (!current) throw Object.assign(new Error('Matrícula no encontrada'), { status: 404 });
 
     // Checked under the row lock: a withdrawal committed before the lock is
     // seen here, so the delete and its event never land on a withdrawn

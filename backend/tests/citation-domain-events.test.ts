@@ -498,7 +498,7 @@ test('a rejected operation records no event and keeps its status code', async (t
         enrollmentId: 99999999, date: OTHER_DATE, time: OTHER_TIME, reasonIds: [fx.reasonIds[0]],
       }),
       status: 404,
-      message: 'Enrollment not found',
+      message: 'Matrícula no encontrada',
     },
     {
       name: 'the creation of a citation without reasons',
@@ -521,7 +521,7 @@ test('a rejected operation records no event and keeps its status code', async (t
       name: 'the editing of a citation that does not exist',
       run: (fx) => put(fx.token, fx.institutionId, 99999999, { observations: 'Otra cosa' }),
       status: 404,
-      message: 'Citation not found',
+      message: 'Citación no encontrada',
     },
     {
       name: 'the editing of a citation of another institution',
@@ -537,7 +537,7 @@ test('a rejected operation records no event and keeps its status code', async (t
       },
       run: (fx, targetId) => put(fx.token, fx.institutionId, targetId, { observations: 'Otra cosa' }),
       status: 404,
-      message: 'Citation not found',
+      message: 'Citación no encontrada',
     },
     {
       name: 'the editing of a citation with a reason that does not exist',
@@ -549,7 +549,7 @@ test('a rejected operation records no event and keeps its status code', async (t
       name: 'the closing of a citation that does not exist',
       run: (fx) => closeCitation(fx.token, fx.institutionId, 99999999),
       status: 404,
-      message: 'Citation not found',
+      message: 'Citación no encontrada',
     },
     {
       name: 'the closing of an already closed citation',
@@ -562,7 +562,7 @@ test('a rejected operation records no event and keeps its status code', async (t
       name: 'the deletion of a citation that does not exist',
       run: (fx) => del(fx.token, fx.institutionId, 99999999),
       status: 404,
-      message: 'Citation not found',
+      message: 'Citación no encontrada',
     },
     {
       name: 'the deletion of a citation of a withdrawn enrollment',

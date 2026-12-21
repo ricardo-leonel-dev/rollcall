@@ -28,7 +28,7 @@
 | Middleware file | `kebab-case.middleware.ts`, exports named function(s) | `institution.middleware.ts` |
 | Queue/Worker pair | `<domain>.queue.ts` defines `Queue` + job data type; `<domain>.worker.ts` defines the matching `Worker` | `voice-absence.queue.ts` / `voice-absence.worker.ts` |
 | Permission resource const | Single-letter `const R = '<resource>'` at the top of a controller, reused in every `requirePermission(R, action)` call — used in 12/20 controllers, typically ones with 2+ checks against the same resource | `const R = 'students'` |
-| Thrown HTTP error | `Object.assign(new Error('<message>'), { status: <code> })` | `throw Object.assign(new Error('Student not found'), { status: 404 })` |
+| Thrown HTTP error | `Object.assign(new Error('<message>'), { status: <code> })` | `throw Object.assign(new Error('Estudiante no encontrado'), { status: 404 })` |
 | Schema file | `src/schemas/<resource>.schema.ts`, exports the zod schemas and the types inferred from them | `withdrawal-reason.schema.ts` → `withdrawalReasonCreate`, `WithdrawalReasonCreate` |
 
 ## File Structure
@@ -184,8 +184,9 @@ A request that fails validation answers 400 with `{ error, issues }`, built by
   so the answer cannot go stale between the check and the delete.
   `enrollment.service` `create()` locks the owners `FOR SHARE`
   inside its transaction, always in the order academic year, course,
-  student, and answers the same 404 the owner check gives ('Academic year
-  not found', 'Course not found', 'Student not found') when one is deleted;
+  student, and answers the same 404 the owner check gives ('Año lectivo
+  no encontrado', 'Curso no encontrado', 'Estudiante no encontrado') when
+  one is deleted;
   a delete of the owner started after that waits for the new enrollment and
   then refuses the delete (the enrollment is related data). `FOR SHARE` keeps
   concurrent creations from waiting on each other while still blocking the
@@ -206,9 +207,9 @@ A request that fails validation answers 400 with `{ error, issues }`, built by
   with the student delete (which holds the student and waits for its
   enrollments).
 - A withdrawal (`student-withdrawal.service` `withdraw()`) locks its
-  enrollment `FOR UPDATE` inside its transaction, answers 404 'Enrollment
-  not found' when it is deleted by then, and looks up the active withdrawal
-  under that lock (409); the partial unique index on active withdrawals
+  enrollment `FOR UPDATE` inside its transaction, answers 404 'Matrícula
+  no encontrada' when it is deleted by then, and looks up the active
+  withdrawal under that lock (409); the partial unique index on active withdrawals
   stays as the backstop. Without the lock its insert would wait for a
   concurrent enrollment delete through the foreign key and then land on the
   soft-deleted row.

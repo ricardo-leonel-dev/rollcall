@@ -19,14 +19,14 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
 export async function findById(institutionId: number, courseIds: number[] | null, id: number) {
   const ca = await repo().findOne({ where: { id, institutionId, deletedAt: IsNull() } });
   if (!ca || (courseIds !== null && !courseIds.includes(ca.courseId))) {
-    throw Object.assign(new Error('Assignment not found'), { status: 404 });
+    throw Object.assign(new Error('Asignación no encontrada'), { status: 404 });
   }
   return ca;
 }
 
 export async function create(institutionId: number, courseIds: number[] | null, data: CourseAcademicYearCreate) {
   if (courseIds !== null && !courseIds.includes(data.courseId)) {
-    throw Object.assign(new Error('Course not found'), { status: 404 });
+    throw Object.assign(new Error('Curso no encontrado'), { status: 404 });
   }
   return AppDataSource.transaction(async (em) => {
     // The owners are locked (academic year first, then course) and read again
