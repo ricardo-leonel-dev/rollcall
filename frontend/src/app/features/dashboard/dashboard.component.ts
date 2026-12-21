@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatDialog } from '@angular/material/dialog';
@@ -41,14 +41,11 @@ import {
 } from '../../shared/utils/permission.util';
 import {
   alertStudents,
-  alertTitle,
-  chartBarLabel,
   chartDays,
   chartSummaryText,
   comparisonLookup,
   comparisonWords,
   contextSubtitle,
-  courseIdByName,
   courseRows,
   customRangeState,
   delta,
@@ -74,25 +71,21 @@ import {
   validateCustomRange,
 } from './dashboard-view';
 import type {
-  ChartDay,
   ComparisonWords,
   DashboardRange,
+  DashboardStudent,
   Delta,
   DoubledItem,
   OldUnjustified,
-  PendingStudent,
   PreviousPeriod,
   RangeMenuItem,
-  StripCell,
 } from './dashboard-view';
-
-type Student = DashboardSummary['topStudents'][number];
-
-interface StudentRow {
-  student: Student;
-  cells: StripCell[];
-  label: string;
-}
+import { DashboardAttentionComponent } from './dashboard-attention.component';
+import { DashboardCoursesComponent } from './dashboard-courses.component';
+import { DashboardPeriodComponent } from './dashboard-period.component';
+import { DashboardStudentsComponent } from './dashboard-students.component';
+import type { StudentRow } from './dashboard-students.component';
+import { DashboardTodayBandComponent } from './dashboard-today-band.component';
 
 const EMPTY_SUMMARY: DashboardSummary = {
   totalAbsences: 0,
@@ -110,7 +103,11 @@ const EMPTY_SUMMARY: DashboardSummary = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
-    RouterLink,
+    DashboardAttentionComponent,
+    DashboardCoursesComponent,
+    DashboardPeriodComponent,
+    DashboardStudentsComponent,
+    DashboardTodayBandComponent,
     MatDatepickerModule,
     MatDividerModule,
     MatFormFieldModule,
@@ -119,30 +116,13 @@ const EMPTY_SUMMARY: DashboardSummary = {
   ],
   styles: [
     `
-      .dash,
-      .card-title,
-      .alert-name,
-      .kpi-value,
-      .student-row {
+      .dash {
         color: var(--color-ink);
       }
       .dash-subtitle,
       .menu-heading,
-      .empty,
-      .alert-meta,
-      .kpi-label,
-      .kpi-sub,
-      .chart-axis,
-      .chart-label,
-      .chart-summary,
-      .legend,
-      .student-head,
-      .student-course,
-      .course-table th {
+      .empty {
         color: var(--color-muted);
-      }
-      .row-line {
-        border-top: 1px solid var(--color-line);
       }
       .pill-text {
         overflow: hidden;
@@ -155,312 +135,6 @@ const EMPTY_SUMMARY: DashboardSummary = {
       .dash-error {
         background: var(--color-err-bg);
         color: var(--color-err-ink);
-      }
-      .alert-icon {
-        background: var(--color-f-soft);
-        color: var(--color-f-ink);
-      }
-      .alert-icon .material-symbols-rounded,
-      .student-chevron {
-        font-size: 22px !important;
-      }
-      .chart-line {
-        border-top: 1px solid var(--color-line);
-      }
-      .chart-bar--week,
-      .chart-label--week {
-        border-left: 1px dashed var(--color-line);
-      }
-      .chart-seg--f {
-        background: var(--color-f);
-      }
-      .chart-seg--at {
-        background: var(--color-at);
-        border-radius: 4px 4px 0 0;
-      }
-      .chart-tip {
-        background: var(--color-ink);
-        color: var(--color-bg);
-      }
-      .legend-mark {
-        width: 12px;
-        height: 12px;
-        border-radius: 5px;
-      }
-      .strip-cell {
-        width: 20px;
-        height: 20px;
-        border-radius: 5px;
-      }
-      .legend-mark,
-      .strip-cell {
-        background: var(--color-fill);
-      }
-      .legend-mark--f,
-      .strip-cell--f,
-      .total-mark--f,
-      .course-bar-fill {
-        background: var(--color-f);
-      }
-      .legend-mark--at,
-      .strip-cell--at,
-      .total-mark--at {
-        background: var(--color-at);
-      }
-      .legend-mark--fj,
-      .strip-cell--fj {
-        box-shadow: inset 0 0 0 2px var(--color-f);
-      }
-      .legend-mark--atj,
-      .strip-cell--atj {
-        box-shadow: inset 0 0 0 2px var(--color-at);
-      }
-      .student-row,
-      .see-all {
-        font-family: inherit;
-      }
-      .student-row:hover {
-        background: var(--color-fill);
-      }
-      .total-mark {
-        width: 8px;
-        height: 8px;
-        border-radius: 2px;
-      }
-      .see-all {
-        color: var(--color-acc-ink);
-      }
-      .course-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 15px;
-      }
-      .course-table th {
-        padding: 0 12px 10px;
-        font-size: 13px;
-        font-weight: 600;
-        text-align: left;
-      }
-      .course-table td {
-        padding: 11px 12px;
-        font-variant-numeric: tabular-nums;
-      }
-      .course-table th:first-child,
-      .course-table td:first-child {
-        padding-left: 0;
-      }
-      .course-table th:last-child,
-      .course-table td:last-child {
-        padding-right: 0;
-      }
-      .course-number {
-        text-align: right;
-      }
-      .course-bar {
-        height: 8px;
-        border-radius: 4px;
-        background: var(--color-fill);
-        overflow: hidden;
-      }
-      .course-bar-fill {
-        display: block;
-        height: 100%;
-        border-radius: 4px;
-      }
-      .today-band {
-        display: flex;
-        flex-direction: column;
-        gap: 18px;
-        padding: 22px 20px;
-        border-radius: 24px;
-        background: var(--color-acc-soft);
-        color: var(--color-ink);
-      }
-      .today-band__top {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
-      .today-band__text {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 6px;
-        min-width: 0;
-      }
-      .today-band__date {
-        font-size: 15px;
-        line-height: 1.4;
-        color: var(--color-acc-ink);
-      }
-      .today-band__headline {
-        margin: 0;
-        font-size: 24px;
-        font-weight: 600;
-        line-height: 1.2;
-        letter-spacing: -0.02em;
-        color: var(--color-ink);
-      }
-      .today-band__message {
-        margin: 0;
-        font-size: 15px;
-        line-height: 1.5;
-        color: var(--color-ink);
-      }
-      .today-band__action {
-        width: 100%;
-      }
-      .today-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-      }
-      .today-chip {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 12px;
-        border-radius: 999px;
-        background: color-mix(in srgb, var(--color-acc) 12%, var(--color-acc-soft));
-        font-size: 14px;
-        white-space: nowrap;
-        color: var(--color-ink);
-      }
-      .today-chip__counts {
-        color: var(--color-acc-ink);
-      }
-      .kpi-delta-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: 10px;
-      }
-      .kpi-delta {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 14px;
-        font-weight: 500;
-        font-variant-numeric: tabular-nums;
-      }
-      .kpi-delta .material-symbols-rounded {
-        font-size: 18px !important;
-      }
-      .kpi-delta--up,
-      .course-delta--up {
-        color: var(--color-bad);
-      }
-      .kpi-delta--down,
-      .course-delta--down {
-        color: var(--color-good);
-      }
-      .kpi-delta--equal,
-      .course-delta--equal {
-        color: var(--color-muted);
-      }
-      .course-delta {
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-        font-variant-numeric: tabular-nums;
-      }
-      .course-delta .material-symbols-rounded {
-        font-size: 16px !important;
-      }
-      .attention-icon {
-        background: var(--color-acc-soft);
-        color: var(--color-acc);
-      }
-      .attention-icon .material-symbols-rounded {
-        font-size: 22px !important;
-      }
-      .attention-title {
-        color: var(--color-ink);
-        font-size: 16px;
-        font-weight: 600;
-      }
-      .attention-detail {
-        color: var(--color-muted);
-        font-size: 14px;
-        line-height: 1.45;
-      }
-      .attention-error {
-        color: var(--color-err-ink);
-        font-size: 14px;
-      }
-      .attention-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 14px;
-      }
-      .attention-action {
-        flex: none;
-      }
-      .review-list {
-        animation: review-fade 150ms ease-out;
-      }
-      @keyframes review-fade {
-        from {
-          opacity: 0;
-        }
-        to {
-          opacity: 1;
-        }
-      }
-      @media (max-width: 767px) {
-        .kpi-delta {
-          flex-basis: 100%;
-        }
-      }
-      @media (max-width: 399px) {
-        .attention-row {
-          display: grid;
-          grid-template-columns: 40px minmax(0, 1fr);
-          align-items: start;
-          gap: 10px 14px;
-        }
-        .attention-error {
-          grid-column: 1 / -1;
-        }
-        .attention-action {
-          grid-column: 2;
-          justify-self: start;
-        }
-        .review-list {
-          padding-left: 0;
-        }
-      }
-      @media (min-width: 400px) {
-        .review-list {
-          padding-left: 54px;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .review-list {
-          animation: none;
-        }
-      }
-      @media (min-width: 768px) {
-        .today-band {
-          padding: 28px 32px;
-        }
-        .today-band__top {
-          flex-direction: row;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 24px;
-        }
-        .today-band__headline {
-          font-size: 30px;
-        }
-        .today-band__action {
-          width: auto;
-          flex: none;
-        }
       }
     `,
   ],
@@ -603,49 +277,16 @@ const EMPTY_SUMMARY: DashboardSummary = {
         }
       </div>
 
-      <section
-        class="today-band"
-        aria-label="Hoy"
-        [attr.aria-busy]="todayLoading() ? 'true' : null"
-      >
-        <div class="today-band__top">
-          <div class="today-band__text">
-            <span class="today-band__date">{{ todayHeadingText() }}</span>
-            @if (todayLoading()) {
-              <p class="today-band__message">Cargando el día…</p>
-            } @else if (todayError()) {
-              <p class="today-band__message">No se pudo cargar el día de hoy.</p>
-              <button type="button" class="ds-btn ds-btn--soft" (click)="loadToday()">
-                Reintentar
-              </button>
-            } @else {
-              <p class="today-band__headline">{{ todayHeadlineText() }}</p>
-            }
-          </div>
-          @if (registerAllowed()) {
-            <a
-              class="ds-btn ds-btn--primary today-band__action"
-              routerLink="/inspectors/absences"
-              [queryParams]="registerParams()"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">add</span>
-              Registrar inasistencias
-            </a>
-          }
-        </div>
-
-        @if (!todayLoading() && !todayError() && todayChipList().length > 0) {
-          <ul class="today-chips">
-            @for (chip of todayChipList(); track chip.course) {
-              <li class="today-chip">
-                <span>{{ chip.course }}</span>
-                <span class="today-chip__counts" aria-hidden="true">{{ chip.counts }}</span>
-                <span class="sr-only">{{ chip.spoken }}</span>
-              </li>
-            }
-          </ul>
-        }
-      </section>
+      <app-dashboard-today-band
+        [loading]="todayLoading()"
+        [error]="todayError()"
+        [heading]="todayHeadingText()"
+        [headline]="todayHeadlineText()"
+        [chips]="todayChipList()"
+        [registerAllowed]="registerAllowed()"
+        [registerParams]="registerParams()"
+        (retry)="loadToday()"
+      />
 
       @if (loading()) {
         <div class="py-2" aria-busy="true">
@@ -662,475 +303,53 @@ const EMPTY_SUMMARY: DashboardSummary = {
         </section>
       } @else {
         <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-          <section class="ds-card p-[18px] md:px-7 md:py-6">
-            <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
-              <h2 class="card-title m-0 text-[17px] font-semibold md:text-lg">Para atender</h2>
-            </div>
+          <app-dashboard-attention
+            [alerts]="alerts()"
+            [items]="attentionItems()"
+            [old]="old()"
+            [oldError]="oldError()"
+            [doubled]="doubled()"
+            [canCite]="canCite()"
+            [citingId]="citingId()"
+            [reviewOpen]="reviewOpen()"
+            [canJustify]="canJustify()"
+            [courses]="courses()"
+            [courseId]="courseId()"
+            (cite)="cite($event)"
+            (retryOld)="loadOldUnjustified()"
+            (toggleReview)="toggleReview()"
+            (seeCourse)="seeCourse($event)"
+          />
 
-            @if (alerts().length > 0) {
-              <div class="mb-2 flex items-center gap-3.5">
-                <span
-                  class="alert-icon flex h-10 w-10 flex-none items-center justify-center rounded-xl"
-                >
-                  <span class="material-symbols-rounded" aria-hidden="true">person_alert</span>
-                </span>
-                <p class="alert-name m-0 text-base font-semibold leading-[1.35]">
-                  {{ alertTitle(alerts().length) }}
-                </p>
-              </div>
-            }
-
-            @if (attentionItems() > 0) {
-              <ul class="m-0 list-none p-0">
-                @for (student of alerts(); track $index) {
-                  <li class="row-line flex min-h-[44px] items-center gap-3.5 py-2.5">
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span class="alert-name text-[15px] font-medium">{{
-                        student.studentName
-                      }}</span>
-                      <span class="alert-meta text-sm"
-                        >{{ student.course }} · {{ student.totalAbsences }} faltas sin
-                        justificar</span
-                      >
-                    </span>
-                    @if (canCite()) {
-                      <button
-                        type="button"
-                        class="ds-btn ds-btn--soft flex-none"
-                        [disabled]="citingId() === student.enrollmentId"
-                        [attr.aria-busy]="citingId() === student.enrollmentId ? 'true' : null"
-                        (click)="cite(student)"
-                      >
-                        Citar
-                      </button>
-                    }
-                  </li>
-                }
-
-                @if (oldError()) {
-                  <li class="row-line attention-row py-4">
-                    <p class="attention-error m-0">
-                      No se pudieron cargar las faltas sin justificar.
-                    </p>
-                    <button
-                      type="button"
-                      class="ds-btn ds-btn--soft attention-action"
-                      (click)="loadOldUnjustified()"
-                    >
-                      Reintentar
-                    </button>
-                  </li>
-                } @else if (old(); as pending) {
-                  <li class="row-line py-4">
-                    <div class="attention-row">
-                      <span
-                        class="attention-icon flex h-10 w-10 flex-none items-center justify-center rounded-xl"
-                      >
-                        <span class="material-symbols-rounded" aria-hidden="true"
-                          >pending_actions</span
-                        >
-                      </span>
-                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span class="attention-title">{{ pending.title }}</span>
-                        <span class="attention-detail">{{ pending.detail }}</span>
-                      </span>
-                      <button
-                        type="button"
-                        class="ds-btn ds-btn--soft attention-action"
-                        [attr.aria-expanded]="reviewOpen()"
-                        aria-controls="dash-review-list"
-                        (click)="toggleReview()"
-                      >
-                        {{ reviewOpen() ? 'Ocultar' : 'Revisar' }}
-                      </button>
-                    </div>
-
-                    @if (reviewOpen()) {
-                      <ul id="dash-review-list" class="review-list m-0 mt-2 list-none p-0">
-                        @for (student of pending.students; track student.enrollmentId) {
-                          <li
-                            class="row-line flex min-h-[44px] flex-wrap items-center gap-3 py-2.5"
-                          >
-                            <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span class="alert-name text-[15px] font-medium">{{
-                                student.studentName
-                              }}</span>
-                              <span class="alert-meta text-sm">{{ student.detail }}</span>
-                            </span>
-                            @if (justifyParams(student); as params) {
-                              <a
-                                class="ds-btn ds-btn--soft flex-none"
-                                routerLink="/inspectors/justifications"
-                                [queryParams]="params"
-                              >
-                                Justificar
-                              </a>
-                            }
-                          </li>
-                        }
-                      </ul>
-                    }
-                  </li>
-                }
-
-                @for (item of doubled(); track $index) {
-                  <li class="row-line attention-row py-4">
-                    <span
-                      class="attention-icon flex h-10 w-10 flex-none items-center justify-center rounded-xl"
-                    >
-                      <span class="material-symbols-rounded" aria-hidden="true">trending_up</span>
-                    </span>
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span class="attention-title">{{ item.title }}</span>
-                      <span class="attention-detail">{{ item.detail }}</span>
-                    </span>
-                    @if (seeCourseId(item.course); as courseId) {
-                      <button
-                        type="button"
-                        class="ds-btn ds-btn--soft attention-action"
-                        (click)="seeCourse(courseId)"
-                      >
-                        Ver curso
-                      </button>
-                    }
-                  </li>
-                }
-              </ul>
-            } @else {
-              <p class="empty m-0 text-[15px] leading-[1.5]">
-                Nada pendiente: ningún estudiante tiene 5 o más faltas sin justificar en este
-                período.
-              </p>
-            }
-          </section>
-
-          <section class="ds-card p-[18px] md:px-7 md:py-6">
-            <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
-              <h2 class="card-title m-0 text-[17px] font-semibold md:text-lg">
-                {{ rangeLabelText() }}
-              </h2>
-            </div>
-
-            @if (customError() === 'incomplete') {
-              <p class="empty m-0 text-[15px] leading-[1.5]">
-                Elige la fecha Desde y Hasta para ver el período.
-              </p>
-            } @else {
-              <div class="mb-5 grid grid-cols-3 gap-4">
-                <div class="flex min-w-0 flex-col gap-1">
-                  <span class="ds-type-mark ds-type-mark--f">Faltas</span>
-                  <span class="kpi-delta-row">
-                    <span
-                      class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
-                      >{{ kpis().faltas }}</span
-                    >
-                    @if (faltasDelta(); as faltaDelta) {
-                      <span
-                        class="kpi-delta"
-                        [class.kpi-delta--up]="faltaDelta.direction === 'up'"
-                        [class.kpi-delta--down]="faltaDelta.direction === 'down'"
-                        [class.kpi-delta--equal]="faltaDelta.direction === 'equal'"
-                      >
-                        <span class="material-symbols-rounded" aria-hidden="true">{{
-                          kpiDeltaIcon(faltaDelta.direction)
-                        }}</span>
-                        <span class="kpi-delta__value">{{ faltaDelta.text }}</span>
-                      </span>
-                    }
-                  </span>
-                  @if (kpiWords(); as words) {
-                    <span class="kpi-sub text-[13px]">{{ words.kpi }}</span>
-                  }
-                </div>
-                <div class="flex min-w-0 flex-col gap-1">
-                  <span class="ds-type-mark ds-type-mark--at">Atrasos</span>
-                  <span class="kpi-delta-row">
-                    <span
-                      class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
-                      >{{ kpis().atrasos }}</span
-                    >
-                    @if (atrasosDelta(); as atrasoDelta) {
-                      <span
-                        class="kpi-delta"
-                        [class.kpi-delta--up]="atrasoDelta.direction === 'up'"
-                        [class.kpi-delta--down]="atrasoDelta.direction === 'down'"
-                        [class.kpi-delta--equal]="atrasoDelta.direction === 'equal'"
-                      >
-                        <span class="material-symbols-rounded" aria-hidden="true">{{
-                          kpiDeltaIcon(atrasoDelta.direction)
-                        }}</span>
-                        <span class="kpi-delta__value">{{ atrasoDelta.text }}</span>
-                      </span>
-                    }
-                  </span>
-                  @if (kpiWords(); as words) {
-                    <span class="kpi-sub text-[13px]">{{ words.kpi }}</span>
-                  }
-                </div>
-                <div class="flex min-w-0 flex-col gap-1">
-                  <span class="kpi-label text-sm">Justificadas</span>
-                  <span
-                    class="kpi-value text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums"
-                    >{{ justifiedValue() }}</span
-                  >
-                  <span class="kpi-sub text-[13px]">{{ justifiedDetail() }}</span>
-                </div>
-              </div>
-
-              @if (comparisonError()) {
-                <div class="mb-5 flex flex-wrap items-center gap-3">
-                  <p class="attention-error m-0">No se pudo comparar con el período anterior.</p>
-                  <button
-                    type="button"
-                    class="ds-btn ds-btn--soft flex-none"
-                    (click)="loadComparison()"
-                  >
-                    Reintentar
-                  </button>
-                </div>
-              }
-
-              @if (chartEmpty()) {
-                <p class="empty m-0 text-[15px] leading-[1.5]">
-                  Sin faltas ni atrasos en este período. Prueba con otro rango de fechas.
-                </p>
-              } @else {
-                <div
-                  class="grid grid-cols-[auto_1fr] gap-2"
-                  role="group"
-                  aria-label="Faltas y atrasos por día"
-                >
-                  <div
-                    class="chart-axis flex h-[200px] flex-col-reverse justify-between text-xs"
-                    aria-hidden="true"
-                  >
-                    @for (tick of yTicks(); track tick) {
-                      <span>{{ tick }}</span>
-                    }
-                  </div>
-                  <div class="min-w-0">
-                    <div class="relative h-[200px]">
-                      @for (tick of yTicks(); track tick; let index = $index) {
-                        <span
-                          class="chart-line absolute left-0 right-0"
-                          [style.bottom.%]="(index / 3) * 100"
-                        ></span>
-                      }
-                      <ul class="relative m-0 flex h-full list-none items-end p-0">
-                        @for (day of days(); track day.date) {
-                          <li
-                            class="h-full min-w-0 flex-1"
-                            [class.chart-bar--week]="day.weekStart"
-                            tabindex="0"
-                            [attr.aria-label]="barLabel(day)"
-                            (mouseenter)="activeDay.set(day.date)"
-                            (mouseleave)="activeDay.set(null)"
-                            (focus)="activeDay.set(day.date)"
-                            (blur)="activeDay.set(null)"
-                          >
-                            <span class="relative flex h-full flex-col justify-end">
-                              @if (activeDay() === day.date) {
-                                <span
-                                  class="chart-tip absolute bottom-full left-1/2 z-[2] -translate-x-1/2 rounded-lg px-2 py-1 text-[13px] whitespace-nowrap"
-                                  >{{ barLabel(day) }}</span
-                                >
-                              }
-                              <span
-                                class="chart-seg chart-seg--at mx-auto block w-full max-w-[28px]"
-                                [style.height.%]="segmentPercent(day.tardies)"
-                              ></span>
-                              <span
-                                class="chart-seg chart-seg--f mx-auto block w-full max-w-[28px]"
-                                [style.height.%]="segmentPercent(day.absences)"
-                              ></span>
-                            </span>
-                          </li>
-                        }
-                      </ul>
-                    </div>
-                    <ul class="m-0 flex list-none p-0 pt-1.5" aria-hidden="true">
-                      @for (day of days(); track day.date) {
-                        <li
-                          class="chart-label flex min-w-0 flex-1 flex-col items-center text-xs leading-[1.3]"
-                          [class.chart-label--week]="day.weekStart"
-                        >
-                          @if (day.labelled) {
-                            <span>{{ day.weekday }}</span>
-                            <span>{{ day.day }}</span>
-                          }
-                        </li>
-                      }
-                    </ul>
-                  </div>
-                </div>
-                <p class="chart-summary m-0 mt-3 text-[13px]">{{ chartSummary() }}</p>
-              }
-            }
-          </section>
+          <app-dashboard-period
+            [label]="rangeLabelText()"
+            [customError]="customError()"
+            [kpis]="kpis()"
+            [justifiedValue]="justifiedValue()"
+            [justifiedDetail]="justifiedDetail()"
+            [faltasDelta]="faltasDelta()"
+            [atrasosDelta]="atrasosDelta()"
+            [kpiWords]="kpiWords()"
+            [comparisonError]="comparisonError()"
+            [chartEmpty]="chartEmpty()"
+            [yTicks]="yTicks()"
+            [days]="days()"
+            [chartStep]="chartStep()"
+            [chartSummary]="chartSummary()"
+            (retryComparison)="loadComparison()"
+          />
         </div>
 
-        <section class="ds-card p-[18px] md:px-7 md:py-6">
-          <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
-            <h2 class="card-title m-0 text-[17px] font-semibold md:text-lg">
-              {{ isMobile() ? 'Más inasistencias' : 'Estudiantes con más inasistencias' }}
-            </h2>
-            <ul class="legend m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-sm">
-              <li class="inline-flex items-center gap-1.5">
-                <span class="legend-mark legend-mark--f"></span>Falta
-              </li>
-              <li class="inline-flex items-center gap-1.5">
-                <span class="legend-mark legend-mark--fj"></span>Falta justificada
-              </li>
-              <li class="inline-flex items-center gap-1.5">
-                <span class="legend-mark legend-mark--at"></span>Atraso
-              </li>
-              <li class="inline-flex items-center gap-1.5">
-                <span class="legend-mark legend-mark--atj"></span>Atraso justificado
-              </li>
-            </ul>
-          </div>
+        <app-dashboard-students
+          [rows]="visibleStudents()"
+          [total]="studentRows().length"
+          [days]="stripDayList()"
+          [mobile]="isMobile()"
+          (openStudent)="openStudent($event)"
+          (seeAll)="seeAll()"
+        />
 
-          @if (studentRows().length > 0) {
-            <div
-              class="student-head hidden text-[13px] font-semibold md:grid md:grid-cols-[minmax(0,1fr)_140px_232px_90px_40px] md:items-center md:gap-4 md:pb-2.5"
-            >
-              <span>Estudiante</span>
-              <span>Curso</span>
-              <span class="flex gap-1" aria-hidden="true">
-                @for (day of stripDayList(); track $index) {
-                  <span class="w-5 text-center tabular-nums">{{ dayNumber(day) }}</span>
-                }
-              </span>
-              <span class="text-right">Total</span>
-              <span></span>
-            </div>
-            <ul class="m-0 list-none p-0">
-              @for (row of visibleStudents(); track $index) {
-                <li>
-                  <button
-                    type="button"
-                    class="student-row row-line grid w-full min-h-[44px] cursor-pointer grid-cols-2 items-center gap-x-3 gap-y-1 border-0 bg-transparent py-2.5 text-left md:grid-cols-[minmax(0,1fr)_140px_232px_90px_40px] md:gap-4"
-                    (click)="openStudent(row.student)"
-                  >
-                    <span class="alert-name truncate text-[15px] font-medium">{{
-                      row.student.studentName
-                    }}</span>
-                    <span class="student-course text-right text-[15px] md:text-left">{{
-                      row.student.course
-                    }}</span>
-                    <span class="inline-flex gap-1" role="img" [attr.aria-label]="row.label">
-                      @for (cell of row.cells; track $index) {
-                        <span
-                          class="strip-cell"
-                          [class.strip-cell--f]="cell === 'F'"
-                          [class.strip-cell--at]="cell === 'AT'"
-                          [class.strip-cell--fj]="cell === 'FJ'"
-                          [class.strip-cell--atj]="cell === 'ATJ'"
-                        ></span>
-                      }
-                    </span>
-                    <span
-                      class="flex justify-end gap-3 text-sm tabular-nums"
-                      [attr.aria-label]="totalsLabel(row.student)"
-                    >
-                      <span class="inline-flex items-center gap-1.5" aria-hidden="true">
-                        <span class="total-mark total-mark--f"></span>
-                        {{ row.student.totalAbsences }}
-                      </span>
-                      <span class="inline-flex items-center gap-1.5" aria-hidden="true">
-                        <span class="total-mark total-mark--at"></span>
-                        {{ row.student.totalTardies }}
-                      </span>
-                    </span>
-                    <span
-                      class="material-symbols-rounded student-chevron hidden md:block md:justify-self-end"
-                      aria-hidden="true"
-                      >chevron_right</span
-                    >
-                  </button>
-                </li>
-              }
-            </ul>
-            @if (isMobile()) {
-              <button
-                type="button"
-                class="see-all flex min-h-[44px] cursor-pointer items-center border-0 bg-transparent p-0 text-[15px] font-semibold"
-                (click)="seeAll()"
-              >
-                Ver todo
-              </button>
-            }
-          } @else {
-            <p class="empty m-0 text-[15px] leading-[1.5]">
-              Ningún estudiante tiene faltas o atrasos sin justificar en este período.
-            </p>
-          }
-        </section>
-
-        <section class="ds-card p-[18px] md:px-7 md:py-6">
-          <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
-            <h2 class="card-title m-0 text-[17px] font-semibold md:text-lg">Cursos</h2>
-          </div>
-
-          @if (rows().length > 0) {
-            <table class="course-table">
-              <thead>
-                <tr>
-                  <th scope="col">Curso</th>
-                  <th scope="col">Faltas</th>
-                  <th scope="col" class="course-number">Atrasos</th>
-                  <th scope="col" class="course-number">Justificadas</th>
-                  @if (comparisonReady()) {
-                    <th scope="col" class="course-number">Faltas vs. período anterior</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of rows(); track row.course) {
-                  <tr>
-                    <td class="row-line font-medium">{{ row.course }}</td>
-                    <td class="row-line">
-                      <span class="flex items-center gap-2.5">
-                        <span class="course-bar w-20 md:w-[120px] max-[399px]:hidden">
-                          <span class="course-bar-fill" [style.width.%]="row.barPercent"></span>
-                        </span>
-                        <span>{{ row.totalAbsences }}</span>
-                      </span>
-                    </td>
-                    <td class="row-line course-number">{{ row.totalTardies }}</td>
-                    <td class="row-line course-number">
-                      {{ row.justifiedPercent === null ? '—' : row.justifiedPercent + ' %' }}
-                    </td>
-                    @if (comparisonReady()) {
-                      <td class="row-line course-number">
-                        @if (row.delta; as rowDelta) {
-                          @if (rowDelta.direction === 'equal') {
-                            <span class="course-delta course-delta--equal">igual</span>
-                          } @else {
-                            <span
-                              class="course-delta"
-                              [class.course-delta--up]="rowDelta.direction === 'up'"
-                              [class.course-delta--down]="rowDelta.direction === 'down'"
-                            >
-                              <span class="material-symbols-rounded" aria-hidden="true">{{
-                                courseDeltaIcon(rowDelta.direction)
-                              }}</span>
-                              <span class="course-delta__value">{{ rowDelta.text }}</span>
-                            </span>
-                          }
-                        }
-                      </td>
-                    }
-                  </tr>
-                }
-              </tbody>
-            </table>
-          } @else {
-            <p class="empty m-0 text-[15px] leading-[1.5]">
-              Sin registros en este período. Prueba con otro rango de fechas.
-            </p>
-          }
-        </section>
+        <app-dashboard-courses [rows]="rows()" [comparisonReady]="comparisonReady()" />
       }
     </div>
   `,
@@ -1169,7 +388,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly loadError = signal(false);
   readonly citeAllowed = signal(false);
   readonly citingId = signal<number | null>(null);
-  readonly activeDay = signal<string | null>(null);
   readonly customFrom = signal<Date | null>(null);
   readonly customTo = signal<Date | null>(null);
   readonly isMobile = signal(this.mobileQuery.matches);
@@ -1414,31 +632,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.coursePill()?.nativeElement.focus();
   }
 
-  seeCourseId(name: string): number | null {
-    const id = courseIdByName(this.courses(), name);
-    return id === null || id === this.courseId() ? null : id;
-  }
-
-  justifyParams(student: PendingStudent): { course: number; enrollmentId: number } | null {
-    if (!this.canJustify()) return null;
-    const course = courseIdByName(this.courses(), student.course);
-    return course === null ? null : { course, enrollmentId: student.enrollmentId };
-  }
-
   toggleReview(): void {
     this.reviewOpen.update((open) => !open);
-  }
-
-  kpiDeltaIcon(direction: Delta['direction']): string {
-    return direction === 'up'
-      ? 'trending_up'
-      : direction === 'down'
-        ? 'trending_down'
-        : 'trending_flat';
-  }
-
-  courseDeltaIcon(direction: Delta['direction']): string {
-    return direction === 'up' ? 'arrow_upward' : 'arrow_downward';
   }
 
   onCustomFrom(value: Date | null): void {
@@ -1653,7 +848,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     void this.loadOldUnjustified();
   }
 
-  async cite(student: Student): Promise<void> {
+  async cite(student: DashboardStudent): Promise<void> {
     const yearId = this.academicYearContext.selectedId();
     if (yearId === null || this.citingId() !== null) return;
 
@@ -1686,7 +881,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
   }
 
-  openStudent(student: Student): void {
+  openStudent(student: DashboardStudent): void {
     void this.router.navigate(['/absences'], {
       queryParams: { course: student.courseId, student: student.studentName },
     });
@@ -1701,25 +896,5 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.summary()?.absencesByDay ?? [],
       ),
     });
-  }
-
-  barLabel(day: ChartDay): string {
-    return chartBarLabel(day);
-  }
-
-  segmentPercent(value: number): number {
-    return (value / (this.chartStep() * 3)) * 100;
-  }
-
-  dayNumber(date: string): number {
-    return Number(date.slice(8));
-  }
-
-  totalsLabel(student: Student): string {
-    return `${student.totalAbsences} faltas sin justificar, ${student.totalTardies} atrasos sin justificar`;
-  }
-
-  alertTitle(count: number): string {
-    return alertTitle(count);
   }
 }

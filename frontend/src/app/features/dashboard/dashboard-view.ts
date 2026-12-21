@@ -50,6 +50,7 @@ export type StripCell = 'F' | 'AT' | 'FJ' | 'ATJ' | null;
 
 type Summary = DashboardSummary;
 type Student = Summary['topStudents'][number];
+export type DashboardStudent = Student;
 export type Breakdown = Student['breakdown'][number];
 
 const MONTHS_ES = [
