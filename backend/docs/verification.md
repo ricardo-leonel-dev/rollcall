@@ -33,9 +33,31 @@ check stays required because it is much faster than the suite.
 
 ```bash
 cd backend
-timeout 580 bash tests/run.sh
+timeout 900 bash tests/run.sh
 bash tests/run-institutions.sh   # institutions-stats.test.ts, not in run.sh
 ```
+
+#### Before running the full suite
+
+The full suite takes about 10 minutes and its log is large. Run it **once**, at the end, after these checks:
+
+1. **Find the existing tests that pin what you are changing.** Before editing an entity, a response shape, a
+   seeded catalog or a migration, search the tests for what asserts it, for example:
+   ```bash
+   /bin/grep -rln "Object.keys(res.body)\|deepEqual(Object.keys" tests/   # exact response key lists
+   /bin/grep -rln "message_template_actions\|placeholders" tests/          # message template catalog
+   /bin/grep -rln "<table_or_column_you_touch>" tests/
+   ```
+   Adapt those tests in the same change (stricter, never looser), then run them on their own first.
+2. **Run the files you touched on their own** before the full suite (see the targeted command, when configured).
+3. **Never print the suite's output into your context.** Send it to a file and read only the summary and
+   the failing lines:
+   ```bash
+   timeout 900 bash tests/run.sh > progress/test_last.log 2>&1; echo "rc=$?"
+   /bin/grep -E "^# (tests|pass|fail)" progress/test_last.log
+   /bin/grep -n "not ok" progress/test_last.log | head -20
+   ```
+   Read a failure with `sed -n '<from>,<to>p'` around its line, not with wide `tail`/`-A` dumps.
 
 Always wrap the suite in `timeout`: a failing `after` hook can leave
 `node --test` hanging indefinitely instead of exiting red.
