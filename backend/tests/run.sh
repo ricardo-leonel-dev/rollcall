@@ -32,6 +32,7 @@ rm -rf /tmp/test-build
   tests/justification-updated-event.test.ts \
   tests/justification-cascade-events.test.ts \
   tests/absence-update.test.ts \
+  tests/absence-justification-reason.test.ts \
   tests/attendance-request-validation.test.ts \
   tests/academic-catalog-request-validation.test.ts \
   tests/reports-jobs-request-validation.test.ts \
@@ -91,6 +92,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/justification-updated-event.test.js \
   /tmp/test-build/tests/justification-cascade-events.test.js \
   /tmp/test-build/tests/absence-update.test.js \
+  /tmp/test-build/tests/absence-justification-reason.test.js \
   /tmp/test-build/tests/attendance-request-validation.test.js \
   /tmp/test-build/tests/academic-catalog-request-validation.test.js \
   /tmp/test-build/tests/reports-jobs-request-validation.test.js \
