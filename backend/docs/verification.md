@@ -64,8 +64,24 @@ Always wrap the suite in `timeout`: a failing `after` hook can leave
 
 `tests/run.sh` compiles the tests to `/tmp/test-build` with `tsc`, then
 runs the compiled `.js` with Node's built-in `node --test` runner
-(`--test-concurrency=1`). It has no per-file flag: to run a single file,
-edit the lists in `tests/run.sh`.
+(`--test-concurrency=1`).
+
+To run only some test files, use the targeted command instead of the full
+suite — it compiles `src/app.ts` plus only those files with the same `tsc`
+flags, to its own `/tmp/test-build-files`, so it never clobbers a full-suite
+run:
+
+```bash
+bash tests/run-files.sh tests/absence-update.test.ts tests/user-preferences.test.ts
+scripts/harness.sh test tests/absence-update.test.ts tests/user-preferences.test.ts  # same, output in progress/test_last.log
+```
+
+It exits with node's exit code (non-zero when a test fails) and prints usage
+with exit code 2 when called with no arguments. A file still has to be listed
+in `tests/run.sh` to be part of the full suite.
+
+Unlike `tests/run.sh`, it sets `NODE_ENV=production` for the run, to silence
+TypeORM's SQL log. Pass paths relative to `backend/`, not absolute ones.
 
 The tests boot the **real** Express app (`tests/helpers/test-app.ts`) and
 the **real** `AppDataSource` against the **real** Postgres — `DATABASE_URL`
