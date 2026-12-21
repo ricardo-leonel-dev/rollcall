@@ -365,8 +365,12 @@ test('the answer of an edit keeps the shape of the absence', async () => {
 
   assert.deepEqual(Object.keys(res.body).sort(), [
     'createdAt', 'createdByUserId', 'date', 'deletedAt', 'enrollmentId', 'id',
-    'institutionId', 'isActive', 'notes', 'photoSource', 'type', 'updatedAt',
+    'institutionId', 'isActive', 'notes', 'notifiedAt', 'notifiedByUserId',
+    'photoSource', 'type', 'updatedAt',
   ], 'the answer carries the absence and nothing else');
+
+  assert.equal(res.body.notifiedAt, null, 'an absence that was never notified answers null');
+  assert.equal(res.body.notifiedByUserId, null);
 
   assert.equal(res.body.id, fx.absenceId);
   assert.equal(res.body.enrollmentId, fx.enrollmentId);

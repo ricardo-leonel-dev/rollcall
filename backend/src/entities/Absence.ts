@@ -27,6 +27,14 @@ export class Absence {
   @Column({ name: 'created_by_user_id', type: 'integer', nullable: true })
   createdByUserId!: number | null;
 
+  // "Avisado": when the guardian was notified and by whom. Notified means
+  // notifiedAt IS NOT NULL; unmarking clears both columns.
+  @Column({ name: 'notified_at', type: 'timestamptz', nullable: true })
+  notifiedAt!: Date | null;
+
+  @Column({ name: 'notified_by_user_id', type: 'integer', nullable: true })
+  notifiedByUserId!: number | null;
+
   @Column({ name: 'is_active', default: true })
   isActive!: boolean;
 

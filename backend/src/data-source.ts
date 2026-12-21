@@ -19,6 +19,7 @@ import { Institution } from './entities/Institution';
 import { UserCourse } from './entities/UserCourse';
 import { UserModule } from './entities/UserModule';
 import { UserMessageTemplate } from './entities/UserMessageTemplate';
+import { UserPreference } from './entities/UserPreference';
 import { MessageTemplateAction } from './entities/MessageTemplateAction';
 import { CitationReason } from './entities/CitationReason';
 import { WithdrawalReason } from './entities/WithdrawalReason';
@@ -64,6 +65,7 @@ export const AppDataSource = new DataSource({
     UserCourse,
     UserModule,
     UserMessageTemplate,
+    UserPreference,
     MessageTemplateAction,
     CitationReason,
     WithdrawalReason,
