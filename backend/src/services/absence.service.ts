@@ -146,7 +146,13 @@ export async function findAll(institutionId: number, courseIds: number[] | null,
       e.name AS "studentName", rn.roster_position AS "rosterNumber",
       c.name AS course, al.name AS "academicYear",
       g.phone AS "guardianPhone", g.whatsapp_link AS "whatsappLink",
-      EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id) AS "isJustified"
+      EXISTS (SELECT 1 FROM justification_absences ja WHERE ja.absence_id = a.id) AS "isJustified",
+      (SELECT j.reason
+         FROM justification_absences ja
+         JOIN justifications j ON j.id = ja.justification_id
+        WHERE ja.absence_id = a.id
+        ORDER BY j.id
+        LIMIT 1) AS "justificationReason"
     FROM absences a
     JOIN enrollments m       ON m.id = a.enrollment_id
     JOIN students e          ON e.id = m.student_id
