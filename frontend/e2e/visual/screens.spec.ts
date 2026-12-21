@@ -37,6 +37,7 @@ import {
 function mockEverything(api: MockApi): void {
   api
     .on('GET', /^\/api\/dashboard\/summary/, DASHBOARD_SUMMARY)
+    .on('GET', /^\/api\/non-school-days/, [])
     .on('GET', /^\/api\/enrollments/, ENROLLMENTS)
     .on('GET', /^\/api\/absences/, ABSENCES)
     .on('GET', /^\/api\/justifications/, JUSTIFICATIONS)
