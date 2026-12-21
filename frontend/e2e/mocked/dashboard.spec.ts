@@ -366,46 +366,54 @@ const go = async (
 };
 const queryOf = (path: string): URLSearchParams => new URL(path, 'http://localhost').searchParams;
 
-// Cada comparación lee primero los días sin clases del rango que se está
-// viendo —el último resumen pedido antes de esa lectura— y después pide el
-// resumen del período anterior, que termina antes de ese rango. Un resumen que
-// sirve de rango comparado nunca es una comparación, así que la clasificación
-// no depende de que las fechas de los dos rangos sean contiguas.
+// El rango comparado es el último resumen pedido antes de una lectura de días
+// sin clases; su comparación es el resumen que llega después de esa lectura,
+// termina antes del rango y no es la banda de hoy. Repetir una ruta que ya
+// respondió con error, sin una respuesta exitosa de esa misma ruta en medio,
+// es un Reintentar: hereda la clasificación de la petición que falló, así que
+// sigue siendo comparación contra el mismo rango.
 const summaryEntries = (api: MockApi): { path: string; previous: boolean }[] => {
-  const rows: { path: string; afterDays: boolean; compared: number }[] = [];
-  const comparedIndexes = new Set<number>();
-  let lastSummary = -1;
-  let compared = -1;
-  let afterDays = false;
+  const rows: { path: string; status: number; readAfter: boolean; retryOf: number }[] = [];
+  const failed = new Map<string, number>();
 
   for (const call of api.calls) {
     if (call.path.startsWith('/api/non-school-days')) {
-      compared = lastSummary;
-      comparedIndexes.add(compared);
-      afterDays = true;
+      if (rows.length > 0) rows[rows.length - 1].readAfter = true;
       continue;
     }
     if (!call.path.startsWith('/api/dashboard/summary')) continue;
-    rows.push({ path: call.path, afterDays, compared });
-    lastSummary = rows.length - 1;
+    rows.push({
+      path: call.path,
+      status: call.status,
+      readAfter: false,
+      retryOf: failed.get(call.path) ?? -1,
+    });
+    if (call.status >= 400) failed.set(call.path, rows.length - 1);
+    else if (call.status !== 0) failed.delete(call.path);
   }
 
-  return rows.map((row, index) => {
-    const url = new URL(row.path, 'http://localhost');
-    const to = url.searchParams.get('date_to');
-    const comparedFrom =
-      row.compared >= 0 ? queryOf(rows[row.compared].path).get('date_from') : null;
-    return {
-      path: row.path,
-      previous:
-        row.afterDays &&
-        !comparedIndexes.has(index) &&
-        comparedFrom !== null &&
-        to !== null &&
-        to < comparedFrom &&
-        !isBandQuery(url),
-    };
+  // La lectura que sigue a una petición que después se reintenta pertenece al
+  // reintento: no convierte en rango a la petición que falló.
+  const retried = new Set(rows.filter((row) => row.retryOf >= 0).map((row) => row.retryOf));
+
+  const entries: { path: string; previous: boolean }[] = [];
+  let range = -1;
+  rows.forEach((row, index) => {
+    const readAfter = row.readAfter && !retried.has(index);
+    let previous: boolean;
+    if (row.retryOf >= 0) {
+      previous = entries[row.retryOf].previous;
+    } else {
+      const url = new URL(row.path, 'http://localhost');
+      const to = url.searchParams.get('date_to');
+      const rangeFrom = range >= 0 ? queryOf(rows[range].path).get('date_from') : null;
+      previous =
+        !readAfter && rangeFrom !== null && to !== null && to < rangeFrom && !isBandQuery(url);
+    }
+    if (readAfter && !previous) range = index;
+    entries.push({ path: row.path, previous });
   });
+  return entries;
 };
 
 const previousPaths = (api: MockApi): string[] =>
@@ -1602,8 +1610,12 @@ test.describe('dashboard — banda Hoy: carga y error', () => {
     loginAs,
   }) => {
     mockApi(api);
+    let release = (): void => undefined;
+    const answered = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     api.on('GET', BAND_QUERY, async () => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await answered;
       return TODAY_SUMMARY;
     });
     await go(page, loginAs);
@@ -1614,6 +1626,7 @@ test.describe('dashboard — banda Hoy: carga y error', () => {
     await expect(registerLink(page)).toBeVisible();
     await expect(todayChips(page)).toHaveCount(0);
 
+    release();
     await expect(band.getByText('7 faltas y 5 atrasos en 4 cursos')).toBeVisible();
   });
 
@@ -2170,6 +2183,30 @@ test.describe('dashboard — comparación: peticiones', () => {
     await expect(page.getByText('+9', { exact: true })).toBeVisible();
     await expect(page.getByText('No se pudo comparar con el período anterior.')).toHaveCount(0);
     expect(nonSchoolCalls(api)).toHaveLength(daysBefore + 1);
+    expect(summaryCalls(api)).toHaveLength(summariesBefore);
+  });
+
+  test('si falla el resumen del período anterior, Reintentar lo repite y sigue siendo comparación', async ({
+    page,
+    api,
+    loginAs,
+    consoleErrors,
+  }) => {
+    consoleErrors.allow(/500 \(Internal Server Error\)/);
+    mockApi(api);
+    api.on('GET', PREVIOUS_QUERY, { message: 'caído' }, 500);
+    await go(page, loginAs);
+
+    await expect(page.getByText('No se pudo comparar con el período anterior.')).toBeVisible();
+    await expect.poll(() => previousPaths(api).length).toBe(1);
+
+    const summariesBefore = summaryCalls(api).length;
+    api.on('GET', PREVIOUS_QUERY, PREVIOUS_SUMMARY);
+
+    await periodSummaryCard(page).getByRole('button', { name: 'Reintentar' }).click();
+
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
+    await expect.poll(() => previousPaths(api).length).toBe(2);
     expect(summaryCalls(api)).toHaveLength(summariesBefore);
   });
 
