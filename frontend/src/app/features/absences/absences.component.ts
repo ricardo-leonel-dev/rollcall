@@ -56,6 +56,14 @@ import {
 import { AbsenceDialogComponent } from './absence-dialog.component';
 import { AbsenceSaveResultDialogComponent } from './absence-save-result-dialog.component';
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
+import {
+  SegmentedComponent,
+  type SegmentedOption,
+} from '../../shared/components/segmented/segmented.component';
+import { AbsenceRegisterSearchComponent } from './absence-register-search.component';
+import { UserPreferencesService } from '../../core/services/user-preferences.service';
+import type { AbsenceRegisterMode } from '../../core/models/index';
+import type { AbsenceSaveResponse } from './absence-register.util';
 
 interface VoiceLog {
   id: number;
@@ -70,12 +78,6 @@ interface VoiceLog {
   error_reason: string | null;
   processing_ms: number | null;
   created_at: string;
-}
-
-interface AbsenceSaveResponse {
-  created: number;
-  skipped: number;
-  skippedDetails: { date: string; existingType: 'F' | 'AT'; conflict: boolean }[];
 }
 
 interface PartitionedSkip {
@@ -117,6 +119,8 @@ interface StudentFilter {
     DatePipe,
     SlicePipe,
     ChapterHeaderComponent,
+    SegmentedComponent,
+    AbsenceRegisterSearchComponent,
   ],
   styles: [
     `
@@ -177,65 +181,74 @@ interface StudentFilter {
         background: var(--accent);
         transition: width 0.4s;
       }
-      .enroll-row {
+      .filter-bar[hidden] {
+        display: none !important;
+      }
+      .reg-roster {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-width: 760px;
+      }
+      .reg-course {
+        max-width: 320px;
+      }
+      .reg-roster-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 12px;
+      }
+      .reg-roster-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
         padding: 10px 16px;
-        border-bottom: 1px solid var(--border-soft);
-        transition: background 0.1s;
+        border-top: 1px solid var(--color-line);
       }
-      .enroll-row:hover {
-        background: var(--paper-deep);
+      .reg-roster-num {
+        width: 28px;
+        color: var(--color-muted);
+        font-variant-numeric: tabular-nums;
       }
-      .marked-today {
-        font-size: 11px;
-        color: #15803d;
-        display: flex;
-        align-items: center;
-        gap: 2px;
-        margin-right: 6px;
+      .reg-roster-name {
+        flex: 1;
+        min-width: 0;
+        font-size: 15px;
+        font-weight: 500;
       }
-      .manual-search {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 10px 5px 8px;
-        background: var(--paper);
-        border: 1px solid var(--border-soft);
-        border-radius: 10px;
-        transition:
-          border-color 0.15s,
-          box-shadow 0.15s;
+      .reg-btn {
+        height: 40px;
+        padding: 0 16px;
+        font-weight: 600;
       }
-      .manual-search:focus-within {
-        border-color: var(--accent);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+      .reg-btn:not(:disabled):hover {
+        filter: brightness(0.94);
       }
-      .manual-search input {
-        border: none;
-        outline: none;
-        background: transparent;
-        font-family: var(--font-sans);
-        font-size: 13px;
-        color: var(--ink-soft);
-        width: 150px;
-      }
-      .manual-search input::placeholder {
-        color: var(--muted);
-      }
-      .manual-search .ms-clear {
-        display: flex;
-        align-items: center;
-        cursor: pointer;
-        padding: 0;
-        background: none;
-        border: none;
-        color: var(--muted);
-        line-height: 1;
-      }
-      .manual-search .ms-clear:hover {
-        color: var(--ink-soft);
+      @media (max-width: 767px) {
+        :host ::ng-deep .reg-mode app-segmented,
+        :host ::ng-deep .reg-mode .ds-segmented {
+          display: flex;
+          flex: 1;
+        }
+        :host ::ng-deep .reg-mode .ds-segmented__option {
+          flex: 1;
+          justify-content: center;
+          block-size: 44px;
+        }
+        .reg-course {
+          max-width: none;
+        }
+        .reg-roster-head {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .reg-roster-row {
+          flex-wrap: wrap;
+        }
+        .reg-btn {
+          height: 44px;
+        }
       }
       @keyframes flash-conflict-pulse {
         0%,
@@ -288,7 +301,7 @@ interface StudentFilter {
     </div>
 
     <!-- Filtros comunes -->
-    <div class="filter-bar">
+    <div class="filter-bar" [hidden]="selectedTab() === 'manual'">
       <app-quarter-selector (quarterChange)="onQuarterChange($event)" />
       <mat-form-field appearance="outline" style="width:220px">
         <mat-label>Curso</mat-label>
@@ -527,96 +540,114 @@ interface StudentFilter {
         </mat-tab>
       }
 
-      <!-- TAB MANUAL -->
+      <!-- TAB REGISTRAR -->
       <mat-tab>
         <ng-template mat-tab-label>
           <mat-icon style="margin-right:6px;font-size:18px;width:18px;height:18px">edit</mat-icon>
-          Manual
+          Registrar
         </ng-template>
         <div class="tab-content">
-          @if (!selCourse) {
-            <div class="empty-state" style="padding:40px">
-              <mat-icon style="font-size:40px;width:40px;height:40px;color:var(--border)"
-                >people</mat-icon
-              >
-              <div style="margin-top:8px;color:var(--ink-soft)">
-                Selecciona un curso para registrar
-              </div>
-            </div>
-          } @else if (enrollLoading()) {
-            <div class="spinner-center">
-              <div class="spinner"></div>
-            </div>
+          @if (registerMode() === null) {
+            <p class="text-muted">Cargando…</p>
           } @else {
+            <!-- The search panel's date pill joins this row from 768px. -->
             <div
-              style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;background:var(--paper-deep);border-bottom:1px solid var(--border)"
+              class="flex flex-col gap-3 max-w-[760px] mb-3 md:flex-row md:flex-wrap md:items-center md:gap-y-4"
             >
-              <span style="font-size:12px;color:var(--muted-strong);white-space:nowrap">
-                @if (manualSearch) {
-                  <strong style="color:var(--ink-soft)">{{ filteredEnrollments().length }}</strong>
-                  de {{ enrollments().length }}
-                } @else {
-                  {{ enrollments().length }} estudiantes
-                }
-              </span>
-              <div class="manual-search">
-                <mat-icon
-                  style="font-size:16px;width:16px;height:16px;color:var(--muted);flex-shrink:0"
-                  >search</mat-icon
-                >
-                <input [(ngModel)]="manualSearch" placeholder="Buscar por nombre..." />
-                @if (manualSearch) {
-                  <button class="ms-clear" (click)="manualSearch = ''" tabindex="-1">
-                    <mat-icon style="font-size:16px;width:16px;height:16px">close</mat-icon>
-                  </button>
-                }
+              <div class="reg-mode">
+                <app-segmented
+                  [options]="registerModes"
+                  [value]="registerMode()"
+                  (valueChange)="onRegisterModeChange($event)"
+                  ariaLabel="Forma de registrar"
+                />
               </div>
+
+              <app-absence-register-search
+                [hidden]="registerMode() !== 'search'"
+                [active]="registerMode() === 'search' && selectedTab() === 'manual'"
+                (conflict)="onSearchConflict($event)"
+                (changed)="onSearchChanged()"
+              />
             </div>
-            @for (e of filteredEnrollments(); track e.enrollmentId) {
-              <div class="enroll-row">
-                <div style="display:flex;align-items:center;gap:10px">
-                  <div
-                    style="width:28px;height:28px;border-radius:7px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--accent);flex-shrink:0"
-                  >
-                    {{ e.rosterNumber }}
+
+            @if (registerMode() === 'roster') {
+              <div class="reg-roster">
+                <div>
+                  <span class="ds-label">Curso</span>
+                  <mat-form-field class="ds-field reg-course" appearance="fill">
+                    <mat-select
+                      aria-label="Curso"
+                      [(ngModel)]="selCourse"
+                      (ngModelChange)="onFiltersChange()"
+                    >
+                      <mat-option [value]="null">— Seleccionar —</mat-option>
+                      @for (c of courses(); track c.id) {
+                        <mat-option [value]="c.id">{{ c.name }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                </div>
+
+                @if (!selCourse) {
+                  <p class="text-muted">Elige un curso para ver su lista.</p>
+                } @else if (enrollLoading()) {
+                  <p class="text-muted">Cargando estudiantes…</p>
+                } @else {
+                  <div class="ds-card">
+                    <div class="reg-roster-head">
+                      <span class="text-muted text-sm">
+                        @if (manualSearch) {
+                          <strong>{{ filteredEnrollments().length }}</strong> de
+                          {{ enrollments().length }}
+                        } @else {
+                          {{ enrollments().length }} estudiantes
+                        }
+                      </span>
+                      <label class="ds-search">
+                        <span class="material-symbols-rounded" aria-hidden="true">search</span>
+                        <input
+                          [(ngModel)]="manualSearch"
+                          placeholder="Buscar en la lista"
+                          aria-label="Buscar en la lista del curso"
+                        />
+                      </label>
+                    </div>
+                    @for (e of filteredEnrollments(); track e.enrollmentId) {
+                      <div class="reg-roster-row">
+                        <span class="reg-roster-num">{{ e.rosterNumber }}</span>
+                        <span class="reg-roster-name">{{ e.fullName }}</span>
+                        @if (markedToday(e.enrollmentId, 'F')) {
+                          <span class="ds-type-mark ds-type-mark--f">Falta hoy</span>
+                        }
+                        @if (markedToday(e.enrollmentId, 'AT')) {
+                          <span class="ds-type-mark ds-type-mark--at">Atraso hoy</span>
+                        }
+                        <button
+                          type="button"
+                          class="ds-btn reg-btn bg-f-soft text-f-ink"
+                          (click)="openRangeForm(e, 'F')"
+                        >
+                          Falta
+                        </button>
+                        <button
+                          type="button"
+                          class="ds-btn reg-btn bg-at-soft text-at-ink"
+                          (click)="openRangeForm(e, 'AT')"
+                        >
+                          Atraso
+                        </button>
+                      </div>
+                    } @empty {
+                      @if (manualSearch) {
+                        <p class="text-muted p-4">
+                          Ningún estudiante coincide con "{{ manualSearch }}"
+                        </p>
+                      }
+                    }
                   </div>
-                  <span style="font-size:14px;font-weight:500">{{ e.fullName }}</span>
-                </div>
-                <div style="display:flex;align-items:center;gap:6px">
-                  @if (markedToday(e.enrollmentId, 'F')) {
-                    <span class="marked-today"
-                      ><mat-icon style="font-size:14px;width:14px;height:14px">check</mat-icon>
-                      Falta hoy</span
-                    >
-                  }
-                  @if (markedToday(e.enrollmentId, 'AT')) {
-                    <span class="marked-today"
-                      ><mat-icon style="font-size:14px;width:14px;height:14px">check</mat-icon>
-                      Atraso hoy</span
-                    >
-                  }
-                  <button class="action-pill action-pill-f" (click)="openRangeForm(e, 'F')">
-                    <mat-icon style="font-size:14px;width:14px;height:14px">event_busy</mat-icon>
-                    Falta
-                  </button>
-                  <button class="action-pill action-pill-at" (click)="openRangeForm(e, 'AT')">
-                    <mat-icon style="font-size:14px;width:14px;height:14px">schedule</mat-icon>
-                    Atrasado
-                  </button>
-                </div>
+                }
               </div>
-            } @empty {
-              @if (manualSearch) {
-                <div class="empty-state" style="padding:32px">
-                  <mat-icon style="font-size:36px;width:36px;height:36px;color:var(--border)"
-                    >search_off</mat-icon
-                  >
-                  <div style="margin-top:8px;color:var(--ink-soft)">
-                    Ningún estudiante coincide con "<strong>{{ manualSearch }}</strong
-                    >"
-                  </div>
-                </div>
-              }
             }
           }
         </div>
@@ -1146,6 +1177,13 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   readonly studentFilter = signal<StudentFilter | null>(null);
   private readonly templateService = inject(NotificationTemplateService);
 
+  private readonly preferences = inject(UserPreferencesService);
+  readonly registerMode = this.preferences.absenceRegisterMode;
+  readonly registerModes: SegmentedOption<AbsenceRegisterMode>[] = [
+    { value: 'search', label: 'Buscar estudiante', icon: 'search' },
+    { value: 'roster', label: 'Lista del curso', icon: 'list' },
+  ];
+
   readonly isSuperAdmin = this.auth.isSuperAdmin;
   readonly visibleTabs = computed(() => absencesVisibleTabs(this.isSuperAdmin()));
   readonly selectedTab = signal<AbsencesTabKey>(absencesDefaultTab(this.visibleTabs()));
@@ -1167,6 +1205,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   private voiceTimer: ReturnType<typeof setInterval> | null = null;
 
   async ngOnInit(): Promise<void> {
+    void this.preferences.load();
     const params = this.route.snapshot.queryParamMap;
     const hasUrlDates = params.has('dateFrom') || params.has('dateTo');
     if (!hasUrlDates) this.applyDefaultQuarter();
@@ -1618,51 +1657,84 @@ export class AbsencesComponent implements OnInit, OnDestroy {
             : undefined,
         });
       } else {
-        const skippedDateSet = new Set((result.skippedDetails ?? []).map((s) => s.date));
-        const createdDates = this.businessDaysBetween(f.dateFrom, f.dateTo).filter(
-          (d) => !skippedDateSet.has(d),
-        );
-        await this.router.navigate([], {
-          relativeTo: this.route,
-          queryParams: this.serializeFiltersToQueryParams(),
-          replaceUrl: true,
-        });
-        const returnTo = this.router.url;
-        const dialogRef = this.dialog.open(AbsenceSaveResultDialogComponent, {
-          width: '480px',
-          data: {
-            created: result.created,
-            createdDates,
-            conflicts: partition.conflicts.map((c) => ({
-              ...c,
-              enrollmentId: enrollment.enrollmentId,
-            })),
-            idempotents: partition.idempotents,
-            whatsappLink: link,
-            fullName: enrollment.fullName,
-            dateLabel,
-            type,
-            course: enrollment.course,
-            returnTo,
-            onWhatsapp: () => {
-              if (link)
-                this.notifyGuardian(link, enrollment.fullName, dateLabel, type, enrollment.course);
-            },
-          },
-        });
-        this._pendingHighlight.set({
-          enrollmentId: enrollment.enrollmentId,
-          studentName: enrollment.fullName,
-          dates: partition.conflicts.map((c) => c.date),
-        });
-        dialogRef.afterClosed().subscribe(() => {
-          this.applyHighlight();
-        });
+        await this.openSaveConflicts(enrollment, type, f.dateFrom, f.dateTo, result);
       }
       await Promise.all([this.loadTodayAbsences(), this.loadAbsences()]);
     } catch (err: any) {
       this.notify.error(err?.error?.error ?? 'No se pudo guardar');
     }
+  }
+
+  // The conflict dialog of a save: the roster range dialog and the search
+  // panel of Buscar open the same one.
+  private async openSaveConflicts(
+    enrollment: Enrollment,
+    type: 'F' | 'AT',
+    dateFrom: string,
+    dateTo: string,
+    result: AbsenceSaveResponse,
+  ): Promise<void> {
+    const link = enrollment.whatsappLink;
+    const dateLabel = dateFrom === dateTo ? dateFrom : `${dateFrom} al ${dateTo}`;
+    const partition = this.partitionSkipped(result);
+    const skippedDateSet = new Set((result.skippedDetails ?? []).map((s) => s.date));
+    const createdDates = this.businessDaysBetween(dateFrom, dateTo).filter(
+      (d) => !skippedDateSet.has(d),
+    );
+    await this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: this.serializeFiltersToQueryParams(),
+      replaceUrl: true,
+    });
+    const returnTo = this.router.url;
+    const dialogRef = this.dialog.open(AbsenceSaveResultDialogComponent, {
+      width: '480px',
+      data: {
+        created: result.created,
+        createdDates,
+        conflicts: partition.conflicts.map((c) => ({
+          ...c,
+          enrollmentId: enrollment.enrollmentId,
+        })),
+        idempotents: partition.idempotents,
+        whatsappLink: link,
+        fullName: enrollment.fullName,
+        dateLabel,
+        type,
+        course: enrollment.course,
+        returnTo,
+        onWhatsapp: () => {
+          if (link)
+            this.notifyGuardian(link, enrollment.fullName, dateLabel, type, enrollment.course);
+        },
+      },
+    });
+    this._pendingHighlight.set({
+      enrollmentId: enrollment.enrollmentId,
+      studentName: enrollment.fullName,
+      dates: partition.conflicts.map((c) => c.date),
+    });
+    dialogRef.afterClosed().subscribe(() => {
+      this.applyHighlight();
+    });
+  }
+
+  onRegisterModeChange(mode: AbsenceRegisterMode | null): void {
+    if (mode) void this.preferences.setAbsenceRegisterMode(mode);
+  }
+
+  onSearchConflict(event: {
+    enrollment: Enrollment;
+    type: 'F' | 'AT';
+    date: string;
+    result: AbsenceSaveResponse;
+  }): void {
+    void this.openSaveConflicts(event.enrollment, event.type, event.date, event.date, event.result);
+  }
+
+  onSearchChanged(): void {
+    void this.loadTodayAbsences();
+    if (this.selCourse) void this.loadAbsences();
   }
 
   async notifyGuardian(
@@ -1700,7 +1772,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   }
 
   openManualAdd(name: string): void {
-    this.notify.info(`Busca "${name}" en la pestaña Manual`);
+    this.notify.info(`Busca "${name}" en la pestaña Registrar`);
   }
 
   openAbsenceDialog(a: Absence, mode: 'view' | 'edit'): void {
