@@ -813,7 +813,7 @@ test('the answer of a roster import keeps its counters', async () => {
 
   assert.deepEqual(Object.keys(res.body).sort(), [
     'coursesProcessed', 'enrollmentsCreated', 'enrollmentsUpdated', 'errors',
-    'guardiansUpdated', 'studentsCreated', 'studentsUpdated',
+    'guardiansUpdated', 'sheets', 'studentsCreated', 'studentsUpdated',
   ], 'the answer carries the counters of the import and nothing else');
 
   assert.equal(res.body.coursesProcessed, 1);
