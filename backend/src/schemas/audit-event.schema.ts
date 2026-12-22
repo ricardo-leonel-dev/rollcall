@@ -52,4 +52,16 @@ export const platformAuditEventQuery = auditEventQuery.extend({
   enrollment_id: z.preprocess(firstValue, z.unknown().refine((value) => value === undefined, { error: INVALID_QUERY })),
 });
 
+// The summary of the platform view: the filters of the platform listing
+// without the two that only page it, and with the scope the summary counts.
+// There is no other view to summarize, so the scope is not optional here.
+export const platformAuditEventSummaryQuery = auditEventQuery
+  .omit({ limit: true, before_id: true })
+  .extend({
+    // Unlike the filters, a repeated scope is refused, as in the listing.
+    scope: z.string({ error: INVALID_QUERY }).refine((value) => value === 'platform', { error: INVALID_QUERY }),
+    enrollment_id: z.preprocess(firstValue, z.unknown().refine((value) => value === undefined, { error: INVALID_QUERY })),
+  });
+
 export type AuditEventQuery = z.output<typeof auditEventQuery>;
+export type PlatformAuditEventSummaryQuery = z.output<typeof platformAuditEventSummaryQuery>;
