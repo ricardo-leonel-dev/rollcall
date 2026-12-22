@@ -95,6 +95,10 @@ const mockAbsences = (api: MockApi): void => {
   api
     .on('GET', '/api/notification-templates', [])
     .on('GET', '/api/jobs/voice-logs', { data: [] })
+    .on('GET', '/api/auth/me/preferences', {
+      absenceRegisterMode: 'roster',
+      absenceRegisterCourseId: null,
+    })
     .on('GET', /^\/api\/absences/, [])
     .on('GET', /^\/api\/enrollments/, []);
 };

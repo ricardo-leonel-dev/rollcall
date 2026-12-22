@@ -341,7 +341,11 @@ const mockApi = (api: MockApi): void => {
     .on('GET', /^\/api\/absences/, [])
     .on('GET', '/api/permissions/me', PERMISSIONS_ALL)
     .on('GET', /^\/api\/citations/, ROSTER)
-    .on('GET', '/api/citation-reasons', []);
+    .on('GET', '/api/citation-reasons', [])
+    .on('GET', '/api/auth/me/preferences', {
+      absenceRegisterMode: 'roster',
+      absenceRegisterCourseId: null,
+    });
 };
 
 const mockAbsencesScreen = (api: MockApi): void => {
@@ -1768,7 +1772,7 @@ test.describe('dashboard — registrar inasistencias', () => {
     const params = new URL(page.url()).searchParams;
     expect(params.get('tab')).toBe('manual');
     expect(params.get('course')).toBeNull();
-    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Registrar\s*$/);
   });
 
   test('con un curso elegido abre la pestaña manual con ese curso', async ({
@@ -1791,7 +1795,7 @@ test.describe('dashboard — registrar inasistencias', () => {
     const params = new URL(page.url()).searchParams;
     expect(params.get('tab')).toBe('manual');
     expect(params.get('course')).toBe('7');
-    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Registrar\s*$/);
     expect(
       api.calls.some(
         (item) => item.path.startsWith('/api/enrollments') && item.path.includes('course_id=7'),
@@ -1810,7 +1814,7 @@ test.describe('dashboard — registrar inasistencias', () => {
 
     await expect(page).toHaveURL(/\/inspectors\/absences\?/);
     expect(new URL(page.url()).searchParams.get('tab')).toBe('manual');
-    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Registrar\s*$/);
   });
 });
 
