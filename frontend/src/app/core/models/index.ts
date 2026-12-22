@@ -327,6 +327,14 @@ export interface InstitutionStats {
   users: number;
 }
 
+/** How the "Registrar" tab of the absences screen opens (backend #78). */
+export type AbsenceRegisterMode = 'search' | 'roster';
+
+export interface UserPreferences {
+  absenceRegisterMode: AbsenceRegisterMode;
+  absenceRegisterCourseId: number | null;
+}
+
 export interface User {
   id: number;
   username: string;
