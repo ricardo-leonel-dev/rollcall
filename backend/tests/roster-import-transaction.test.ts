@@ -542,6 +542,7 @@ test('the import endpoint answers with the same report shape', async () => {
     'enrollmentsUpdated',
     'errors',
     'guardiansUpdated',
+    'sheets',
     'studentsCreated',
     'studentsUpdated',
   ]);
@@ -589,6 +590,20 @@ test('the import of a roster workbook writes the students, guardians, enrollment
     enrollmentsUpdated: 0,
     guardiansUpdated: 0,
     errors: [],
+    sheets: [
+      {
+        name: '5TOA', status: 'imported',
+        studentsCreated: 2, studentsUpdated: 0,
+        enrollmentsCreated: 2, enrollmentsUpdated: 0, guardiansUpdated: 0,
+        errors: [],
+      },
+      {
+        name: '6TOB', status: 'imported',
+        studentsCreated: 1, studentsUpdated: 0,
+        enrollmentsCreated: 1, enrollmentsUpdated: 0, guardiansUpdated: 0,
+        errors: [],
+      },
+    ],
   });
 
   assert.deepEqual(await studentRowsOf(fx.institutionId), [
@@ -690,4 +705,236 @@ test('an invalid file is refused without writing anything', async () => {
     courses: await countRows('courses', fx.institutionId),
     events: await countEvents(fx.institutionId),
   }, before, 'the refused file left no row behind');
+});
+
+test('the report breaks the import down per sheet, in the order of the tabs', async () => {
+  const fx = await createInstitutionWithYear();
+  const sheetA = uniqueName('5TOA');
+  const sheetB = uniqueName('6TOB');
+
+  const buffer = await buildWorkbook([
+    { name: sheetA, rows: [
+      { cedula: '0971234561', nombre: 'ALVAREZ JUAN', sexo: 'M' },
+      { cedula: '0971234562', nombre: 'PEREZ MARIA', sexo: 'F' },
+      { cedula: '0971234563', nombre: 'GOMEZ LUIS', sexo: 'M' },
+    ] },
+    { name: sheetB, rows: [
+      { cedula: '0971234564', nombre: 'RAMOS ANA', sexo: 'F' },
+    ] },
+  ]);
+
+  const result = await importRoster(fx.institutionId, buffer);
+
+  assert.deepEqual(result.sheets, [
+    {
+      name: sheetA, status: 'imported',
+      studentsCreated: 3, studentsUpdated: 0,
+      enrollmentsCreated: 3, enrollmentsUpdated: 0, guardiansUpdated: 0,
+      errors: [],
+    },
+    {
+      name: sheetB, status: 'imported',
+      studentsCreated: 1, studentsUpdated: 0,
+      enrollmentsCreated: 1, enrollmentsUpdated: 0, guardiansUpdated: 0,
+      errors: [],
+    },
+  ], 'one entry per tab, in the order of the tabs');
+
+  const total = (key: 'studentsCreated' | 'studentsUpdated' | 'enrollmentsCreated' | 'enrollmentsUpdated' | 'guardiansUpdated') =>
+    result.sheets.reduce((sum, sheet) => sum + sheet[key], 0);
+  assert.equal(total('studentsCreated'), result.studentsCreated, 'the students of the sheets add up to the report');
+  assert.equal(total('studentsUpdated'), result.studentsUpdated);
+  assert.equal(total('enrollmentsCreated'), result.enrollmentsCreated);
+  assert.equal(total('enrollmentsUpdated'), result.enrollmentsUpdated);
+  assert.equal(total('guardiansUpdated'), result.guardiansUpdated);
+  assert.equal(result.coursesProcessed, result.sheets.filter(s => s.status === 'imported').length);
+});
+
+test('a sheet with a failed row is reported as imported, with its own error', async () => {
+  const fx = await createInstitutionWithYear();
+  const sheetA = uniqueName('5TOA');
+  const sheetB = uniqueName('6TOB');
+  const failingName = 'FALLA QUINTA';
+
+  const buffer = await buildWorkbook([
+    { name: sheetA, rows: [
+      { cedula: '0981234561', nombre: 'PRIMERA OK', sexo: 'M' },
+    ] },
+    { name: sheetB, rows: [
+      { cedula: '0981234562', nombre: 'SEGUNDA OK', sexo: 'F' },
+      { cedula: '0981234563', nombre: failingName, sexo: 'M' },
+    ] },
+  ]);
+
+  await installFailingStudentTrigger(failingName);
+  let result: Awaited<ReturnType<typeof importRoster>>;
+  try {
+    result = await importRoster(fx.institutionId, buffer);
+  } finally {
+    await removeFailingStudentTrigger();
+  }
+
+  assert.deepEqual(result.sheets[0], {
+    name: sheetA, status: 'imported',
+    studentsCreated: 1, studentsUpdated: 0,
+    enrollmentsCreated: 1, enrollmentsUpdated: 0, guardiansUpdated: 0,
+    errors: [],
+  }, 'the sheet without a failed row carries no error');
+
+  const second = result.sheets[1];
+  assert.equal(second.name, sheetB);
+  assert.equal(second.status, 'imported', 'the sheet committed despite the failed row');
+  assert.equal(second.studentsCreated, 1, 'the failed row is not counted');
+  assert.equal(second.enrollmentsCreated, 1);
+  assert.equal(second.errors.length, 1);
+  assert.ok(
+    second.errors[0].startsWith(`Hoja ${sheetB}, fila 8: `),
+    `the error of the sheet names its own row: ${second.errors[0]}`,
+  );
+  assert.deepEqual(result.errors, second.errors, 'the errors of the report are the errors of its sheets');
+});
+
+test('a sheet that is rolled back is reported as failed, with its counters at zero', async () => {
+  const fx = await createInstitutionWithYear();
+  const sheetA = uniqueName('5TOA');
+  const sheetB = uniqueName('6TOB');
+  const failingName = 'FALLA SEXTA';
+  const courseA = await createCourse(fx.institutionId, sheetA);
+
+  const buffer = await buildWorkbook([
+    { name: sheetA, rows: [
+      { cedula: '0991234561', nombre: 'NO SE GUARDA', sexo: 'M' },
+      { cedula: '0991234562', nombre: failingName, sexo: 'F' },
+    ] },
+    { name: sheetB, rows: [
+      { cedula: '0991234563', nombre: 'SI SE GUARDA', sexo: 'F' },
+    ] },
+  ]);
+
+  await installFailingStudentTrigger(failingName);
+  await installFailingEventTrigger(courseA.id);
+  let result: Awaited<ReturnType<typeof importRoster>>;
+  try {
+    result = await importRoster(fx.institutionId, buffer);
+  } finally {
+    await removeFailingEventTrigger();
+    await removeFailingStudentTrigger();
+  }
+
+  assert.deepEqual(result.sheets[0], {
+    name: sheetA, status: 'failed',
+    studentsCreated: 0, studentsUpdated: 0,
+    enrollmentsCreated: 0, enrollmentsUpdated: 0, guardiansUpdated: 0,
+    errors: result.errors,
+  }, 'the rolled back sheet keeps only its own error, without the errors of its rows');
+
+  assert.equal(result.errors.length, 1);
+  assert.ok(
+    result.errors[0].startsWith(`Hoja ${sheetA}: `),
+    `the error names the tab that failed: ${result.errors[0]}`,
+  );
+
+  assert.deepEqual(result.sheets[1], {
+    name: sheetB, status: 'imported',
+    studentsCreated: 1, studentsUpdated: 0,
+    enrollmentsCreated: 1, enrollmentsUpdated: 0, guardiansUpdated: 0,
+    errors: [],
+  });
+  assert.equal(result.coursesProcessed, 1);
+});
+
+test('a sheet too short to be read is reported as skipped, in its place', async () => {
+  const fx = await createInstitutionWithYear();
+  const sheetA = uniqueName('5TOA');
+  const shortSheet = uniqueName('CORTA');
+  const sheetB = uniqueName('6TOB');
+
+  const buffer = await buildRosterWorkbook([
+    { name: sheetA, rows: [
+      ['COLEGIO'], [], [], [], [], HEADERS,
+      ['0992234561', 'PRIMERA OK', 'M', '', '', '', '', '', ''],
+    ] },
+    { name: shortSheet, rows: [
+      ['COLEGIO'], [], ['SIN ESTUDIANTES'],
+    ] },
+    { name: sheetB, rows: [
+      ['COLEGIO'], [], [], [], [], HEADERS,
+      ['0992234562', 'SEGUNDA OK', 'F', '', '', '', '', '', ''],
+    ] },
+  ]);
+
+  const result = await importRoster(fx.institutionId, buffer);
+
+  assert.deepEqual(result.sheets.map(s => s.name), [sheetA, shortSheet, sheetB], 'the short sheet keeps its place');
+  assert.deepEqual(result.sheets[1], {
+    name: shortSheet, status: 'skipped',
+    studentsCreated: 0, studentsUpdated: 0,
+    enrollmentsCreated: 0, enrollmentsUpdated: 0, guardiansUpdated: 0,
+    errors: [],
+  });
+  assert.deepEqual(result.errors, [], 'the skipped sheet adds no error to the report');
+  assert.equal(result.coursesProcessed, 2);
+  assert.equal(result.studentsCreated, 2);
+});
+
+test('importing the same workbook twice reports every sheet as updated', async () => {
+  const fx = await createInstitutionWithYear();
+  const sheetA = uniqueName('5TOA');
+  const sheetB = uniqueName('6TOB');
+
+  const buffer = await buildWorkbook([
+    { name: sheetA, rows: [
+      { cedula: '0993234561', nombre: 'ALVAREZ JUAN', sexo: 'M' },
+      { cedula: '0993234562', nombre: 'PEREZ MARIA', sexo: 'F' },
+    ] },
+    { name: sheetB, rows: [
+      { cedula: '0993234563', nombre: 'GOMEZ LUIS', sexo: 'M' },
+    ] },
+  ]);
+
+  const first = await importRoster(fx.institutionId, buffer);
+  const second = await importRoster(fx.institutionId, buffer);
+
+  assert.equal(first.studentsCreated, 3);
+  assert.equal(second.studentsCreated, 0, 'the second import creates no student');
+  assert.equal(second.studentsUpdated, 3);
+
+  assert.deepEqual(second.sheets.map(s => ({
+    name: s.name, status: s.status,
+    studentsCreated: s.studentsCreated, studentsUpdated: s.studentsUpdated,
+  })), [
+    { name: sheetA, status: 'imported', studentsCreated: 0, studentsUpdated: 2 },
+    { name: sheetB, status: 'imported', studentsCreated: 0, studentsUpdated: 1 },
+  ]);
+});
+
+test('the summary of the import event carries the counters of the import and nothing else', async () => {
+  const fx = await createInstitutionWithYear();
+  const sheet = uniqueName('8TOA');
+
+  const buffer = await buildWorkbook([
+    { name: sheet, rows: [{ cedula: '0994234561', nombre: 'EVENTO UNO', sexo: 'M' }] },
+  ]);
+
+  const result = await importRoster(fx.institutionId, buffer);
+
+  const events = await AppDataSource.query(
+    `SELECT payload FROM domain_events
+      WHERE institution_id = $1 AND event_type = 'RosterImported' ORDER BY id`,
+    [fx.institutionId],
+  );
+  assert.equal(events.length, 1);
+
+  const summary = events[0].payload.summary;
+  assert.deepEqual(Object.keys(summary).sort(), [
+    'coursesProcessed',
+    'enrollmentsCreated',
+    'enrollmentsUpdated',
+    'errorCount',
+    'errors',
+    'guardiansUpdated',
+    'studentsCreated',
+    'studentsUpdated',
+  ]);
+  assert.equal(summary.studentsCreated, result.studentsCreated);
 });

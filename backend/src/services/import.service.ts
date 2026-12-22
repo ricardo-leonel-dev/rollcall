@@ -52,6 +52,23 @@ export interface WorkbookSheet {
   rows: unknown[][];
 }
 
+// How a sheet of the workbook ended: its transaction committed, its whole
+// transaction was rolled back, or it was too short to be read at all.
+export type RosterSheetStatus = 'imported' | 'failed' | 'skipped';
+
+// What one sheet of the workbook left in the report: the counters of the work
+// that was committed, or zeros when the sheet was rolled back or skipped.
+export interface RosterSheetReport {
+  name: string;
+  status: RosterSheetStatus;
+  studentsCreated: number;
+  studentsUpdated: number;
+  enrollmentsCreated: number;
+  enrollmentsUpdated: number;
+  guardiansUpdated: number;
+  errors: string[];
+}
+
 // The message of a file that is not a readable .xlsx workbook.
 const INVALID_WORKBOOK = 'Archivo inválido: se espera un libro de Excel .xlsx';
 // The message of an .xls file: the old binary format is not read anymore.
@@ -139,6 +156,7 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
   coursesProcessed: number; studentsCreated: number; studentsUpdated: number;
   enrollmentsCreated: number; enrollmentsUpdated: number; guardiansUpdated: number;
   errors: string[];
+  sheets: RosterSheetReport[];
 }> {
   const sheets = await readWorkbookRows(buffer);
 
@@ -146,6 +164,7 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
     coursesProcessed: 0, studentsCreated: 0, studentsUpdated: 0,
     enrollmentsCreated: 0, enrollmentsUpdated: 0, guardiansUpdated: 0,
     errors: [] as string[],
+    sheets: [] as RosterSheetReport[],
   };
 
   // The academic year is looked up once, before any sheet is written: an
@@ -163,7 +182,17 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
   for (const sheet of sheets) {
     const sheetName = sheet.name;
     const rows = sheet.rows as any[][];
-    if (rows.length < 7) continue;
+    if (rows.length < 7) {
+      // Too short to hold a header row and a single student: nothing is read
+      // and nothing is written, so the sheet has no counters and no errors.
+      stats.sheets.push({
+        name: sheetName, status: 'skipped',
+        studentsCreated: 0, studentsUpdated: 0,
+        enrollmentsCreated: 0, enrollmentsUpdated: 0, guardiansUpdated: 0,
+        errors: [],
+      });
+      continue;
+    }
 
     const headers = (rows[5] as any[]).map(h => normalizeStr(String(h)));
     const colIndexAll = (...needles: string[]) => headers.findIndex(h => needles.every(n => h.includes(n)));
@@ -380,10 +409,26 @@ export async function importRoster(institutionId: number, buffer: Buffer, create
       stats.enrollmentsCreated += staged.enrollmentsCreated;
       stats.enrollmentsUpdated += staged.enrollmentsUpdated;
       stats.errors.push(...staged.rowErrors);
+      stats.sheets.push({
+        name: sheetName, status: 'imported',
+        studentsCreated: staged.studentsCreated,
+        studentsUpdated: staged.studentsUpdated,
+        enrollmentsCreated: staged.enrollmentsCreated,
+        enrollmentsUpdated: staged.enrollmentsUpdated,
+        guardiansUpdated: staged.guardiansUpdated,
+        errors: [...staged.rowErrors],
+      });
     } catch (sheetError: any) {
       // The sheet was rolled back: its rows, its events and its counters are
       // gone, so only the sheet error survives.
-      stats.errors.push(`Hoja ${sheetName}: ${sheetError.message}`);
+      const sheetErrorText = `Hoja ${sheetName}: ${sheetError.message}`;
+      stats.errors.push(sheetErrorText);
+      stats.sheets.push({
+        name: sheetName, status: 'failed',
+        studentsCreated: 0, studentsUpdated: 0,
+        enrollmentsCreated: 0, enrollmentsUpdated: 0, guardiansUpdated: 0,
+        errors: [sheetErrorText],
+      });
     }
   }
 

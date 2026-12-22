@@ -1129,7 +1129,7 @@ test('R6: an import records the summary of the report, and a rejected one record
   // P4: the report of the import and the per-row events are unchanged.
   assert.deepEqual(
     Object.keys(res.body).sort(),
-    ['coursesProcessed', 'enrollmentsCreated', 'enrollmentsUpdated', 'errors', 'guardiansUpdated', 'studentsCreated', 'studentsUpdated'],
+    ['coursesProcessed', 'enrollmentsCreated', 'enrollmentsUpdated', 'errors', 'guardiansUpdated', 'sheets', 'studentsCreated', 'studentsUpdated'],
     'the report has the same keys',
   );
   const enrollmentEvents = events.filter((e: any) => e.event_type === 'EnrollmentCreated');
