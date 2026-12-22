@@ -6,8 +6,10 @@ import * as svc from '../services/domain-event.service';
 import {
   auditEventQuery,
   platformAuditEventQuery,
+  platformAuditEventSummaryQuery,
   INVALID_QUERY,
   AuditEventQuery,
+  PlatformAuditEventSummaryQuery,
 } from '../schemas/audit-event.schema';
 
 const router = Router();
@@ -53,6 +55,12 @@ const PLATFORM_ONLY = requireSuperadmin('Solo un superadmin puede ver los evento
 
 router.get('/', platformScope, PLATFORM_ONLY, validate({ query: platformAuditEventQuery }), async (req, res) => {
   res.json(await svc.findPlatform(req.query as unknown as AuditEventQuery));
+});
+
+// The counts of the same view, for the same filters: it has no page to walk,
+// so the paging parameters of the listing do not reach it.
+router.get('/summary', PLATFORM_ONLY, validate({ query: platformAuditEventSummaryQuery }), async (req, res) => {
+  res.json(await svc.findPlatformSummary(req.query as unknown as PlatformAuditEventSummaryQuery));
 });
 
 // The institution listing needs an institution: a superadmin that did not

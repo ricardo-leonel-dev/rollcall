@@ -1,7 +1,7 @@
 import { EntityManager } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { assertEnrollmentInScope } from './enrollment-scope';
-import type { AuditEventQuery } from '../schemas/audit-event.schema';
+import type { AuditEventQuery, PlatformAuditEventSummaryQuery } from '../schemas/audit-event.schema';
 
 export type DomainEventType =
   | 'AbsenceRecorded'
@@ -186,15 +186,14 @@ export async function findPlatform(
   return findAll(null, null, query);
 }
 
-// The statement the listing runs, with its parameters. It is built apart
-// from the run so the plan it produces can be measured on the very same
-// statement the endpoint uses.
-export async function buildAuditEventSql(
+// The conditions every read of the audit trail shares: the tenant predicate
+// and the filters the query names, with their parameters. The listing and the
+// summary answer about the same history, so they are built once.
+async function buildAuditEventConditions(
   institutionId: number | null,
   courseIds: number[] | null,
   query: AuditEventQuery,
-): Promise<{ text: string; params: any[]; limit: number }> {
-  const limit = query.limit ?? 50;
+): Promise<{ conditions: string[]; params: any[] }> {
   const entityType = query.entity_type;
   const eventType = query.event_type;
   const entityId = query.entity_id;
@@ -260,6 +259,20 @@ export async function buildAuditEventSql(
     conditions.push(enrollmentCondition(textParam, idParam));
   }
 
+  return { conditions, params };
+}
+
+// The statement the listing runs, with its parameters. It is built apart
+// from the run so the plan it produces can be measured on the very same
+// statement the endpoint uses.
+export async function buildAuditEventSql(
+  institutionId: number | null,
+  courseIds: number[] | null,
+  query: AuditEventQuery,
+): Promise<{ text: string; params: any[]; limit: number }> {
+  const limit = query.limit ?? 50;
+  const { conditions, params } = await buildAuditEventConditions(institutionId, courseIds, query);
+
   params.push(limit);
 
   const text =
@@ -271,4 +284,52 @@ export async function buildAuditEventSql(
       LIMIT $${params.length}`;
 
   return { text, params, limit };
+}
+
+export interface AuditEventSummary {
+  total: number;
+  byType: Array<{ eventType: string; count: number }>;
+  topFailedIps: Array<{ ip: string; count: number }>;
+}
+
+// The addresses with the most failed logins the screen shows at once.
+const TOP_FAILED_IPS = 5;
+
+// The counts of the platform view for the filters the query names: every
+// event type present, and the addresses that failed to log in the most. The
+// blocked logins are counted by type, but they are not a failed attempt of an
+// address: their address never reached the password.
+export async function findPlatformSummary(query: PlatformAuditEventSummaryQuery): Promise<AuditEventSummary> {
+  const { conditions, params } = await buildAuditEventConditions(null, null, query);
+  const where = conditions.join(' AND ');
+
+  const typeRows = await AppDataSource.query(
+    `SELECT e.event_type AS "eventType", COUNT(*)::int AS count
+       FROM domain_events e
+      WHERE ${where}
+      GROUP BY e.event_type
+      ORDER BY COUNT(*) DESC, e.event_type ASC`,
+    params,
+  );
+  const byType: AuditEventSummary['byType'] = typeRows.map((r: any) => ({
+    eventType: String(r.eventType),
+    count: Number(r.count),
+  }));
+  const total = byType.reduce((sum, type) => sum + type.count, 0);
+
+  const ipRows = await AppDataSource.query(
+    `SELECT e.payload->>'ip' AS ip, COUNT(*)::int AS count
+       FROM domain_events e
+      WHERE ${where} AND e.event_type = 'LoginFailed' AND e.payload->>'ip' IS NOT NULL
+      GROUP BY e.payload->>'ip'
+      ORDER BY COUNT(*) DESC, e.payload->>'ip' ASC
+      LIMIT ${TOP_FAILED_IPS}`,
+    params,
+  );
+  const topFailedIps: AuditEventSummary['topFailedIps'] = ipRows.map((r: any) => ({
+    ip: String(r.ip),
+    count: Number(r.count),
+  }));
+
+  return { total, byType, topFailedIps };
 }

@@ -25,7 +25,9 @@
      superadmin, decided from the verified JWT's role name): role and
      permission writes, deleting an academic year or a course, and the
      platform read of the audit trail (`GET /api/audit-events?scope=platform`,
-     which answers for the events that belong to no institution).
+     which answers for the events that belong to no institution, and
+     `GET /api/audit-events/summary?scope=platform`, which counts them by
+     type and lists the addresses with the most failed logins).
    - `services/*.service.ts` — all business logic. Not classes — a module of
      exported `async function`s (`findAll`, `findById`, `create`, `update`,
      `remove`, ...) operating on a lazily-obtained TypeORM repo

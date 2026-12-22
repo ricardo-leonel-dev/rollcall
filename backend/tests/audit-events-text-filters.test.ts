@@ -821,3 +821,227 @@ test('the search terms do not open the platform view', async () => {
   assert.equal(scoped.status, 403);
   assert.equal(scoped.body.error, 'El historial de auditoría requiere acceso a toda la institución');
 });
+
+// ─────────────────────────────────────────────────────────────────────
+// The summary of the platform events
+// ─────────────────────────────────────────────────────────────────────
+
+// The summary counts the events the database really has, so every test names
+// its own rows with a term no other row carries.
+function summaryTerm(name: string): string {
+  return encodeURIComponent(`${TEST_ATTEMPT_PREFIX}${name}${RUN_TAG}`);
+}
+
+async function summaryOf(
+  query: string,
+  opts: { token?: string | null; institutionId?: number | null } = {},
+): Promise<{ status: number; body: any; text: string }> {
+  return request('GET', `/api/audit-events/summary?${query}`, opts);
+}
+
+// A blocked login of the given name: it has no tenant and no entity.
+function blocked(name: string, ip: string): DomainEventInput {
+  return {
+    institutionId: null,
+    eventType: 'LoginRateLimited',
+    entityType: 'access',
+    entityId: null,
+    actorUserId: null,
+    payload: { before: null, after: null, username: `${TEST_ATTEMPT_PREFIX}${name}${RUN_TAG}`, ip },
+  };
+}
+
+test('the summary counts the platform events by type', async () => {
+  const fx = await createFixture();
+  const name = `types${RUN_TAG}`;
+  const succeeded = (): DomainEventInput => ({
+    institutionId: null, eventType: 'LoginSucceeded', entityType: 'access',
+    entityId: fx.jdoeActor.id, actorUserId: fx.jdoeActor.id,
+    payload: { before: null, after: null, username: `${TEST_ATTEMPT_PREFIX}${name}` },
+  });
+
+  await record([
+    attempt(name, { ip: '10.1.0.1' }),
+    attempt(name, { ip: '10.1.0.1' }),
+    attempt(name, { ip: '10.1.0.2' }),
+    blocked(name, '10.1.0.3'),
+    blocked(name, '10.1.0.3'),
+    succeeded(),
+    succeeded(),
+  ]);
+
+  const res = await summaryOf(`scope=platform&username=${summaryTerm('types')}`, { token: fx.superadmin.token });
+  assert.equal(res.status, 200, res.text);
+
+  // The types come by count, and a tie by the name of the type.
+  assert.deepEqual(res.body.byType, [
+    { eventType: 'LoginFailed', count: 3 },
+    { eventType: 'LoginRateLimited', count: 2 },
+    { eventType: 'LoginSucceeded', count: 2 },
+  ]);
+  assert.equal(res.body.total, 7, 'the total is the sum of the types');
+
+  // The counts are numbers, not the text a database driver can answer.
+  assert.equal(typeof res.body.total, 'number');
+  for (const type of res.body.byType) assert.equal(typeof type.count, 'number');
+  for (const entry of res.body.topFailedIps) assert.equal(typeof entry.count, 'number');
+
+  assert.deepEqual(res.body.topFailedIps, [
+    { ip: '10.1.0.1', count: 2 },
+    { ip: '10.1.0.2', count: 1 },
+  ]);
+});
+
+test('the summary lists the five addresses with the most failed logins', async () => {
+  const fx = await createFixture();
+  const name = `ips${RUN_TAG}`;
+
+  await record([
+    attempt(name, { ip: '10.2.0.1' }),
+    attempt(name, { ip: '10.2.0.1' }),
+    attempt(name, { ip: '10.2.0.2' }),
+    attempt(name, { ip: '10.2.0.3' }),
+    attempt(name, { ip: '10.2.0.4' }),
+    attempt(name, { ip: '10.2.0.5' }),
+    attempt(name, { ip: '10.2.0.6' }),
+    // A failed attempt that names no address.
+    attempt(name, { ip: null }),
+    // A blocked login: it is counted by type, and its address never failed.
+    blocked(name, '10.2.9.9'),
+  ]);
+
+  const res = await summaryOf(`scope=platform&username=${summaryTerm('ips')}`, { token: fx.superadmin.token });
+  assert.equal(res.status, 200, res.text);
+
+  assert.deepEqual(res.body.topFailedIps, [
+    { ip: '10.2.0.1', count: 2 },
+    { ip: '10.2.0.2', count: 1 },
+    { ip: '10.2.0.3', count: 1 },
+    { ip: '10.2.0.4', count: 1 },
+    { ip: '10.2.0.5', count: 1 },
+  ]);
+
+  // The address without a failure and the one without an address stay out,
+  // and both types are still counted.
+  assert.deepEqual(res.body.byType, [
+    { eventType: 'LoginFailed', count: 8 },
+    { eventType: 'LoginRateLimited', count: 1 },
+  ]);
+  assert.equal(res.body.total, 9);
+});
+
+test('the summary counts only the events of no institution', async () => {
+  const fx = await createFixture();
+  const name = `inst${RUN_TAG}`;
+
+  await record([
+    attempt(name, { ip: '10.3.0.1' }),
+    // The same failed attempt, saved inside an institution.
+    {
+      institutionId: fx.instA.id, eventType: 'LoginFailed', entityType: 'access',
+      entityId: fx.adminA.id, actorUserId: null,
+      payload: { before: null, after: null, username: `${TEST_ATTEMPT_PREFIX}${name}`, ip: '10.3.0.2' },
+    },
+  ]);
+
+  const query = `scope=platform&username=${summaryTerm('inst')}`;
+  const platform = await summaryOf(query, { token: fx.superadmin.token });
+  assert.equal(platform.status, 200, platform.text);
+  assert.equal(platform.body.total, 1);
+  assert.deepEqual(platform.body.byType, [{ eventType: 'LoginFailed', count: 1 }]);
+  assert.deepEqual(platform.body.topFailedIps, [{ ip: '10.3.0.1', count: 1 }]);
+
+  // Choosing an institution does not move the summary to it.
+  const withInstitution = await summaryOf(query, { token: fx.superadmin.token, institutionId: fx.instA.id });
+  assert.equal(withInstitution.status, 200, withInstitution.text);
+  assert.deepEqual(withInstitution.body, platform.body);
+});
+
+test('the filters of the listing narrow the summary, and its paging does not', async () => {
+  const fx = await createFixture();
+  const name = `filt${RUN_TAG}`;
+  const token = { token: fx.superadmin.token };
+
+  await record([
+    attempt(name, { ip: '10.4.0.1' }),
+    attempt(name, { ip: '10.4.0.1' }),
+    attempt(name, { ip: '10.4.0.2' }),
+    blocked(name, '10.4.0.3'),
+    {
+      institutionId: null, eventType: 'LoginSucceeded', entityType: 'access',
+      entityId: fx.jdoeActor.id, actorUserId: fx.jdoeActor.id,
+      payload: { before: null, after: null, username: `${TEST_ATTEMPT_PREFIX}${name}` },
+    },
+  ]);
+
+  const base = `scope=platform&username=${summaryTerm('filt')}`;
+  const all = await summaryOf(base, token);
+  assert.equal(all.status, 200, all.text);
+  assert.equal(all.body.total, 5);
+
+  const byType = await summaryOf(`${base}&event_type=LoginRateLimited`, token);
+  assert.equal(byType.body.total, 1);
+  assert.deepEqual(byType.body.byType, [{ eventType: 'LoginRateLimited', count: 1 }]);
+
+  const byIp = await summaryOf(`${base}&ip=${encodeURIComponent('10.4.0.1')}`, token);
+  assert.equal(byIp.body.total, 2);
+  assert.deepEqual(byIp.body.topFailedIps, [{ ip: '10.4.0.1', count: 2 }]);
+
+  const byActor = await summaryOf(`${base}&actor_user_id=${fx.jdoeActor.id}`, token);
+  assert.equal(byActor.body.total, 1);
+  assert.deepEqual(byActor.body.byType, [{ eventType: 'LoginSucceeded', count: 1 }]);
+
+  // A day that has already ended leaves nothing to count; a range that
+  // starts long ago keeps every event.
+  const past = await summaryOf(`${base}&date_to=2000-01-02`, token);
+  assert.deepEqual(past.body, { total: 0, byType: [], topFailedIps: [] });
+  const wide = await summaryOf(`${base}&date_from=2000-01-01`, token);
+  assert.deepEqual(wide.body, all.body);
+  // A range that has not started yet leaves nothing to count either.
+  const future = await summaryOf(`${base}&date_from=2999-01-01`, token);
+  assert.equal(future.status, 200, future.text);
+  assert.deepEqual(future.body, { total: 0, byType: [], topFailedIps: [] });
+
+  // The page of the listing does not page the counts.
+  const [newest] = await idsOf(base, token);
+  const paged = await summaryOf(`${base}&limit=1&before_id=${newest}`, token);
+  assert.equal(paged.status, 200, paged.text);
+  assert.deepEqual(paged.body, all.body);
+});
+
+test('the summary is the platform view, and it has no other scope', async () => {
+  const fx = await createFixture();
+
+  // The platform view is still closed to every other role.
+  const refused = await summaryOf('scope=platform', { token: fx.adminA.token });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error, 'Solo un superadmin puede ver los eventos de plataforma');
+  assert.equal((await summaryOf('scope=platform', { token: fx.scopedA.token })).status, 403);
+
+  // Without the scope there is no other view to summarize, and the platform
+  // view has no enrollment to filter by.
+  for (const query of ['username=x', 'scope=institution', 'scope=platform&enrollment_id=1']) {
+    const res = await summaryOf(query, { token: fx.superadmin.token });
+    assert.equal(res.status, 400, `${query}: ${res.text}`);
+    assert.equal(res.body.error, INVALID_QUERY);
+  }
+
+  const withoutScope = await summaryOf('username=x', { token: fx.superadmin.token });
+  assert.deepEqual(withoutScope.body.issues, [{ location: 'query', path: 'scope', message: INVALID_QUERY }]);
+
+  // A repeated scope is refused, as in the listing, even when both agree.
+  for (const query of ['scope=platform&scope=other', 'scope=platform&scope=platform']) {
+    const res = await summaryOf(query, { token: fx.superadmin.token });
+    assert.equal(res.status, 400, `${query}: ${res.text}`);
+    assert.equal(res.body.error, INVALID_QUERY);
+    assert.deepEqual(res.body.issues, [{ location: 'query', path: 'scope', message: INVALID_QUERY }]);
+  }
+});
+
+test('the summary of a search that matches nothing is empty', async () => {
+  const fx = await createFixture();
+
+  const res = await summaryOf(`scope=platform&username=${summaryTerm('nomatch')}`, { token: fx.superadmin.token });
+  assert.equal(res.status, 200, res.text);
+  assert.deepEqual(res.body, { total: 0, byType: [], topFailedIps: [] });
+});
