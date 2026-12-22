@@ -170,6 +170,9 @@ export interface Absence {
   academicYear: string;
   guardianPhone: string | null;
   whatsappLink: string | null;
+  notifiedAt: string | null;
+  notifiedByUserId: number | null;
+  notifiedByName: string | null;
 }
 
 export interface JustificationAttachment {

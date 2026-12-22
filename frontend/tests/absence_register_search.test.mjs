@@ -14,10 +14,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const FE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-const { normalizeName, searchEnrollments, matchCountLabel, registerDateLabel, markedLabel } =
-  await import(
-    pathToFileURL(resolve(FE_ROOT, 'src/app/features/absences/absence-register.util.ts')).href
-  );
+const {
+  normalizeName,
+  searchEnrollments,
+  matchCountLabel,
+  registerDateLabel,
+  dayMonthLabel,
+  markedLabel,
+} = await import(
+  pathToFileURL(resolve(FE_ROOT, 'src/app/features/absences/absence-register.util.ts')).href
+);
 
 const TODAY = '2026-12-08';
 
@@ -112,6 +118,20 @@ const dateCases = [
 for (const [name, date, expected] of dateCases) {
   test(`registerDateLabel: ${name}`, () => {
     assert.equal(registerDateLabel(date, TODAY), expected);
+  });
+}
+
+// ----- dayMonthLabel -----
+
+const dayMonthCases = [
+  ['2026-12-08', '8 de diciembre'],
+  ['2026-12-07', '7 de diciembre'],
+  ['2026-11-03', '3 de noviembre'],
+];
+
+for (const [date, expected] of dayMonthCases) {
+  test(`dayMonthLabel(${date}) -> "${expected}"`, () => {
+    assert.equal(dayMonthLabel(date), expected);
   });
 }
 

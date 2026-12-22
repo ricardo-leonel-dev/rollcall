@@ -127,6 +127,34 @@ export class MockApi {
   }
 }
 
+/**
+ * Replaces window.open with a recorder: every URL it is called with, plus every
+ * URL assigned to the location of the tab it returns (the popup-safe path
+ * reserves a tab in the click and navigates it once the catalog answers).
+ * Call it before the first navigation; `urls()` reads what was opened, in order.
+ */
+export const stubWindowOpen = async (page: Page): Promise<{ urls: () => Promise<string[]> }> => {
+  await page.addInitScript(() => {
+    const opened: string[] = [];
+    (window as unknown as { __opened: string[] }).__opened = opened;
+    window.open = ((url?: string | URL | null) => {
+      opened.push(String(url ?? ''));
+      let href = '';
+      const location = Object.defineProperty({} as { href: string }, 'href', {
+        get: () => href,
+        set: (value: string) => {
+          href = String(value);
+          opened.push(href);
+        },
+      });
+      return { location } as unknown as WindowProxy;
+    }) as typeof window.open;
+  });
+  return {
+    urls: () => page.evaluate(() => (window as unknown as { __opened?: string[] }).__opened ?? []),
+  };
+};
+
 export class ConsoleErrors {
   readonly messages: string[] = [];
   private tolerated: RegExp[] = [];

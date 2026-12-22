@@ -29,6 +29,7 @@ export const PLACEHOLDER_SAMPLES: Record<string, string> = {
   hora: '10:30 AM',
   tipo: 'una falta',
   curso: 'OCTAVO "A"',
+  motivo: 'Cita médica',
 };
 
 export function previewTemplate(
