@@ -61,6 +61,7 @@ import {
   type SegmentedOption,
 } from '../../shared/components/segmented/segmented.component';
 import { AbsenceRegisterSearchComponent } from './absence-register-search.component';
+import { AbsenceNoticeService } from './absence-notice.service';
 import { UserPreferencesService } from '../../core/services/user-preferences.service';
 import type { AbsenceRegisterMode } from '../../core/models/index';
 import type { AbsenceSaveResponse } from './absence-register.util';
@@ -550,9 +551,11 @@ interface StudentFilter {
           @if (registerMode() === null) {
             <p class="text-muted">Cargando…</p>
           } @else {
-            <!-- The search panel's date pill joins this row from 768px. -->
+            <!-- The search panel's date pill joins this row from 768px; from
+                 1280px the row is a grid whose right column is "Anotadas hoy"
+                 (the search component places its own blocks on it). -->
             <div
-              class="flex flex-col gap-3 max-w-[760px] mb-3 md:flex-row md:flex-wrap md:items-center md:gap-y-4"
+              class="reg-panel flex flex-col gap-3 max-w-[760px] mb-3 md:flex-row md:flex-wrap md:items-center md:gap-y-4 xl:grid xl:grid-cols-[max-content_minmax(0,1fr)_minmax(360px,400px)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-6 xl:max-w-[1244px]"
             >
               <div class="reg-mode">
                 <app-segmented
@@ -975,7 +978,8 @@ interface StudentFilter {
                                 a.date,
                                 a.type,
                                 a.course,
-                                a.isJustified
+                                a.isJustified,
+                                a.notes
                               )
                             "
                             matTooltip="Notificar por WhatsApp"
@@ -1176,6 +1180,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   private readonly _pendingHighlight = signal<PendingHighlight | null>(null);
   readonly studentFilter = signal<StudentFilter | null>(null);
   private readonly templateService = inject(NotificationTemplateService);
+  private readonly notice = inject(AbsenceNoticeService);
 
   private readonly preferences = inject(UserPreferencesService);
   readonly registerMode = this.preferences.absenceRegisterMode;
@@ -1653,11 +1658,26 @@ export class AbsencesComponent implements OnInit, OnDestroy {
           actionIcon: 'whatsapp',
           onAction: link
             ? () =>
-                this.notifyGuardian(link, enrollment.fullName, dateLabel, type, enrollment.course)
+                this.notifyGuardian(
+                  link,
+                  enrollment.fullName,
+                  dateLabel,
+                  type,
+                  enrollment.course,
+                  false,
+                  f.notes || null,
+                )
             : undefined,
         });
       } else {
-        await this.openSaveConflicts(enrollment, type, f.dateFrom, f.dateTo, result);
+        await this.openSaveConflicts(
+          enrollment,
+          type,
+          f.dateFrom,
+          f.dateTo,
+          result,
+          f.notes || null,
+        );
       }
       await Promise.all([this.loadTodayAbsences(), this.loadAbsences()]);
     } catch (err: any) {
@@ -1673,6 +1693,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     dateFrom: string,
     dateTo: string,
     result: AbsenceSaveResponse,
+    notes: string | null = null,
   ): Promise<void> {
     const link = enrollment.whatsappLink;
     const dateLabel = dateFrom === dateTo ? dateFrom : `${dateFrom} al ${dateTo}`;
@@ -1705,7 +1726,15 @@ export class AbsencesComponent implements OnInit, OnDestroy {
         returnTo,
         onWhatsapp: () => {
           if (link)
-            this.notifyGuardian(link, enrollment.fullName, dateLabel, type, enrollment.course);
+            this.notifyGuardian(
+              link,
+              enrollment.fullName,
+              dateLabel,
+              type,
+              enrollment.course,
+              false,
+              notes,
+            );
         },
       },
     });
@@ -1744,31 +1773,18 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     type: 'F' | 'AT',
     course: string,
     isJustified?: boolean,
+    notes: string | null = null,
   ): Promise<void> {
-    if (isJustified) {
-      // Ya justificada: abrir el chat vacío, igual que en el listado de estudiantes —
-      // no tiene sentido mandar el mensaje con el formato de falta pendiente.
-      window.open(whatsappLink, '_blank');
-      return;
-    }
-    const vars = {
-      nombre: studentName,
-      fecha: date,
-      tipo: type === 'F' ? 'una falta' : 'un atraso',
-      curso: course,
-    };
-    const toUrl = (message: string) => `${whatsappLink}?text=${encodeURIComponent(message)}`;
-    if (this.templateService.hasTemplate('absences')) {
-      window.open(toUrl(this.templateService.renderTemplate('absences', vars)), '_blank');
-      return;
-    }
-    // window.open after an await falls outside the click gesture and gets popup-blocked:
-    // reserve the tab synchronously, then navigate it once the catalog retry settles.
-    const reserved = window.open('', '_blank');
-    await this.templateService.ensureLoaded();
-    const url = toUrl(this.templateService.renderTemplate('absences', vars));
-    if (reserved) reserved.location.href = url;
-    else window.open(url, '_blank');
+    await this.notice.openWhatsapp({
+      absenceId: null,
+      whatsappLink,
+      studentName,
+      date,
+      type,
+      course,
+      notes,
+      isJustified,
+    });
   }
 
   openManualAdd(name: string): void {

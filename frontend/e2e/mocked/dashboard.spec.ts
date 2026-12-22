@@ -341,7 +341,11 @@ const mockApi = (api: MockApi): void => {
     .on('GET', /^\/api\/absences/, [])
     .on('GET', '/api/permissions/me', PERMISSIONS_ALL)
     .on('GET', /^\/api\/citations/, ROSTER)
-    .on('GET', '/api/citation-reasons', []);
+    .on('GET', '/api/citation-reasons', [])
+    .on('GET', '/api/auth/me/preferences', {
+      absenceRegisterMode: 'roster',
+      absenceRegisterCourseId: null,
+    });
 };
 
 const mockAbsencesScreen = (api: MockApi): void => {
@@ -1222,7 +1226,7 @@ test.describe('dashboard — móvil', () => {
       expect(control.height, control.name).toBeGreaterThanOrEqual(44);
     }
 
-    expect(await overflow(page)).toEqual({ document: 0, main: 0 });
+    await expect.poll(() => overflow(page)).toEqual({ document: 0, main: 0 });
   });
 });
 
@@ -1768,7 +1772,7 @@ test.describe('dashboard — registrar inasistencias', () => {
     const params = new URL(page.url()).searchParams;
     expect(params.get('tab')).toBe('manual');
     expect(params.get('course')).toBeNull();
-    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Registrar\s*$/);
   });
 
   test('con un curso elegido abre la pestaña manual con ese curso', async ({
@@ -1791,7 +1795,7 @@ test.describe('dashboard — registrar inasistencias', () => {
     const params = new URL(page.url()).searchParams;
     expect(params.get('tab')).toBe('manual');
     expect(params.get('course')).toBe('7');
-    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Registrar\s*$/);
     expect(
       api.calls.some(
         (item) => item.path.startsWith('/api/enrollments') && item.path.includes('course_id=7'),
@@ -1810,7 +1814,7 @@ test.describe('dashboard — registrar inasistencias', () => {
 
     await expect(page).toHaveURL(/\/inspectors\/absences\?/);
     expect(new URL(page.url()).searchParams.get('tab')).toBe('manual');
-    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Manual\s*$/);
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/Registrar\s*$/);
   });
 });
 
@@ -1981,23 +1985,55 @@ test.describe('dashboard — banda Hoy: distribución', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await go(page, loginAs);
     await expect(todayChips(page)).toHaveCount(25);
+    // Hasta que "Para atender" y el período están en pantalla el layout sigue
+    // moviéndose; las cajas se leen juntas y se reintenta hasta que se asiente.
+    await expect(page.getByText('Segundo trimestre · del 1 al 15 de diciembre')).toBeVisible();
+    await expect(attentionCard(page)).toBeVisible();
 
-    const filters = await page.getByRole('button', { name: /Rango de fechas/ }).boundingBox();
-    const band = await todayBand(page).boundingBox();
-    const headline = await todayBand(page)
-      .getByText('50 faltas y 25 atrasos en 25 cursos')
-      .boundingBox();
-    const action = await registerLink(page).boundingBox();
+    const layout = () =>
+      page.evaluate(() => {
+        const box = (element: Element | null | undefined) => {
+          if (!element) return null;
+          const rect = element.getBoundingClientRect();
+          return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        };
+        const band = document.querySelector('section[aria-label="Hoy"]');
+        const filters = Array.from(document.querySelectorAll('button')).find((button) =>
+          (button.getAttribute('aria-label') ?? '').startsWith('Rango de fechas'),
+        );
+        const headline = Array.from(band?.querySelectorAll('p') ?? []).find(
+          (paragraph) => paragraph.textContent?.trim() === '50 faltas y 25 atrasos en 25 cursos',
+        );
+        const action = Array.from(band?.querySelectorAll('a') ?? []).find((link) =>
+          link.textContent?.includes('Registrar inasistencias'),
+        );
+        return {
+          filters: box(filters),
+          band: box(band),
+          headline: box(headline),
+          action: box(action),
+        };
+      });
 
-    expect(band).not.toBeNull();
-    expect(action).not.toBeNull();
+    await expect
+      .poll(async () => {
+        const { filters, band, headline, action } = await layout();
+        if (!filters || !band || !headline || !action) return null;
+        return {
+          belowFilters: band.y >= filters.y + filters.height,
+          actionBelowHeadline: action.y >= headline.y + headline.height,
+          actionFullWidth: Math.abs(action.width - (band.width - 40)) <= 1,
+          actionTall: action.height >= 44,
+        };
+      })
+      .toEqual({
+        belowFilters: true,
+        actionBelowHeadline: true,
+        actionFullWidth: true,
+        actionTall: true,
+      });
 
-    expect(band!.y).toBeGreaterThanOrEqual(filters!.y + filters!.height);
-    expect(action!.y).toBeGreaterThanOrEqual(headline!.y + headline!.height);
-    expect(Math.abs(action!.width - (band!.width - 40))).toBeLessThanOrEqual(1);
-    expect(action!.height).toBeGreaterThanOrEqual(44);
-
-    expect(await overflow(page)).toEqual({ document: 0, main: 0 });
+    await expect.poll(() => overflow(page)).toEqual({ document: 0, main: 0 });
   });
 });
 
@@ -2243,19 +2279,27 @@ test.describe('dashboard — comparación: peticiones', () => {
     loginAs,
   }) => {
     mockApi(api);
+    // La respuesta del período anterior queda retenida hasta que el test
+    // termina de mirar la pantalla en estado de carga.
+    let releasePrevious!: () => void;
+    const previousHeld = new Promise<void>((resolve) => (releasePrevious = resolve));
     api.on('GET', PREVIOUS_QUERY, async () => {
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      await previousHeld;
       return PREVIOUS_SUMMARY;
     });
     await go(page, loginAs);
 
     await expect(page.getByText('27 de 74 faltas')).toBeVisible();
+    await expect.poll(() => previousPaths(api).length).toBe(1);
     await expect(page.getByText('vs. los 11 días hábiles anteriores')).toHaveCount(0);
     await expect(page.getByText('+9', { exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('columnheader', { name: 'Faltas vs. período anterior' }),
     ).toHaveCount(0);
     await expect(page.getByText('No se pudo comparar con el período anterior.')).toHaveCount(0);
+
+    releasePrevious();
+    await expect(page.getByText('+9', { exact: true })).toBeVisible();
   });
 
   test('si falla la comparación y las faltas sin justificar, la banda y el período siguen en pantalla', async ({

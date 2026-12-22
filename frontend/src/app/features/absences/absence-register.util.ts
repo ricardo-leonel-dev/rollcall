@@ -76,6 +76,12 @@ export function registerDateLabel(date: string, today: string): string {
   return date === today ? `Hoy, ${weekday} ${day} de ${month}` : text;
 }
 
+/** '7 de diciembre'. */
+export function dayMonthLabel(date: string): string {
+  const { day, month } = parts(date);
+  return `${day} de ${month}`;
+}
+
 /** 'Falta anotada hoy' | 'Atraso anotado el 7 de diciembre'. */
 export function markedLabel(type: 'F' | 'AT', date: string, today: string): string {
   const noun = type === 'F' ? 'Falta anotada' : 'Atraso anotado';

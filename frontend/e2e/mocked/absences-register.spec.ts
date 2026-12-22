@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '../support/fixtures';
 import type { MockApi } from '../support/fixtures';
+import { stubWindowOpen } from '../support/fixtures';
+import type { Locator } from '@playwright/test';
 import { INSTITUTION } from '../support/data';
 
 // The "Registrar" tab of the absences screen: the mode selector remembered per
@@ -581,7 +583,11 @@ test('R5 e: si fallan las faltas del día, se muestran los botones y se avisa', 
   await go(page, loginAs);
 
   await searchField(page).fill('morales');
-  await expect(page.getByText('No se pudieron cargar las faltas del día')).toBeVisible();
+  // The list of the day now shows its own error with Reintentar, so the toast is
+  // the one this case is about.
+  await expect(
+    page.locator('.app-toast-panel').getByText('No se pudieron cargar las faltas del día'),
+  ).toBeVisible();
   await expect(faltaOf(page, 'Morales Pinos Ana Lucía')).toBeVisible();
 });
 
@@ -1091,4 +1097,1130 @@ test('R9: desde 768px la fecha va en la fila del selector de modo; en móvil va 
   await expect
     .poll(async () => (await datePill(page).boundingBox())!.y - (await selector.boundingBox())!.y)
     .toBeGreaterThan(40);
+});
+
+// ------------------------------------------------- motivo, WhatsApp y Avisado
+
+const TEMPLATE = '{{nombre}} {{tipo}} {{fecha}} {{curso}} ({{motivo}})';
+const LINK = 'https://wa.me/593999999999';
+
+const catalog = (template = TEMPLATE) => [
+  {
+    actionKey: 'absences',
+    label: 'Faltas',
+    description: null,
+    placeholders: [
+      { key: 'nombre', label: 'Nombre' },
+      { key: 'fecha', label: 'Fecha' },
+      { key: 'tipo', label: 'Tipo' },
+      { key: 'curso', label: 'Curso' },
+      { key: 'motivo', label: 'Motivo' },
+    ],
+    defaultTemplate: template,
+    template,
+    isCustom: true,
+  },
+];
+
+const withGuardian = (overrides: Record<string, unknown> = {}) => ({
+  ...student(1, 'Morales Pinos Ana Lucía'),
+  guardianName: 'Rosa Pinos',
+  whatsappLink: LINK,
+  ...overrides,
+});
+
+const createdRow = (overrides: Record<string, unknown> = {}) => ({
+  ...absenceRow(41, 1, 'F', TODAY, 'Morales Pinos Ana Lucía'),
+  whatsappLink: LINK,
+  notifiedAt: null,
+  notifiedByUserId: null,
+  notifiedByName: null,
+  ...overrides,
+});
+
+interface NoticeSetup {
+  template?: string;
+  notes?: unknown;
+  notesStatus?: number;
+  notified?: unknown;
+  notifiedStatus?: number;
+  createdRow?: unknown;
+  createdStatus?: number;
+}
+
+const mockNotice = (api: MockApi, opts: NoticeSetup = {}): void => {
+  api.on('GET', '/api/notification-templates', catalog(opts.template));
+  api.on(
+    'GET',
+    /^\/api\/absences\?enrollment_id=/,
+    opts.createdRow ?? [createdRow()],
+    opts.createdStatus ?? 200,
+  );
+  api.on('PUT', /^\/api\/absences\/\d+$/, opts.notes ?? {}, opts.notesStatus ?? 200);
+  api.on(
+    'PUT',
+    /^\/api\/absences\/\d+\/notified$/,
+    opts.notified ?? {
+      id: 41,
+      notified: true,
+      notifiedAt: '2026-12-08T10:00:00.000Z',
+      notifiedByUserId: 3,
+      notifiedByName: 'Ana Pérez',
+    },
+    opts.notifiedStatus ?? 200,
+  );
+};
+
+const cardEl = (page: Page) => card(page);
+const motivoField = (page: Page) =>
+  cardEl(page).getByRole('textbox', { name: 'Motivo (opcional)' });
+const chipOf = (page: Page, label: string) =>
+  cardEl(page).getByRole('button', { name: label, exact: true });
+const putCalls = (api: MockApi, pattern: RegExp) =>
+  api.calls.filter((call) => call.method === 'PUT' && pattern.test(call.path));
+const notesPuts = (api: MockApi) => putCalls(api, /^\/api\/absences\/\d+$/);
+const notifiedPuts = (api: MockApi) => putCalls(api, /^\/api\/absences\/\d+\/notified$/);
+const textOf = (url: string): string | null => new URL(url).searchParams.get('text');
+
+// The debounce cases install the clock so the 800 ms of the motivo is advanced,
+// never waited for.
+const goFrozen = async (page: Page, loginAs: LoginAs, role = 'admin'): Promise<void> => {
+  await page.clock.install({ time: new Date(NOW) });
+  await loginAs({ roleName: role });
+  await page.goto('/inspectors/absences');
+};
+
+// The installed clock keeps ticking in real time, so a case that measures the
+// debounce stops it right before typing: from then on only runFor moves it.
+const freeze = (page: Page) => page.clock.pauseAt(new Date('2026-12-08T11:00:00'));
+const thaw = (page: Page) => page.clock.resume();
+
+const markAna = async (page: Page): Promise<void> => {
+  await searchField(page).fill('morales');
+  await faltaOf(page, 'Morales Pinos Ana Lucía').click();
+  await expect(cardEl(page)).toBeVisible();
+};
+
+// ---------------------------------------------------------------- R1
+
+test('R1 a/b/c: el motivo se ofrece con sus cuatro chips y se guarda al elegirlo', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await markAna(page);
+
+  await expect(motivoField(page)).toBeVisible();
+  await expect(cardEl(page).locator('.reg-chip')).toHaveText([
+    'Cita médica',
+    'Enfermedad',
+    'Calamidad doméstica',
+    'Transporte',
+  ]);
+  await expect(
+    cardEl(page).getByText(
+      'El motivo se guarda solo al escribirlo o elegirlo. Si buscas a otro estudiante, la falta queda sin motivo.',
+    ),
+  ).toBeVisible();
+
+  await chipOf(page, 'Enfermedad').click();
+
+  await expect.poll(() => notesPuts(api).length).toBe(1);
+  expect(notesPuts(api)[0].path).toBe('/api/absences/41');
+  expect(notesPuts(api)[0].body).toEqual({ notes: 'Enfermedad' });
+  await expect(motivoField(page)).toHaveValue('Enfermedad');
+  await expect(chipOf(page, 'Enfermedad')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chipOf(page, 'Cita médica')).toHaveAttribute('aria-pressed', 'false');
+
+  await chipOf(page, 'Enfermedad').click();
+
+  await expect.poll(() => notesPuts(api).length).toBe(2);
+  expect(notesPuts(api)[1].body).toEqual({ notes: null });
+  await expect(motivoField(page)).toHaveValue('');
+  await expect(cardEl(page).locator('.reg-chip[aria-pressed="true"]')).toHaveCount(0);
+});
+
+test('R1 d: el motivo escrito se guarda 800 ms después de la última tecla', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  await goFrozen(page, loginAs);
+
+  await markAna(page);
+  await freeze(page);
+  await motivoField(page).fill('Fiebre alta');
+
+  await page.clock.runFor(799);
+  expect(notesPuts(api).map((call) => call.path + ' ' + JSON.stringify(call.body))).toEqual([]);
+  await page.clock.runFor(1);
+
+  await expect.poll(() => notesPuts(api).length).toBe(1);
+  expect(notesPuts(api)[0].body).toEqual({ notes: 'Fiebre alta' });
+  await thaw(page);
+});
+
+test('R1 e: Ahora no guarda el motivo escrito y cierra la tarjeta', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  await goFrozen(page, loginAs);
+
+  await markAna(page);
+  await freeze(page);
+  await motivoField(page).fill('  Gripe ');
+  await cardEl(page).getByRole('button', { name: 'Ahora no' }).click();
+
+  // Frozen: the PUT can only come from the flush of the click, not from the debounce.
+  await expect.poll(() => notesPuts(api).length).toBe(1);
+  expect(notesPuts(api)[0].body).toEqual({ notes: 'Gripe' });
+  await thaw(page);
+
+  await expect(cardEl(page)).toHaveCount(0);
+  expect(callsOf(api, 'DELETE', /^\/api\/absences\//).length).toBe(0);
+});
+
+test('R1 f: marcar a otro estudiante guarda el motivo pendiente y abre una tarjeta limpia', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian(), JHON] });
+  mockNotice(api);
+  await goFrozen(page, loginAs);
+
+  await markAna(page);
+  await freeze(page);
+  await motivoField(page).fill('Gripe');
+
+  await searchField(page).fill('morocho');
+  await page.clock.runFor(50); // one frame for the results, still far from the 800 ms
+  await faltaOf(page, 'Morocho Tacuri Jhon').click();
+
+  await expect.poll(() => notesPuts(api).length).toBe(1);
+  expect(notesPuts(api)[0].path).toBe('/api/absences/41');
+  expect(notesPuts(api)[0].body).toEqual({ notes: 'Gripe' });
+  await thaw(page);
+
+  await expect(cardEl(page)).toHaveText(/Morocho Tacuri Jhon/);
+  await expect(motivoField(page)).toHaveValue('');
+});
+
+test('R1 g: si el motivo no se guarda, se avisa y el texto se conserva', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api, { notes: { error: 'No se pudo actualizar' }, notesStatus: 500 });
+  await go(page, loginAs);
+
+  await markAna(page);
+  await chipOf(page, 'Transporte').click();
+
+  await expect(page.getByText('No se pudo actualizar')).toBeVisible();
+  await expect(motivoField(page)).toHaveValue('Transporte');
+});
+
+test('R1 h: sin id de inasistencia la tarjeta no ofrece motivo', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api, { createdStatus: 500 });
+  await go(page, loginAs);
+
+  await markAna(page);
+
+  await expect(motivoField(page)).toHaveCount(0);
+  await expect(cardEl(page).locator('.reg-chip')).toHaveCount(0);
+});
+
+test('R1 i: el motivo admite 120 caracteres', async ({ page, api, loginAs }) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await markAna(page);
+  await motivoField(page).fill('a'.repeat(121));
+
+  await expect(motivoField(page)).toHaveValue('a'.repeat(120));
+});
+
+// ---------------------------------------------------------------- R2
+
+test('R2 a/b: la tarjeta dice para quién es el WhatsApp y ofrece enviarlo o esperar', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await markAna(page);
+
+  await expect(
+    cardEl(page).getByText(
+      'Se abrirá WhatsApp con tu mensaje para Rosa Pinos, su representante. Lo puedes revisar antes de enviarlo.',
+    ),
+  ).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' })).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Ahora no' })).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Deshacer' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cerrar aviso' })).toHaveCount(0);
+});
+
+test('R2 b: sin nombre del representante la línea no lo inventa', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian({ guardianName: null })] });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await markAna(page);
+
+  await expect(
+    cardEl(page).getByText(
+      'Se abrirá WhatsApp con tu mensaje para su representante. Lo puedes revisar antes de enviarlo.',
+    ),
+  ).toBeVisible();
+});
+
+test('R2 c/d: sin número la tarjeta solo cierra; Ahora no no borra ni marca', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian({ whatsappLink: null })] });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await markAna(page);
+
+  await expect(cardEl(page).getByText('Sin número de representante.')).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' })).toHaveCount(0);
+  await expect(cardEl(page).getByRole('button', { name: 'Ahora no' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cerrar aviso' })).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Deshacer' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Cerrar aviso' }).click();
+  await expect(cardEl(page)).toHaveCount(0);
+  expect(callsOf(api, 'DELETE', /^\/api\/absences\//).length).toBe(0);
+  expect(notifiedPuts(api).length).toBe(0);
+});
+
+test('R2 e: Enviar WhatsApp abre el chat, marca avisado y deja la tarjeta con Deshacer', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await markAna(page);
+  await cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }).click();
+
+  await expect.poll(() => opened.urls()).toHaveLength(1);
+  await expect.poll(() => notifiedPuts(api).length).toBe(1);
+  expect(notifiedPuts(api)[0].path).toBe('/api/absences/41/notified');
+  expect(notifiedPuts(api)[0].body).toEqual({ notified: true });
+
+  await expect(cardEl(page).getByText('Avisado')).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' })).toHaveCount(0);
+  await expect(cardEl(page).getByRole('button', { name: 'Ahora no' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cerrar aviso' })).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Deshacer' })).toBeVisible();
+});
+
+test('R2 f: sin id de inasistencia se abre el chat, no se marca avisado y la tarjeta se cierra', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api, { createdStatus: 500 });
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await markAna(page);
+  await cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }).click();
+
+  await expect.poll(() => opened.urls()).toHaveLength(1);
+  expect(notifiedPuts(api).length).toBe(0);
+  await expect(cardEl(page)).toHaveCount(0);
+});
+
+test('R2 g: si el aviso falla, la tarjeta vuelve a ofrecer el WhatsApp y se avisa', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api, { notified: {}, notifiedStatus: 500 });
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await markAna(page);
+  await cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }).click();
+
+  await expect(page.getByText('No se pudo marcar como avisado.')).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' })).toBeVisible();
+  await expect(cardEl(page).getByRole('button', { name: 'Ahora no' })).toBeVisible();
+  await expect(cardEl(page).getByText('Avisado')).toHaveCount(0);
+  expect(await opened.urls()).toHaveLength(1);
+});
+
+const todayList = (page: Page) => page.locator('app-absence-register-today');
+const rowOf = (page: Page, name: string) =>
+  todayList(page).locator('.reg-row').filter({ hasText: name });
+const avisarOf = (page: Page, name: string) =>
+  todayList(page).getByRole('button', { name: `Avisar a la representación de ${name}` });
+const menuOf = (page: Page, name: string) =>
+  todayList(page).getByRole('button', { name: `Más acciones para ${name}` });
+
+const dayRow = (
+  id: number,
+  enrollmentId: number,
+  type: 'F' | 'AT',
+  date: string,
+  studentName: string,
+  course: string,
+  extra: Record<string, unknown> = {},
+) => ({
+  ...absenceRow(id, enrollmentId, type, date, studentName, course),
+  notifiedAt: null,
+  notifiedByUserId: null,
+  notifiedByName: null,
+  ...extra,
+});
+
+// ---------------------------------------------------------------- R3
+
+test('R3 a/b: el mensaje lleva el motivo elegido o "sin motivo indicado"', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, {
+    enrollments: [
+      withGuardian(),
+      withGuardian({
+        enrollmentId: 2,
+        studentId: 2,
+        courseId: 8,
+        course: '8vo A',
+        fullName: 'Morocho Tacuri Jhon',
+      }),
+    ],
+  });
+  mockNotice(api);
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await markAna(page);
+  await chipOf(page, 'Cita médica').click();
+  await expect.poll(() => notesPuts(api).length).toBe(1);
+  await cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }).click();
+
+  await expect.poll(() => opened.urls()).toHaveLength(1);
+  const [withMotivo] = await opened.urls();
+  expect(withMotivo.startsWith(`${LINK}?text=`)).toBe(true);
+  expect(textOf(withMotivo)).toBe(
+    'Morales Pinos Ana Lucía una falta 2026-12-08 10mo B (Cita médica)',
+  );
+
+  // A second student without motivo: the placeholder falls back.
+  await page.getByRole('button', { name: 'Cerrar aviso' }).click();
+  api.on('GET', /^\/api\/absences\?enrollment_id=/, [
+    createdRow({
+      id: 42,
+      enrollmentId: 2,
+      studentName: 'Morocho Tacuri Jhon',
+      course: '8vo A',
+    }),
+  ]);
+  await searchField(page).fill('morocho');
+  await faltaOf(page, 'Morocho Tacuri Jhon').click();
+  await expect(cardEl(page)).toHaveText(/Morocho Tacuri Jhon/);
+  await cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }).click();
+
+  await expect.poll(() => opened.urls()).toHaveLength(2);
+  expect(textOf((await opened.urls())[1])).toBe(
+    'Morocho Tacuri Jhon una falta 2026-12-08 8vo A (sin motivo indicado)',
+  );
+});
+
+test('R3 c: un motivo recién escrito llega al mensaje y se guarda', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  const opened = await stubWindowOpen(page);
+  await goFrozen(page, loginAs);
+
+  await markAna(page);
+  await freeze(page);
+  await motivoField(page).fill('Gripe');
+  await page.clock.runFor(200);
+  await cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }).click();
+
+  await expect.poll(() => opened.urls()).toHaveLength(1);
+  expect(textOf((await opened.urls())[0])).toBe(
+    'Morales Pinos Ana Lucía una falta 2026-12-08 10mo B (Gripe)',
+  );
+  await expect.poll(() => notesPuts(api).length).toBe(1);
+  expect(notesPuts(api)[0].body).toEqual({ notes: 'Gripe' });
+  await thaw(page);
+});
+
+test('R3 f: una plantilla sin {{motivo}} conserva el texto de siempre', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api, { template: '{{nombre}} {{tipo}} {{fecha}} {{curso}}' });
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await markAna(page);
+  await cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }).click();
+
+  await expect.poll(() => opened.urls()).toHaveLength(1);
+  expect(textOf((await opened.urls())[0])).toBe(
+    'Morales Pinos Ana Lucía una falta 2026-12-08 10mo B',
+  );
+});
+
+test('R3 d/g: Avisar usa el motivo de la fila y una falta justificada abre el chat vacío', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(41, 1, 'F', TODAY, 'Morales Pinos Ana Lucía', '10mo B', {
+        notes: '  ',
+        whatsappLink: LINK,
+      }),
+      dayRow(42, 2, 'F', TODAY, 'Morocho Tacuri Jhon', '8vo A', {
+        isJustified: true,
+        notes: 'Enfermedad',
+        whatsappLink: LINK,
+      }),
+    ],
+  });
+  mockNotice(api);
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await avisarOf(page, 'Morales Pinos Ana Lucía').click();
+
+  await expect.poll(() => opened.urls()).toHaveLength(1);
+  expect(textOf((await opened.urls())[0])).toBe(
+    'Morales Pinos Ana Lucía una falta 2026-12-08 10mo B (sin motivo indicado)',
+  );
+
+  await avisarOf(page, 'Morocho Tacuri Jhon').click();
+
+  await expect.poll(() => opened.urls()).toHaveLength(2);
+  expect((await opened.urls())[1]).toBe(LINK);
+  await expect.poll(() => notifiedPuts(api).length).toBe(2);
+  expect(notifiedPuts(api).map((call) => call.path)).toEqual([
+    '/api/absences/41/notified',
+    '/api/absences/42/notified',
+  ]);
+  expect(notifiedPuts(api)[1].body).toEqual({ notified: true });
+});
+
+// ---------------------------------------------------------------- R4
+
+test('R4 a/b/c: marcar y desmarcar guardan el estado y la respuesta manda', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(41, 1, 'F', TODAY, 'Morales Pinos Ana Lucía', '10mo B', { whatsappLink: LINK }),
+    ],
+  });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await menuOf(page, 'Morales Pinos Ana Lucía').click();
+  await page.getByRole('menuitem', { name: 'Marcar como avisado' }).click();
+
+  await expect.poll(() => notifiedPuts(api).length).toBe(1);
+  expect(notifiedPuts(api)[0].path).toBe('/api/absences/41/notified');
+  expect(notifiedPuts(api)[0].body).toEqual({ notified: true });
+  await expect(todayList(page).getByLabel('Avisado por Ana Pérez')).toBeVisible();
+  await expect(avisarOf(page, 'Morales Pinos Ana Lucía')).toHaveCount(0);
+
+  api.on('PUT', /^\/api\/absences\/\d+\/notified$/, {
+    id: 41,
+    notified: false,
+    notifiedAt: null,
+    notifiedByUserId: null,
+    notifiedByName: null,
+  });
+  await menuOf(page, 'Morales Pinos Ana Lucía').click();
+  await page.getByRole('menuitem', { name: 'Quitar avisado' }).click();
+
+  await expect.poll(() => notifiedPuts(api).length).toBe(2);
+  expect(notifiedPuts(api)[1].body).toEqual({ notified: false });
+  await expect(avisarOf(page, 'Morales Pinos Ana Lucía')).toBeVisible();
+});
+
+test('R4 a: el estado se muestra antes de que el servidor responda', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(41, 1, 'F', TODAY, 'Morales Pinos Ana Lucía', '10mo B', { whatsappLink: LINK }),
+    ],
+  });
+  mockNotice(api);
+  let answer: () => void = () => undefined;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  api.on('PUT', /^\/api\/absences\/\d+\/notified$/, async () => {
+    await answered;
+    return {
+      id: 41,
+      notified: true,
+      notifiedAt: '2026-12-08T10:00:00.000Z',
+      notifiedByUserId: 3,
+      notifiedByName: 'Ana Pérez',
+    };
+  });
+  await go(page, loginAs);
+
+  await menuOf(page, 'Morales Pinos Ana Lucía').click();
+  await page.getByRole('menuitem', { name: 'Marcar como avisado' }).click();
+
+  await expect(rowOf(page, 'Morales Pinos Ana Lucía').getByText('Avisado')).toBeVisible();
+  await expect(menuOf(page, 'Morales Pinos Ana Lucía')).toBeDisabled();
+
+  answer();
+  await expect(todayList(page).getByLabel('Avisado por Ana Pérez')).toBeVisible();
+  await expect(menuOf(page, 'Morales Pinos Ana Lucía')).toBeEnabled();
+});
+
+test('R4 d/e: un error del aviso restaura el estado y avisa', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/409 \(Conflict\)/);
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(41, 1, 'F', TODAY, 'Morales Pinos Ana Lucía', '10mo B', { whatsappLink: LINK }),
+    ],
+  });
+  mockNotice(api, {
+    notified: { error: 'La matrícula está retirada' },
+    notifiedStatus: 409,
+  });
+  await go(page, loginAs);
+
+  await menuOf(page, 'Morales Pinos Ana Lucía').click();
+  await page.getByRole('menuitem', { name: 'Marcar como avisado' }).click();
+
+  await expect(page.getByText('La matrícula está retirada')).toBeVisible();
+  await expect(avisarOf(page, 'Morales Pinos Ana Lucía')).toBeVisible();
+  await expect(todayList(page).getByText('Avisado')).toHaveCount(0);
+
+  api.on('PUT', /^\/api\/absences\/\d+\/notified$/, {}, 500);
+  await menuOf(page, 'Morales Pinos Ana Lucía').click();
+  await page.getByRole('menuitem', { name: 'Marcar como avisado' }).click();
+  await expect(page.getByText('No se pudo marcar como avisado.')).toBeVisible();
+  await expect(avisarOf(page, 'Morales Pinos Ana Lucía')).toBeVisible();
+});
+
+test('R4 e: quitar el aviso fallido avisa con su propio texto', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(41, 1, 'F', TODAY, 'Morales Pinos Ana Lucía', '10mo B', {
+        notifiedAt: '2026-12-08T09:00:00.000Z',
+        notifiedByName: 'Ana Pérez',
+      }),
+    ],
+  });
+  mockNotice(api, { notified: {}, notifiedStatus: 500 });
+  await go(page, loginAs);
+
+  await menuOf(page, 'Morales Pinos Ana Lucía').click();
+  await page.getByRole('menuitem', { name: 'Quitar avisado' }).click();
+
+  await expect(page.getByText('No se pudo quitar el aviso.')).toBeVisible();
+  await expect(todayList(page).getByLabel('Avisado por Ana Pérez')).toBeVisible();
+});
+
+test('R4 f: un doble clic en Avisar envía un solo PUT', async ({ page, api, loginAs }) => {
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(41, 1, 'F', TODAY, 'Morales Pinos Ana Lucía', '10mo B', { whatsappLink: LINK }),
+    ],
+  });
+  mockNotice(api);
+  let answer: () => void = () => undefined;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  api.on('PUT', /^\/api\/absences\/\d+\/notified$/, async () => {
+    await answered;
+    return {
+      id: 41,
+      notified: true,
+      notifiedAt: '2026-12-08T10:00:00.000Z',
+      notifiedByUserId: 3,
+      notifiedByName: 'Ana Pérez',
+    };
+  });
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await avisarOf(page, 'Morales Pinos Ana Lucía').dblclick();
+
+  await expect.poll(() => notifiedPuts(api).length).toBe(1);
+  await expect(rowOf(page, 'Morales Pinos Ana Lucía').getByText('Avisado')).toBeVisible();
+  expect(await opened.urls()).toHaveLength(1);
+
+  answer();
+  await expect(todayList(page).getByLabel('Avisado por Ana Pérez')).toBeVisible();
+  expect(notifiedPuts(api).length).toBe(1);
+});
+
+test('R4 g: lo marcado en la tarjeta es la misma fila de la lista', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await markAna(page);
+  await cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }).click();
+
+  await expect.poll(() => notifiedPuts(api).length).toBe(1);
+  await expect(rowOf(page, 'Morales Pinos Ana Lucía').getByText('Avisado')).toBeVisible();
+  await expect(cardEl(page).getByText('Avisado')).toBeVisible();
+  expect(await opened.urls()).toHaveLength(1);
+});
+
+// ---------------------------------------------------------------- R5
+
+const DAY = [
+  dayRow(51, 11, 'F', TODAY, 'Naula Pintado Kevin', '8vo A', { whatsappLink: LINK }),
+  dayRow(52, 12, 'AT', TODAY, 'Quizhpi Ortega Daniela', '8vo A', { whatsappLink: LINK }),
+  dayRow(53, 13, 'F', TODAY, 'Ávila Mora Ana', '9no A'),
+  dayRow(54, 14, 'F', TODAY, 'Zambrano Paz Luis', '9no A'),
+  dayRow(55, 15, 'F', TODAY, 'Morales Pinos Ana Lucía', '10mo B', {
+    notes: 'Cita médica',
+    whatsappLink: LINK,
+  }),
+  dayRow(56, 16, 'AT', TODAY, 'Morocho Tacuri Jhon', '10mo B', { whatsappLink: LINK }),
+  dayRow(57, 17, 'F', TODAY, 'Pérez Ana', '10mo B'),
+];
+
+test('R5 a/b: la lista del día se agrupa por curso y cuenta sus tipos', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { dayAbsences: DAY });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await expect(todayList(page).getByRole('heading', { name: 'Anotadas hoy' })).toBeVisible();
+  await expect(todayList(page).getByText('5 faltas y 2 atrasos')).toBeVisible();
+  await expect(todayList(page).locator('h3')).toHaveText(['8vo A', '9no A', '10mo B']);
+  await expect(rowOf(page, 'Naula Pintado Kevin').getByText('Falta')).toBeVisible();
+  await expect(rowOf(page, 'Quizhpi Ortega Daniela').getByText('Atraso')).toBeVisible();
+  await expect(rowOf(page, 'Morales Pinos Ana Lucía').getByText('Cita médica')).toBeVisible();
+
+  const first = (await rowOf(page, 'Naula Pintado Kevin').boundingBox())!;
+  const second = (await rowOf(page, 'Quizhpi Ortega Daniela').boundingBox())!;
+  expect(first.y).toBeLessThan(second.y);
+});
+
+const countCases: [string, unknown[], string][] = [
+  ['1 falta', [dayRow(51, 11, 'F', TODAY, 'Naula Pintado Kevin', '8vo A')], '1 falta'],
+  ['1 atraso', [dayRow(52, 12, 'AT', TODAY, 'Quizhpi Ortega Daniela', '8vo A')], '1 atraso'],
+  [
+    '1 falta y 1 atraso',
+    [
+      dayRow(51, 11, 'F', TODAY, 'Naula Pintado Kevin', '8vo A'),
+      dayRow(52, 12, 'AT', TODAY, 'Quizhpi Ortega Daniela', '8vo A'),
+    ],
+    '1 falta y 1 atraso',
+  ],
+];
+
+for (const [name, rows, expected] of countCases) {
+  test(`R5 c: el conteo de la lista dice "${name}"`, async ({ page, api, loginAs }) => {
+    mockScreen(api, { dayAbsences: rows });
+    mockNotice(api);
+    await go(page, loginAs);
+
+    await expect(todayList(page).getByText(expected, { exact: true })).toBeVisible();
+  });
+}
+
+test('R5 d: sin faltas del día la lista lo dice', async ({ page, api, loginAs }) => {
+  mockScreen(api);
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await expect(
+    todayList(page).getByText(
+      'Todavía no hay faltas ni atrasos anotados hoy. Busca un estudiante para anotar el primero.',
+    ),
+  ).toBeVisible();
+});
+
+test('R5 e: una fecha pasada muestra su título y solo sus filas', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(51, 11, 'F', TODAY, 'Naula Pintado Kevin', '8vo A'),
+      dayRow(58, 11, 'F', YESTERDAY, 'Naula Pintado Kevin', '8vo A'),
+    ],
+  });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await datePill(page).click();
+  await pickDay(page, '7');
+
+  await expect(
+    todayList(page).getByRole('heading', { name: 'Anotadas el 7 de diciembre' }),
+  ).toBeVisible();
+  await expect(todayList(page).getByText('1 falta', { exact: true })).toBeVisible();
+  await expect(todayList(page).getByText('Todavía no hay')).toHaveCount(0);
+});
+
+test('R5 f/g/h: la fila aparece con los datos del servidor, se va al deshacer y muestra el motivo', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()] });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await expect.poll(() => dayCalls(api).length).toBe(1);
+  await markAna(page);
+
+  await expect(rowOf(page, 'Morales Pinos Ana Lucía')).toBeVisible();
+  await expect(avisarOf(page, 'Morales Pinos Ana Lucía')).toBeVisible();
+  expect(dayCalls(api).length).toBe(1);
+
+  await chipOf(page, 'Enfermedad').click();
+  await expect(rowOf(page, 'Morales Pinos Ana Lucía').getByText('Enfermedad')).toBeVisible();
+
+  await cardEl(page).getByRole('button', { name: 'Deshacer' }).click();
+
+  await expect(rowOf(page, 'Morales Pinos Ana Lucía')).toHaveCount(0);
+  await expect(todayList(page).getByText('Todavía no hay')).toBeVisible();
+});
+
+test('R5 i: si falla la lista del día se puede reintentar', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, { dayStatus: 500 });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await expect(
+    todayList(page).getByText('No se pudieron cargar las faltas del día.'),
+  ).toBeVisible();
+  await todayList(page).getByRole('button', { name: 'Reintentar' }).click();
+
+  await expect.poll(() => dayCalls(api).length).toBe(2);
+});
+
+// ---------------------------------------------------------------- R6
+
+test('R6 a/b/c: cada fila muestra su estado de aviso', async ({ page, api, loginAs }) => {
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(51, 11, 'F', TODAY, 'Naula Pintado Kevin', '8vo A', {
+        notifiedAt: '2026-12-08T09:00:00.000Z',
+        notifiedByName: 'Ana Pérez',
+      }),
+      dayRow(52, 12, 'AT', TODAY, 'Quizhpi Ortega Daniela', '8vo A', { whatsappLink: LINK }),
+      dayRow(53, 13, 'F', TODAY, 'Ávila Mora Ana', '9no A'),
+    ],
+  });
+  mockNotice(api);
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await expect(rowOf(page, 'Naula Pintado Kevin').getByText('Avisado')).toBeVisible();
+  await expect(avisarOf(page, 'Naula Pintado Kevin')).toHaveCount(0);
+
+  await expect(avisarOf(page, 'Quizhpi Ortega Daniela')).toBeVisible();
+  await avisarOf(page, 'Quizhpi Ortega Daniela').click();
+  await expect.poll(() => notifiedPuts(api).length).toBe(1);
+  expect(notifiedPuts(api)[0].body).toEqual({ notified: true });
+  expect(await opened.urls()).toHaveLength(1);
+
+  await expect(rowOf(page, 'Ávila Mora Ana').getByText('Sin número')).toBeVisible();
+  await expect(avisarOf(page, 'Ávila Mora Ana')).toHaveCount(0);
+});
+
+test('R6 d/e/f: el menú de la fila marca o quita el aviso sin abrir el chat', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, {
+    dayAbsences: [
+      dayRow(51, 11, 'F', TODAY, 'Naula Pintado Kevin', '8vo A'),
+      dayRow(52, 12, 'AT', TODAY, 'Quizhpi Ortega Daniela', '8vo A', {
+        notifiedAt: '2026-12-08T09:00:00.000Z',
+      }),
+    ],
+  });
+  mockNotice(api);
+  const opened = await stubWindowOpen(page);
+  await go(page, loginAs);
+
+  await menuOf(page, 'Naula Pintado Kevin').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Marcar como avisado']);
+  await page.getByRole('menuitem', { name: 'Marcar como avisado' }).click();
+
+  await expect.poll(() => notifiedPuts(api).length).toBe(1);
+  expect(notifiedPuts(api)[0].body).toEqual({ notified: true });
+  expect(await opened.urls()).toEqual([]);
+
+  await menuOf(page, 'Quizhpi Ortega Daniela').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Quitar avisado']);
+  await page.getByRole('menuitem', { name: 'Quitar avisado' }).click();
+
+  await expect.poll(() => notifiedPuts(api).length).toBe(2);
+  expect(notifiedPuts(api)[1].body).toEqual({ notified: false });
+});
+
+// ---------------------------------------------------------------- R8
+
+const bgOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+const fgOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).color);
+
+const focusRing = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el) return null;
+    const style = getComputedStyle(el);
+    return {
+      width: style.outlineWidth,
+      style: style.outlineStyle,
+      color: style.outlineColor,
+    };
+  });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`R8 a/b/c/d: chip, WhatsApp, Avisado y la lista usan los tokens (${theme})`, async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    await page.addInitScript((dark) => {
+      localStorage.setItem('darkMode', String(dark));
+    }, theme === 'dark');
+    mockScreen(api, { enrollments: [withGuardian()] });
+    mockNotice(api);
+    const opened = await stubWindowOpen(page);
+    await go(page, loginAs);
+
+    await markAna(page);
+    await chipOf(page, 'Enfermedad').click();
+    await expect.poll(() => notesPuts(api).length).toBe(1);
+
+    // ds-btn transitions its colours for 120 ms: read them once the pressed state settled.
+    await expect
+      .poll(() => bgOf(chipOf(page, 'Enfermedad')))
+      .toBe(await tokenRgb(page, '--color-acc-soft'));
+    await expect
+      .poll(() => fgOf(chipOf(page, 'Enfermedad')))
+      .toBe(await tokenRgb(page, '--color-acc-ink'));
+
+    const send = cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' });
+    await expect.poll(() => bgOf(send)).toBe(await tokenRgb(page, '--color-acc'));
+    await expect.poll(() => fgOf(send)).toBe(await tokenRgb(page, '--color-on-acc'));
+
+    await send.click();
+    await expect.poll(() => opened.urls()).toHaveLength(1);
+    const avisado = cardEl(page).getByText('Avisado');
+    await expect(avisado).toBeVisible();
+    await expect.poll(() => fgOf(avisado)).toBe(await tokenRgb(page, '--color-good'));
+
+    const surface = await todayList(page)
+      .locator('.ds-card')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(surface).toBe(await tokenRgb(page, '--color-card'));
+  });
+}
+
+test('R8 e: en 1440px la lista del día es la columna de la derecha', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { dayAbsences: DAY });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await searchField(page).fill('morales');
+  await expect(page.getByText('Morales Pinos Ana Lucía').first()).toBeVisible();
+
+  const field = (await searchField(page).boundingBox())!;
+  const list = (await todayList(page).boundingBox())!;
+  expect(list.x).toBeGreaterThanOrEqual(field.x + field.width);
+});
+
+test('R8 f: en 390px la lista va debajo, todo es de 44px y la tarjeta no tapa la última fila', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  mockScreen(api, { enrollments: [withGuardian()], dayAbsences: DAY });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await searchField(page).fill('morales');
+  await expect(
+    page.getByRole('button', { name: 'Anotar falta a Morales Pinos Ana Lucía' }),
+  ).toBeVisible();
+
+  const falta = (await page
+    .getByRole('button', { name: 'Anotar falta a Morales Pinos Ana Lucía' })
+    .boundingBox())!;
+  const list = (await todayList(page).boundingBox())!;
+  expect(list.y).toBeGreaterThan(falta.y);
+
+  await markAna(page);
+
+  // The card enters with a 120 ms `reg-in` animation. While it runs, the chips are
+  // measured through the animated layer and a 44px chip can read 43.99997px, so
+  // measure only once the entry animation has finished.
+  await expect
+    .poll(() => cardEl(page).evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBe(0);
+
+  const chips = cardEl(page).locator('.reg-chip');
+  const chipBoxes = await chips.evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect();
+      return { y: box.y, height: box.height };
+    }),
+  );
+  expect(chipBoxes).toHaveLength(4);
+  for (const box of chipBoxes) expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(chipBoxes[3].y).toBeGreaterThan(chipBoxes[0].y);
+
+  for (const locator of [
+    cardEl(page).getByRole('button', { name: 'Enviar WhatsApp' }),
+    cardEl(page).getByRole('button', { name: 'Ahora no' }),
+    avisarOf(page, 'Naula Pintado Kevin'),
+    menuOf(page, 'Naula Pintado Kevin'),
+  ]) {
+    expect((await locator.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  const noScroll = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+  expect(noScroll).toBe(true);
+
+  // The shell scrolls its own content area, not the document.
+  await page.evaluate(() => {
+    let scroller: HTMLElement | null = document.querySelector('app-absence-register-today');
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+      scroller = scroller.parentElement;
+    }
+    scroller?.scrollTo(0, scroller.scrollHeight);
+  });
+  const lastRow = (await todayList(page).locator('.reg-row').last().boundingBox())!;
+  const cardBox = (await cardEl(page).boundingBox())!;
+  expect(lastRow.y + lastRow.height).toBeLessThanOrEqual(cardBox.y);
+});
+
+test('R8 g: el foco de teclado se ve en un chip, en Avisar y en el menú de la fila', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { enrollments: [withGuardian()], dayAbsences: DAY });
+  mockNotice(api);
+  await go(page, loginAs);
+
+  await markAna(page);
+  await motivoField(page).focus();
+  await page.keyboard.press('Tab');
+  await expect(chipOf(page, 'Cita médica')).toBeFocused();
+  expect(await focusRing(page)).toEqual({
+    width: '3px',
+    style: 'solid',
+    color: await tokenRgb(page, '--color-acc'),
+  });
+
+  await avisarOf(page, 'Naula Pintado Kevin').focus();
+  expect(await focusRing(page)).toEqual({
+    width: '3px',
+    style: 'solid',
+    color: await tokenRgb(page, '--color-acc'),
+  });
+
+  await page.keyboard.press('Tab');
+  await expect(menuOf(page, 'Naula Pintado Kevin')).toBeFocused();
+  expect(await focusRing(page)).toEqual({
+    width: '3px',
+    style: 'solid',
+    color: await tokenRgb(page, '--color-acc'),
+  });
 });
