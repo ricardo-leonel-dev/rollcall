@@ -47,6 +47,8 @@ rm -rf /tmp/test-build
   tests/enrollment-updated-event.test.ts \
   tests/enrollment-lifecycle-events.test.ts \
   tests/citation-domain-events.test.ts \
+  tests/citation-slot-check.test.ts \
+  tests/citation-agenda.test.ts \
   tests/user-domain-events.test.ts \
   tests/mutation-checks-under-lock.test.ts \
   tests/delete-only-empty-enrollments.test.ts \
@@ -111,6 +113,8 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/enrollment-updated-event.test.js \
   /tmp/test-build/tests/enrollment-lifecycle-events.test.js \
   /tmp/test-build/tests/citation-domain-events.test.js \
+  /tmp/test-build/tests/citation-slot-check.test.js \
+  /tmp/test-build/tests/citation-agenda.test.js \
   /tmp/test-build/tests/user-domain-events.test.js \
   /tmp/test-build/tests/mutation-checks-under-lock.test.js \
   /tmp/test-build/tests/delete-only-empty-enrollments.test.js \

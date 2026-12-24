@@ -6,8 +6,10 @@ import { requireInstitution } from '../middleware/institution.middleware';
 import { createUpload, requireFiles } from '../middleware/upload.middleware';
 import { validate } from '../middleware/validate.middleware';
 import { idParams, attachmentParams, IdParams, AttachmentParams } from '../schemas/common.schema';
-import { citationListQuery, citationCreate, citationUpdate, CitationListQuery, CitationCreate, CitationUpdate } from '../schemas/citation.schema';
+import { citationListQuery, citationCreate, citationUpdate, citationSettingsUpdate, citationAgendaQuery, CitationListQuery, CitationCreate, CitationUpdate, CitationSettingsUpdate, CitationAgendaQuery } from '../schemas/citation.schema';
+import * as agendaSvc from '../services/citation-agenda.service';
 import * as svc from '../services/citation.service';
+import { getSlotMinutes, updateSlotMinutes } from '../services/citation-slot';
 
 const router = Router();
 const R = 'citaciones';
@@ -49,6 +51,18 @@ router.get('/', requirePermission(R,'read'), validate({ query: citationListQuery
     return;
   }
   res.json(await svc.findByEnrollment(req.institutionId!, req.courseIds ?? null, query.enrollment_id as number, query.status));
+});
+
+// Declared before `PUT /:id`: otherwise the literal path would be read as
+// an id and the request refused by the params validation.
+router.get('/agenda', requirePermission(R,'read'), validate({ query: citationAgendaQuery }), async (req, res) => {
+  res.json(await agendaSvc.findAgenda(req.institutionId!, req.courseIds ?? null, req.user?.id ?? null, req.query as unknown as CitationAgendaQuery));
+});
+router.get('/settings', requirePermission(R,'read'), async (req, res) => {
+  res.json({ slotMinutes: await getSlotMinutes(req.institutionId!) });
+});
+router.put('/settings', requirePermission('citation-reasons','update'), validate({ body: citationSettingsUpdate }), async (req, res) => {
+  res.json({ slotMinutes: await updateSlotMinutes(req.institutionId!, (req.body as CitationSettingsUpdate).slotMinutes) });
 });
 
 router.post('/',   requirePermission(R,'create'), validate({ body: citationCreate }), async (req, res) => res.status(201).json(await svc.create(req.institutionId!, req.courseIds ?? null, req.body as CitationCreate, req.user?.id ?? null)));

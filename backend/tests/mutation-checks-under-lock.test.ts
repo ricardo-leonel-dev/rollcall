@@ -476,12 +476,13 @@ test('an edit is rejected when the guardian conflict appears while it waits for 
 
   const other = await holdRowLock('citations', fx.citationId);
   try {
-    const pending = putCitation(fx.token, fx.institutionId, fx.citationId, { observations: 'Salió del salón' });
+    // The edit moves the citation to another date and hour, so it is checked.
+    const pending = putCitation(fx.token, fx.institutionId, fx.citationId, { date: OTHER_DATE, time: OTHER_TIME });
     pending.catch(() => {});
     await waitForBlockedRequest('citations');
 
     // The conflict is committed while the request waits for the row lock.
-    await createCitationAt(fx.institutionId, fx.otherEnrollmentId, fx.guardianId, CITATION_DATE, CITATION_TIME);
+    await createCitationAt(fx.institutionId, fx.otherEnrollmentId, fx.guardianId, OTHER_DATE, OTHER_TIME);
     await other.commitTransaction();
 
     const res = await pending;
@@ -509,9 +510,10 @@ test('the guardian conflict of an edit is looked up with the date and hour of th
   const other = AppDataSource.createQueryRunner();
   await other.connect();
   await other.startTransaction();
-  await other.query(`UPDATE citations SET date = $1, time = $2 WHERE id = $3`, [OTHER_DATE, OTHER_TIME, fx.citationId]);
+  await other.query(`UPDATE citations SET date = $1 WHERE id = $2`, [OTHER_DATE, fx.citationId]);
   try {
-    const pending = putCitation(fx.token, fx.institutionId, fx.citationId, { observations: 'Salió del salón' });
+    // Only the hour is sent: the date of the check is the one of the locked row.
+    const pending = putCitation(fx.token, fx.institutionId, fx.citationId, { time: OTHER_TIME });
     pending.catch(() => {});
     await waitForBlockedRequest('citations');
     await other.commitTransaction();

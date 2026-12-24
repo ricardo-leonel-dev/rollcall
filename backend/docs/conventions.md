@@ -213,6 +213,22 @@ A request that fails validation answers 400 with `{ error, issues }`, built by
   stays as the backstop. Without the lock its insert would wait for a
   concurrent enrollment delete through the foreign key and then land on the
   soft-deleted row.
+- **The slot lock of the citations.** Two citations that compete for one
+  slot can belong to different enrollments, users and guardians — and, through
+  a third inspector assigned to both courses, to callers with no course in
+  common — so no row lock covers them. `assertSlotFree`
+  (`src/services/citation-slot.ts`) takes
+  `pg_advisory_xact_lock(<institution>, <date> - DATE '2000-01-01')` **before**
+  its lookups, inside the caller's transaction: in READ COMMITTED the request
+  that waited sees the citation the winner committed. One lock per institution
+  and date covers the guardian, the caller's agenda and the other inspectors',
+  because every check compares citations of one institution and one date. It
+  is taken after the enrollment and citation locks and nothing is locked after
+  it, so it cannot deadlock with withdrawals or deletes; a move locks only the
+  new date, and a transaction that ever needs two dates takes them in ascending
+  order. It is transaction-scoped, so it is released on commit or rollback and
+  works with a transaction pooler. No other code uses advisory locks: a future
+  use must choose keys that do not collide.
 - The domain event is written with `recordEvents(em, ...)` on the same
   transaction as the mutation. Reference implementations: `citation.service`
   `update()`/`close()`/`remove()`, `absence.service` `createRange()`/`remove()`
