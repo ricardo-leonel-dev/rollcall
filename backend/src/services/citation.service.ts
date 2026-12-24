@@ -8,6 +8,7 @@ import { Enrollment } from '../entities/Enrollment';
 import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
 import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 import { recordEvents } from './domain-event.service';
+import { assertSlotFree } from './citation-slot';
 import type { CitationCreate, CitationUpdate } from '../schemas/citation.schema';
 import fs from 'fs';
 import path from 'path';
@@ -16,7 +17,7 @@ const repo = () => AppDataSource.getRepository(Citation);
 const ccrRepo = () => AppDataSource.getRepository(CitationCitationReason);
 
 const ATTACHMENTS_DIR = path.join(process.cwd(), 'uploads', 'citaciones');
-const attachmentUrl = (fileName: string) => `/api/uploads/citaciones/${fileName}`;
+export const attachmentUrl = (fileName: string) => `/api/uploads/citaciones/${fileName}`;
 
 const CITATION_FIELDS_SQL = `
   c.id, c.date::text AS "date", c.time::text AS "time", c.guardian_id AS "guardianId",
@@ -61,46 +62,12 @@ async function assertReasonIds(institutionId: number, reasonIds: number[], em: E
   return ids;
 }
 
-async function assertNoGuardianConflict(
-  institutionId: number,
-  guardianId: number,
-  date: string,
-  time: string,
-  courseIds: number[] | null,
-  excludeId?: number,
-  em: EntityManager = AppDataSource.manager,
-): Promise<void> {
-  const rows = await em.query(
-    `
-    SELECT c.id, c.date::text AS "date", c.time::text AS "time",
-           v.full_name      AS "studentName",
-           v.guardian_name  AS "guardianName",
-           v.guardian_phone AS "guardianPhone",
-           v.course         AS "courseName"
-    FROM   citations c
-    JOIN   v_enrollments_detail v ON v.enrollment_id = c.enrollment_id
-    WHERE  c.institution_id = $1
-      AND  c.deleted_at IS NULL
-      AND  c.status = 'pending'
-      AND  c.guardian_id = $2
-      AND  c.date = $3
-      AND  ABS(EXTRACT(EPOCH FROM ((c.time - $4)::interval))) < 600
-      AND  ($5::integer IS NULL OR c.id != $5)
-    ORDER  BY c.time ASC, c.id ASC
-    LIMIT  1
-    `,
-    [institutionId, guardianId, date, time, excludeId ?? null],
-  );
-  if (rows.length > 0) {
-    const full = rows[0];
-    const conflict = courseIds === null
-      ? full
-      : { id: full.id, date: full.date, time: full.time };
-    throw Object.assign(
-      new Error('Ya existe una citación pendiente para este representante en un horario cercano'),
-      { status: 409, conflict },
-    );
-  }
+// '07:00' and '07:00:00' are the same moment, so a request that resends
+// the stored time is not a change.
+function momentChanged(storedDate: string, storedTime: string, nextDate: string, nextTime: string): boolean {
+  const time = (value: string) => (String(value).length === 5 ? `${value}:00` : String(value));
+  const date = (value: string) => String(value).slice(0, 10);
+  return date(storedDate) !== date(nextDate) || time(storedTime) !== time(nextTime);
 }
 
 async function findOwned(institutionId: number, courseIds: number[] | null, id: number): Promise<Citation> {
@@ -248,7 +215,15 @@ export async function create(institutionId: number, courseIds: number[] | null, 
     if (enrollment.guardianId === null) {
       throw Object.assign(new Error('La matrícula no tiene representante asignado'), { status: 400 });
     }
-    await assertNoGuardianConflict(institutionId, enrollment.guardianId, data.date, data.time, courseIds, undefined, em);
+    await assertSlotFree(em, {
+      institutionId,
+      courseIds,
+      callerId: createdByUserId,
+      enrollmentId: data.enrollmentId,
+      guardianId: enrollment.guardianId,
+      date: data.date,
+      time: data.time,
+    });
     const reasonIds = await assertReasonIds(institutionId, data.reasonIds, em);
 
     const c = em.create(Citation, {
@@ -305,11 +280,25 @@ export async function update(institutionId: number, courseIds: number[] | null, 
       throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede editarse'), { status: 400 });
     }
 
-    // The date and time of the edit come from the locked row, so the conflict
-    // is looked up against the values the edit starts from.
+    // The date and time of the edit come from the locked row, so the check
+    // runs against the values the edit starts from. Only a real change of
+    // the moment of a pending citation is checked: an edit that repeats the
+    // current moment, or that only touches the reasons or the observations,
+    // always goes through, even on a citation that already clashes.
     const nextDate = newDate ?? current.date;
     const nextTime = newTime ?? current.time;
-    await assertNoGuardianConflict(institutionId, current.guardianId, nextDate, nextTime, courseIds, current.id, em);
+    if (current.status === 'pending' && momentChanged(current.date, current.time, nextDate, nextTime)) {
+      await assertSlotFree(em, {
+        institutionId,
+        courseIds,
+        callerId: actorUserId,
+        enrollmentId: current.enrollmentId,
+        guardianId: current.guardianId,
+        date: nextDate,
+        time: nextTime,
+        excludeId: current.id,
+      });
+    }
 
     const reasonIds = data.reasonIds !== undefined ? await assertReasonIds(institutionId, data.reasonIds, em) : undefined;
 

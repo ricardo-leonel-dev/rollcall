@@ -67,6 +67,14 @@ export const emptyAsMissing = (value: unknown) => {
 export const optionalQueryId = (name: string) =>
   z.preprocess(emptyAsMissing, idParam(`${name} debe ser un entero positivo`).optional());
 
+// Calendar days between the two ends, counted in UTC so the server's time
+// zone never shifts a day.
+export function daysBetween(dateFrom: string, dateTo: string): number {
+  const [fy, fm, fd] = dateFrom.split('-').map(Number);
+  const [ty, tm, td] = dateTo.split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+}
+
 export const optionalQueryDate = (name: string) =>
   z.preprocess(emptyAsMissing, calendarDate(`${name} debe tener formato YYYY-MM-DD`).optional());
 

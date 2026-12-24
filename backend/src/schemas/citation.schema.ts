@@ -3,12 +3,15 @@ import {
   BODY_NOT_OBJECT,
   ENROLLMENT_REQUIRED,
   calendarDate,
+  daysBetween,
   emptyAsMissing,
+  requiredQueryDate,
   idList,
   optionalQueryId,
   optionalText,
   positiveId,
 } from './common.schema';
+import { SLOT_MINUTES } from '../services/citation-slot';
 
 const TIME_REQUIRED = 'El campo time es obligatorio';
 const TIME_FORMAT = 'El campo time debe tener formato HH:MM';
@@ -71,6 +74,38 @@ export const citationUpdate = z.object(
   { error: BODY_NOT_OBJECT },
 );
 
+const AGENDA_ORDER_INVALID = 'date_from debe ser anterior o igual a date_to';
+const AGENDA_SPAN_INVALID = 'El rango de consulta no puede superar 31 días';
+
+export const citationAgendaQuery = z
+  .object({
+    date_from: requiredQueryDate('date_from', 'date_from es obligatorio'),
+    date_to: requiredQueryDate('date_to', 'date_to es obligatorio'),
+    enrollment_id: optionalQueryId('enrollment_id'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.date_from > data.date_to) {
+      ctx.addIssue({ code: 'custom', message: AGENDA_ORDER_INVALID, path: ['date_from'] });
+      return;
+    }
+    if (daysBetween(data.date_from, data.date_to) + 1 > 31) {
+      ctx.addIssue({ code: 'custom', message: AGENDA_SPAN_INVALID, path: ['date_to'] });
+    }
+  });
+
+const SLOT_MINUTES_INVALID = 'slotMinutes debe ser uno de: 10, 15, 20, 30, 45, 60';
+
+export const citationSettingsUpdate = z.object(
+  {
+    slotMinutes: z
+      .number({ error: SLOT_MINUTES_INVALID })
+      .refine((value) => (SLOT_MINUTES as readonly number[]).includes(value), { error: SLOT_MINUTES_INVALID }),
+  },
+  { error: BODY_NOT_OBJECT },
+);
+
 export type CitationListQuery = z.infer<typeof citationListQuery>;
+export type CitationSettingsUpdate = z.infer<typeof citationSettingsUpdate>;
+export type CitationAgendaQuery = z.infer<typeof citationAgendaQuery>;
 export type CitationCreate = z.infer<typeof citationCreate>;
 export type CitationUpdate = z.infer<typeof citationUpdate>;

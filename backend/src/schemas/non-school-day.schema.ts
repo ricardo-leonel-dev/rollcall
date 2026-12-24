@@ -4,6 +4,7 @@ import {
   END_DATE_INVALID,
   START_DATE_INVALID,
   calendarDate,
+  daysBetween,
   requiredQueryDate,
 } from './common.schema';
 
@@ -18,14 +19,6 @@ const reason = z
   .trim()
   .min(1, { error: REASON_REQUIRED })
   .max(150, { error: REASON_TOO_LONG });
-
-// Calendar days between the two ends, counted in UTC so the server's time
-// zone never shifts a day.
-function daysBetween(dateFrom: string, dateTo: string): number {
-  const [fy, fm, fd] = dateFrom.split('-').map(Number);
-  const [ty, tm, td] = dateTo.split('-').map(Number);
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
-}
 
 export const nonSchoolDayListQuery = z
   .object({
