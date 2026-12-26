@@ -4,8 +4,11 @@ import {
   signal,
   computed,
   inject,
+  linkedSignal,
+  viewChild,
   OnInit,
   OnDestroy,
+  ElementRef,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, Params } from '@angular/router';
@@ -49,10 +52,7 @@ import { QuarterSelectorComponent } from '../../shared/components/quarter-select
 import { NotificationTemplateService } from '../../core/services/notification-template.service';
 import { WhatsappIconComponent } from '../../shared/components/whatsapp-icon/whatsapp-icon.component';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
-import {
-  AbsenceRangeDialogComponent,
-  AbsenceRangeDialogResult,
-} from './absence-range-dialog.component';
+import { AbsenceRegisterRosterComponent } from './absence-register-roster.component';
 import { AbsenceDialogComponent } from './absence-dialog.component';
 import { AbsenceSaveResultDialogComponent } from './absence-save-result-dialog.component';
 import { ChapterHeaderComponent } from '../../shared/components/chapter-header/chapter-header.component';
@@ -122,11 +122,78 @@ interface StudentFilter {
     ChapterHeaderComponent,
     SegmentedComponent,
     AbsenceRegisterSearchComponent,
+    AbsenceRegisterRosterComponent,
   ],
   styles: [
     `
       .tab-content {
         padding: 20px 0;
+      }
+      /* The Registrar row had these values as Tailwind classes; they live here so the
+         roster variant can override them without fighting !important utilities. */
+      .reg-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-width: 760px;
+        margin-bottom: 12px;
+      }
+      @media (min-width: 48rem) {
+        .reg-panel {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+          row-gap: 16px;
+        }
+      }
+      @media (min-width: 80rem) {
+        .reg-panel {
+          display: grid;
+          grid-template-columns: max-content minmax(0, 1fr) minmax(360px, 400px);
+          grid-template-rows: auto 1fr;
+          align-items: start;
+          gap: 24px;
+          max-width: 1244px;
+        }
+      }
+      /* Roster mode: the row uses the whole panel width and wraps only when the blocks
+         do not fit; the 760px cap belongs to the card and the bar. */
+      .reg-panel--roster {
+        max-width: none;
+      }
+      @media (min-width: 48rem) {
+        .reg-panel--roster {
+          display: flex;
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+          column-gap: 16px;
+          row-gap: 8px;
+        }
+      }
+      /* The roster bar sticks to the shell's scroll container, so while the roster is
+         on screen neither the tab group (inline overflow:hidden) nor its body may clip
+         or scroll it vertically. Other tabs and modes keep their clipping. Only the
+         horizontal axis is clipped, so the tab animation does not paint outside the panel. */
+      :host ::ng-deep .mat-mdc-tab-group:has(.mat-mdc-tab-body-active app-absence-register-roster) {
+        overflow-x: clip !important;
+        overflow-y: visible !important;
+      }
+      :host
+        ::ng-deep
+        .mat-mdc-tab-group:has(.mat-mdc-tab-body-active app-absence-register-roster)
+        .mat-mdc-tab-body-wrapper,
+      :host
+        ::ng-deep
+        .mat-mdc-tab-group:has(.mat-mdc-tab-body-active app-absence-register-roster)
+        .mat-mdc-tab-body.mat-mdc-tab-body-active,
+      :host
+        ::ng-deep
+        .mat-mdc-tab-group:has(.mat-mdc-tab-body-active app-absence-register-roster)
+        .mat-mdc-tab-body.mat-mdc-tab-body-active
+        > .mat-mdc-tab-body-content {
+        overflow-x: clip;
+        overflow-y: visible;
       }
       @keyframes pulse-mic {
         0%,
@@ -185,47 +252,6 @@ interface StudentFilter {
       .filter-bar[hidden] {
         display: none !important;
       }
-      .reg-roster {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        max-width: 760px;
-      }
-      .reg-course {
-        max-width: 320px;
-      }
-      .reg-roster-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      .reg-roster-row {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 10px 16px;
-        border-top: 1px solid var(--color-line);
-      }
-      .reg-roster-num {
-        width: 28px;
-        color: var(--color-muted);
-        font-variant-numeric: tabular-nums;
-      }
-      .reg-roster-name {
-        flex: 1;
-        min-width: 0;
-        font-size: 15px;
-        font-weight: 500;
-      }
-      .reg-btn {
-        height: 40px;
-        padding: 0 16px;
-        font-weight: 600;
-      }
-      .reg-btn:not(:disabled):hover {
-        filter: brightness(0.94);
-      }
       @media (max-width: 767px) {
         :host ::ng-deep .reg-mode app-segmented,
         :host ::ng-deep .reg-mode .ds-segmented {
@@ -236,19 +262,6 @@ interface StudentFilter {
           flex: 1;
           justify-content: center;
           block-size: 44px;
-        }
-        .reg-course {
-          max-width: none;
-        }
-        .reg-roster-head {
-          flex-direction: column;
-          align-items: stretch;
-        }
-        .reg-roster-row {
-          flex-wrap: wrap;
-        }
-        .reg-btn {
-          height: 44px;
         }
       }
       @keyframes flash-conflict-pulse {
@@ -551,16 +564,17 @@ interface StudentFilter {
           @if (registerMode() === null) {
             <p class="text-muted">Cargando…</p>
           } @else {
-            <!-- The search panel's date pill joins this row from 768px; from
-                 1280px the row is a grid whose right column is "Anotadas hoy"
-                 (the search component places its own blocks on it). -->
-            <div
-              class="reg-panel flex flex-col gap-3 max-w-[760px] mb-3 md:flex-row md:flex-wrap md:items-center md:gap-y-4 xl:grid xl:grid-cols-[max-content_minmax(0,1fr)_minmax(360px,400px)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-6 xl:max-w-[1244px]"
-            >
-              <div class="reg-mode">
+            <!-- One mode selector shared by both modes, in one row container: the
+                 search panel's date pill joins this row from 768px (from 1280px the
+                 row is a grid whose right column is "Anotadas hoy"), and the roster
+                 places Curso, the date and the hint there. The selector stays in the
+                 same DOM node so it keeps keyboard focus across a mode change, and
+                 the search panel stays mounted under the roster to keep its state. -->
+            <div class="reg-panel" [class.reg-panel--roster]="registerMode() === 'roster'">
+              <div class="reg-mode" #modeRow>
                 <app-segmented
                   [options]="registerModes"
-                  [value]="registerMode()"
+                  [value]="modeShown()"
                   (valueChange)="onRegisterModeChange($event)"
                   ariaLabel="Forma de registrar"
                 />
@@ -572,86 +586,11 @@ interface StudentFilter {
                 (conflict)="onSearchConflict($event)"
                 (changed)="onSearchChanged()"
               />
+
+              @if (registerMode() === 'roster') {
+                <app-absence-register-roster [courses]="courses()" [yearId]="registerYearId()" />
+              }
             </div>
-
-            @if (registerMode() === 'roster') {
-              <div class="reg-roster">
-                <div>
-                  <span class="ds-label">Curso</span>
-                  <mat-form-field class="ds-field reg-course" appearance="fill">
-                    <mat-select
-                      aria-label="Curso"
-                      [(ngModel)]="selCourse"
-                      (ngModelChange)="onFiltersChange()"
-                    >
-                      <mat-option [value]="null">— Seleccionar —</mat-option>
-                      @for (c of courses(); track c.id) {
-                        <mat-option [value]="c.id">{{ c.name }}</mat-option>
-                      }
-                    </mat-select>
-                  </mat-form-field>
-                </div>
-
-                @if (!selCourse) {
-                  <p class="text-muted">Elige un curso para ver su lista.</p>
-                } @else if (enrollLoading()) {
-                  <p class="text-muted">Cargando estudiantes…</p>
-                } @else {
-                  <div class="ds-card">
-                    <div class="reg-roster-head">
-                      <span class="text-muted text-sm">
-                        @if (manualSearch) {
-                          <strong>{{ filteredEnrollments().length }}</strong> de
-                          {{ enrollments().length }}
-                        } @else {
-                          {{ enrollments().length }} estudiantes
-                        }
-                      </span>
-                      <label class="ds-search">
-                        <span class="material-symbols-rounded" aria-hidden="true">search</span>
-                        <input
-                          [(ngModel)]="manualSearch"
-                          placeholder="Buscar en la lista"
-                          aria-label="Buscar en la lista del curso"
-                        />
-                      </label>
-                    </div>
-                    @for (e of filteredEnrollments(); track e.enrollmentId) {
-                      <div class="reg-roster-row">
-                        <span class="reg-roster-num">{{ e.rosterNumber }}</span>
-                        <span class="reg-roster-name">{{ e.fullName }}</span>
-                        @if (markedToday(e.enrollmentId, 'F')) {
-                          <span class="ds-type-mark ds-type-mark--f">Falta hoy</span>
-                        }
-                        @if (markedToday(e.enrollmentId, 'AT')) {
-                          <span class="ds-type-mark ds-type-mark--at">Atraso hoy</span>
-                        }
-                        <button
-                          type="button"
-                          class="ds-btn reg-btn bg-f-soft text-f-ink"
-                          (click)="openRangeForm(e, 'F')"
-                        >
-                          Falta
-                        </button>
-                        <button
-                          type="button"
-                          class="ds-btn reg-btn bg-at-soft text-at-ink"
-                          (click)="openRangeForm(e, 'AT')"
-                        >
-                          Atraso
-                        </button>
-                      </div>
-                    } @empty {
-                      @if (manualSearch) {
-                        <p class="text-muted p-4">
-                          Ningún estudiante coincide con "{{ manualSearch }}"
-                        </p>
-                      }
-                    }
-                  </div>
-                }
-              </div>
-            }
           }
         </div>
       </mat-tab>
@@ -1168,9 +1107,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   readonly photoState = signal<'idle' | 'processing' | 'preview'>('idle');
   readonly photoPreview = signal<PhotoAbsencePreview | null>(null);
   readonly photoSelected = signal<Set<number>>(new Set());
-  readonly enrollLoading = signal(false);
   readonly absLoading = signal(false);
-  readonly todayAbsences = signal<Absence[]>([]);
   readonly voiceState = signal<'idle' | 'recording' | 'processing' | 'preview'>('idle');
   readonly voiceResult = signal<VoiceAbsenceResult | null>(null);
   readonly voiceSeconds = signal(0);
@@ -1184,6 +1121,13 @@ export class AbsencesComponent implements OnInit, OnDestroy {
 
   private readonly preferences = inject(UserPreferencesService);
   readonly registerMode = this.preferences.absenceRegisterMode;
+  /** What the mode selector shows: follows the preference, but reverts when a discard is cancelled. */
+  readonly modeShown = linkedSignal(() => this.registerMode());
+  private readonly roster = viewChild(AbsenceRegisterRosterComponent);
+  private readonly modeControl =
+    viewChild<SegmentedComponent<AbsenceRegisterMode>>(SegmentedComponent);
+  private readonly modeRow = viewChild<ElementRef<HTMLElement>>('modeRow');
+  readonly registerYearId = computed(() => this.academicYearContext.selected()?.id ?? null);
   readonly registerModes: SegmentedOption<AbsenceRegisterMode>[] = [
     { value: 'search', label: 'Buscar estudiante', icon: 'search' },
     { value: 'roster', label: 'Lista del curso', icon: 'list' },
@@ -1197,6 +1141,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   private photoPollingActive = false;
   private voiceLogsLoaded = false;
   private lastAppliedQuarterId: number | null = null;
+  private modeConfirmPending = false;
   selYear: number | null = null;
   selCourse: number | null = null;
   photoDate: Date | null = null;
@@ -1204,7 +1149,6 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   dateTo: Date | null = null;
   filterType = '';
   studentSearch = '';
-  manualSearch = '';
   private mediaRecorder: MediaRecorder | null = null;
   private audioChunks: Blob[] = [];
   private voiceTimer: ReturnType<typeof setInterval> | null = null;
@@ -1231,7 +1175,6 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       params.has('dateFrom') ||
       params.has('dateTo') ||
       params.has('filterType') ||
-      params.has('manualSearch') ||
       params.has('photoDate') ||
       params.has('studentId')
     ) {
@@ -1249,7 +1192,6 @@ export class AbsencesComponent implements OnInit, OnDestroy {
 
       await this.onFiltersChange();
 
-      this.manualSearch = params.get('manualSearch') ?? '';
       const studentId = params.get('studentId');
       const studentFrom = params.get('studentFrom');
       const studentTo = params.get('studentTo');
@@ -1277,7 +1219,6 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     if (this.dateFrom) p['dateFrom'] = dateToDateString(this.dateFrom);
     if (this.dateTo) p['dateTo'] = dateToDateString(this.dateTo);
     if (this.filterType) p['filterType'] = this.filterType;
-    if (this.manualSearch) p['manualSearch'] = this.manualSearch;
     if (this.photoDate) p['photoDate'] = dateToDateString(this.photoDate);
     const sf = this.studentFilter();
     if (sf) {
@@ -1290,43 +1231,15 @@ export class AbsencesComponent implements OnInit, OnDestroy {
 
   async onFiltersChange(): Promise<void> {
     this.studentFilter.set(null);
-    this.manualSearch = '';
     if (this.selCourse && this.selYear) {
-      this.enrollLoading.set(true);
-      try {
-        const data = await firstValueFrom(
-          this.http.get<Enrollment[]>(
-            `/api/enrollments?course_id=${this.selCourse}&academic_year_id=${this.selYear}`,
-          ),
-        );
-        this.enrollments.set(data);
-      } finally {
-        this.enrollLoading.set(false);
-      }
-      await Promise.all([this.loadAbsences(), this.loadTodayAbsences()]);
+      const data = await firstValueFrom(
+        this.http.get<Enrollment[]>(
+          `/api/enrollments?course_id=${this.selCourse}&academic_year_id=${this.selYear}`,
+        ),
+      );
+      this.enrollments.set(data);
+      await this.loadAbsences();
     }
-  }
-
-  async loadTodayAbsences(): Promise<void> {
-    if (!this.selCourse) {
-      this.todayAbsences.set([]);
-      return;
-    }
-    // Los badges 'Falta hoy' / 'Atraso hoy' del Manual deben reflejar SOLO la fecha
-    // local de hoy, ignorando this.dateFrom/this.dateTo (que están atados al rango del
-    // trimestre seleccionado en la pestaña Listado). dateToDateString(new Date()) usa
-    // los componentes locales del navegador, no UTC.
-    const today = dateToDateString(new Date());
-    const data = await firstValueFrom(
-      this.http.get<Absence[]>(
-        `/api/absences?course_id=${this.selCourse}&date_from=${today}&date_to=${today}`,
-      ),
-    );
-    this.todayAbsences.set(data);
-  }
-
-  markedToday(enrollmentId: number, type: 'F' | 'AT'): boolean {
-    return this.todayAbsences().some((a) => a.enrollmentId === enrollmentId && a.type === type);
   }
 
   async loadAbsences(): Promise<void> {
@@ -1352,14 +1265,6 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     } finally {
       this.absLoading.set(false);
     }
-  }
-
-  filteredEnrollments(): Enrollment[] {
-    const q = this.manualSearch.trim().toLowerCase();
-    if (!q) return this.enrollments();
-    return this.enrollments().filter(
-      (e) => e.fullName.toLowerCase().includes(q) || String(e.rosterNumber ?? '').includes(q),
-    );
   }
 
   filteredAbsences(): Absence[] {
@@ -1425,7 +1330,6 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     this.dateTo = dateStringToDate(q.endDate); // (sobreescribe ediciones manuales desde el último pick)
     this.voiceLogsLoaded = false; // fuerza refresh del Historial en la próxima visita
     this.onFiltersChange(); // Foto / Manual / Listado
-    this.loadTodayAbsences(); // badges "marcado hoy" del Manual
     if (absencesTabOpensVoiceHistory(this.selectedTab(), this.visibleTabs())) this.loadVoiceLogs(); // Historial si está abierto
   }
 
@@ -1601,7 +1505,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       }
       this.photoState.set('idle');
       this.photoPreview.set(null);
-      await Promise.all([this.loadTodayAbsences(), this.loadAbsences()]);
+      await this.loadAbsences();
     } catch (err: any) {
       this.notify.error(err?.error?.error ?? 'No se pudo guardar');
     }
@@ -1617,76 +1521,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     return type === 'F' ? 'Falta' : 'Atrasado';
   }
 
-  openRangeForm(enrollment: Enrollment, type: 'F' | 'AT'): void {
-    this.dialog
-      .open(AbsenceRangeDialogComponent, {
-        width: '420px',
-        data: { fullName: enrollment.fullName, type },
-      })
-      .afterClosed()
-      .subscribe((result?: AbsenceRangeDialogResult) => {
-        if (result) this.saveAbsenceRange(enrollment, type, result);
-      });
-  }
-
-  private async saveAbsenceRange(
-    enrollment: Enrollment,
-    type: 'F' | 'AT',
-    f: AbsenceRangeDialogResult,
-  ): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.post<AbsenceSaveResponse>('/api/absences', {
-          enrollmentId: enrollment.enrollmentId,
-          type,
-          dateFrom: f.dateFrom,
-          dateTo: f.dateTo,
-          notes: f.notes || undefined,
-        }),
-      );
-      const link = enrollment.whatsappLink;
-      const dateLabel = f.dateFrom === f.dateTo ? f.dateFrom : `${f.dateFrom} al ${f.dateTo}`;
-      const partition = this.partitionSkipped(result);
-      if (partition.conflicts.length === 0) {
-        const msg =
-          result.skipped > 0
-            ? `${result.created} registro(s) creado(s), ${result.skipped} ya existían`
-            : `${result.created} registro(s) creado(s)`;
-        this.notify.success(msg, {
-          duration: 10000,
-          actionLabel: link ? 'Enviar WhatsApp' : undefined,
-          actionIcon: 'whatsapp',
-          onAction: link
-            ? () =>
-                this.notifyGuardian(
-                  link,
-                  enrollment.fullName,
-                  dateLabel,
-                  type,
-                  enrollment.course,
-                  false,
-                  f.notes || null,
-                )
-            : undefined,
-        });
-      } else {
-        await this.openSaveConflicts(
-          enrollment,
-          type,
-          f.dateFrom,
-          f.dateTo,
-          result,
-          f.notes || null,
-        );
-      }
-      await Promise.all([this.loadTodayAbsences(), this.loadAbsences()]);
-    } catch (err: any) {
-      this.notify.error(err?.error?.error ?? 'No se pudo guardar');
-    }
-  }
-
-  // The conflict dialog of a save: the roster range dialog and the search
-  // panel of Buscar open the same one.
+  // The conflict dialog of a save: the search panel of Buscar opens it.
   private async openSaveConflicts(
     enrollment: Enrollment,
     type: 'F' | 'AT',
@@ -1748,8 +1583,56 @@ export class AbsencesComponent implements OnInit, OnDestroy {
     });
   }
 
-  onRegisterModeChange(mode: AbsenceRegisterMode | null): void {
-    if (mode) void this.preferences.setAbsenceRegisterMode(mode);
+  async onRegisterModeChange(mode: AbsenceRegisterMode | null): Promise<void> {
+    if (!mode) return;
+    const previous = this.registerMode();
+    if (mode === previous) return;
+    // One confirmation at a time: a second change while the first dialog is open is
+    // ignored, and the control is put back to what the preference says.
+    if (this.modeConfirmPending || this.roster()?.isConfirming()) {
+      this.revertModeControl(previous);
+      return;
+    }
+    // The segmented control keeps its own value: mirror the pick so a cancelled
+    // confirmation can push the previous mode back into it.
+    this.modeShown.set(mode);
+    if (previous === 'roster') {
+      this.modeConfirmPending = true;
+      // Without a roster panel there is nothing to discard, so only an explicit refusal stops.
+      let ok: boolean | undefined;
+      try {
+        ok = await this.roster()?.confirmDiscard();
+      } finally {
+        this.modeConfirmPending = false;
+      }
+      if (ok === false) {
+        this.revertModeControl(previous);
+        // The dialog closes on the option that was clicked, which is not the checked one.
+        this.focusCheckedMode(previous);
+        return;
+      }
+      this.focusCheckedMode(mode);
+    }
+    void this.preferences.setAbsenceRegisterMode(mode);
+  }
+
+  /**
+   * The segmented control keeps its own value, so putting it back needs a write on the
+   * control itself: when the refused pick was never mirrored, the binding would not see
+   * a change and the control would stay on the refused option.
+   */
+  private revertModeControl(mode: AbsenceRegisterMode | null): void {
+    this.modeShown.set(mode);
+    this.modeControl()?.value.set(mode);
+  }
+
+  /** After the confirmation closes, the focus stays on the option the selector marks. */
+  private focusCheckedMode(mode: AbsenceRegisterMode): void {
+    const index = this.registerModes.findIndex((option) => option.value === mode);
+    if (index < 0) return;
+    const options =
+      this.modeRow()?.nativeElement.querySelectorAll<HTMLElement>('.ds-segmented__option');
+    options?.item(index).focus();
   }
 
   onSearchConflict(event: {
@@ -1762,7 +1645,6 @@ export class AbsencesComponent implements OnInit, OnDestroy {
   }
 
   onSearchChanged(): void {
-    void this.loadTodayAbsences();
     if (this.selCourse) void this.loadAbsences();
   }
 
@@ -1816,7 +1698,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       .subscribe(async (ok) => {
         if (!ok) return;
         await firstValueFrom(this.http.delete(`/api/absences/${a.id}`));
-        await Promise.all([this.loadAbsences(), this.loadTodayAbsences()]);
+        await this.loadAbsences();
       });
   }
 
@@ -1978,7 +1860,7 @@ export class AbsencesComponent implements OnInit, OnDestroy {
       }
       this.voiceState.set('idle');
       this.voiceResult.set(null);
-      await Promise.all([this.loadTodayAbsences(), this.loadAbsences()]);
+      await this.loadAbsences();
     } catch (err: any) {
       this.notify.error(err?.error?.error ?? 'No se pudo guardar');
     }

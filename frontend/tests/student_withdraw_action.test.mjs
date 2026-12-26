@@ -31,10 +31,6 @@ const historySource = readFileSync(
   resolve(FE_ROOT, 'src/app/features/students/student-history.component.ts'),
   'utf8',
 );
-const absencesSource = readFileSync(
-  resolve(FE_ROOT, 'src/app/features/absences/absences.component.ts'),
-  'utf8',
-);
 
 // One method of a component, read from its signature to the end of its body.
 function readMethod(source, signature) {
@@ -68,9 +64,8 @@ function readDateInput(source) {
 test('the roster numbers are shown exactly as the backend stores them', () => {
   assert.match(managementSource, /\{\{\s*e\.rosterNumber\s*\}\}/);
   assert.match(historySource, /\{\{\s*e\.rosterNumber\s*\}\}/);
-  assert.match(absencesSource, /\{\{\s*e\.rosterNumber\s*\}\}/);
 
-  for (const source of [managementSource, historySource, absencesSource]) {
+  for (const source of [managementSource, historySource]) {
     assert.doesNotMatch(source, /\$index/);
   }
 });

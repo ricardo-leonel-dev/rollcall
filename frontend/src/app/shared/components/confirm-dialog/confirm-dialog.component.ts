@@ -7,6 +7,8 @@ export interface ConfirmDialogData {
   title: string;
   message: string;
   confirmLabel?: string;
+  /** Text of the cancel button; "Cancelar" when omitted. */
+  cancelLabel?: string;
   icon?: string;
   severity?: 'warn' | 'primary';
 }
@@ -84,7 +86,7 @@ export interface ConfirmDialogData {
       </div>
     </div>
     <div class="actions">
-      <button mat-button [mat-dialog-close]="false">Cancelar</button>
+      <button mat-button [mat-dialog-close]="false">{{ data.cancelLabel ?? 'Cancelar' }}</button>
       <button
         mat-flat-button
         [color]="data.severity === 'primary' ? 'primary' : 'warn'"

@@ -54,6 +54,35 @@ export function matchCountLabel(total: number): string {
   return total === 1 ? '1 coincidencia' : `${total} coincidencias`;
 }
 
+export type RosterMark = 'P' | 'F' | 'AT';
+
+/**
+ * '' when nothing is marked; '1 falta sin guardar'; '2 faltas y 1 atraso sin
+ * guardar'; '1 atraso sin guardar'.
+ */
+export function unsavedMarksLabel(faltas: number, atrasos: number): string {
+  const parts: string[] = [];
+  if (faltas > 0) parts.push(`${faltas} ${faltas === 1 ? 'falta' : 'faltas'}`);
+  if (atrasos > 0) parts.push(`${atrasos} ${atrasos === 1 ? 'atraso' : 'atrasos'}`);
+  return parts.length === 0 ? '' : `${parts.join(' y ')} sin guardar`;
+}
+
+/**
+ * Enrollments whose full name contains every word of the query, in any order,
+ * in the order they come in. An empty query lists them all.
+ */
+export function filterRoster<T extends { fullName: string }>(
+  list: readonly T[],
+  query: string,
+): T[] {
+  const words = normalizeName(query).split(' ').filter(Boolean);
+  if (words.length === 0) return [...list];
+  return list.filter((item) => {
+    const name = normalizeName(item.fullName);
+    return words.every((word) => name.includes(word));
+  });
+}
+
 // 'YYYY-MM-DD' is parsed as a local date, never as UTC.
 function parts(date: string): { weekday: string; day: number; month: string } {
   const [year, month, day] = date.split('-').map(Number);
