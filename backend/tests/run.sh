@@ -46,6 +46,7 @@ rm -rf /tmp/test-build
   tests/dashboard-summary-split.test.ts \
   tests/enrollment-updated-event.test.ts \
   tests/enrollment-lifecycle-events.test.ts \
+  tests/citation-outcome-and-notices.test.ts \
   tests/citation-domain-events.test.ts \
   tests/citation-slot-check.test.ts \
   tests/citation-agenda.test.ts \
@@ -112,6 +113,7 @@ NODE_PATH="$(pwd)/node_modules" exec node --test --test-concurrency=1 \
   /tmp/test-build/tests/dashboard-summary-split.test.js \
   /tmp/test-build/tests/enrollment-updated-event.test.js \
   /tmp/test-build/tests/enrollment-lifecycle-events.test.js \
+  /tmp/test-build/tests/citation-outcome-and-notices.test.js \
   /tmp/test-build/tests/citation-domain-events.test.js \
   /tmp/test-build/tests/citation-slot-check.test.js \
   /tmp/test-build/tests/citation-agenda.test.js \

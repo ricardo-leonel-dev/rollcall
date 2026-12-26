@@ -3,13 +3,14 @@ import { EntityManager, In, IsNull } from 'typeorm';
 import { Citation } from '../entities/Citation';
 import { CitationCitationReason } from '../entities/CitationCitationReason';
 import { CitationAttachment } from '../entities/CitationAttachment';
+import { CitationNotice } from '../entities/CitationNotice';
 import { CitationReason } from '../entities/CitationReason';
 import { Enrollment } from '../entities/Enrollment';
 import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRecordOfEnrollment, lockEnrollmentForNewRecord } from './enrollment-withdrawal';
 import { rosterNumberCte, rosterNumberJoin } from './roster-number';
-import { recordEvents } from './domain-event.service';
+import { recordEvents, localDay } from './domain-event.service';
 import { assertSlotFree } from './citation-slot';
-import type { CitationCreate, CitationUpdate } from '../schemas/citation.schema';
+import type { CitationCreate, CitationUpdate, ManualOutcome } from '../schemas/citation.schema';
 import fs from 'fs';
 import path from 'path';
 
@@ -17,11 +18,32 @@ const repo = () => AppDataSource.getRepository(Citation);
 const ccrRepo = () => AppDataSource.getRepository(CitationCitationReason);
 
 const ATTACHMENTS_DIR = path.join(process.cwd(), 'uploads', 'citaciones');
+
+// The name of a user who notified, over the alias nu: users are soft-deleted,
+// so the row still carries the name and no deleted_at filter applies.
+export const NOTIFIER_NAME_SQL = `COALESCE(NULLIF(nu.full_name, ''), nu.username)`;
+
+export interface CitationNoticeItem {
+  id: number;
+  notifiedAt: Date;
+  notifiedByUserId: number | null;
+  notifiedByName: string | null;
+}
 export const attachmentUrl = (fileName: string) => `/api/uploads/citaciones/${fileName}`;
+
+export const CITATION_NOTICES_SQL = `COALESCE((
+  SELECT json_agg(json_build_object(
+           'id', n.id, 'notifiedAt', n.notified_at, 'notifiedByUserId', n.notified_by_user_id,
+           'notifiedByName', ${NOTIFIER_NAME_SQL}
+         ) ORDER BY n.notified_at DESC, n.id DESC)
+    FROM citation_notices n
+    LEFT JOIN users nu ON nu.id = n.notified_by_user_id
+   WHERE n.citation_id = c.id
+), '[]')`;
 
 const CITATION_FIELDS_SQL = `
   c.id, c.date::text AS "date", c.time::text AS "time", c.guardian_id AS "guardianId",
-  c.status, c.observations, c.closed_at AS "closedAt", c.closed_by_user_id AS "closedByUserId",
+  c.status, c.outcome, c.observations, c.closed_at AS "closedAt", c.closed_by_user_id AS "closedByUserId",
   c.created_by_user_id AS "createdByUserId", c.created_at AS "createdAt",
   COALESCE((
     SELECT json_agg(ccr.citation_reason_id)
@@ -35,7 +57,8 @@ const CITATION_FIELDS_SQL = `
     ) ORDER BY att.created_at ASC)
     FROM citation_attachments att
     WHERE att.citation_id = c.id
-  ), '[]') AS "attachments"
+  ), '[]') AS "attachments",
+  ${CITATION_NOTICES_SQL} AS "notices"
 `;
 
 async function assertEnrollmentInScope(
@@ -84,6 +107,7 @@ type CitationSnapshot = {
   date: string;
   time: string;
   status: string;
+  outcome: string | null;
   observations: string | null;
   reasonIds: number[];
 };
@@ -96,7 +120,7 @@ type CitationSnapshot = {
 async function citationState(em: EntityManager, id: number): Promise<CitationSnapshot> {
   const [row] = await em.query(
     `SELECT c.id, c.enrollment_id AS "enrollmentId", c.guardian_id AS "guardianId",
-            c.date::text AS date, c.time::text AS time, c.status, c.observations,
+            c.date::text AS date, c.time::text AS time, c.status, c.outcome, c.observations,
             COALESCE((
               SELECT json_agg(ccr.citation_reason_id ORDER BY ccr.citation_reason_id)
               FROM citation_citation_reasons ccr WHERE ccr.citation_id = c.id
@@ -111,6 +135,7 @@ async function citationState(em: EntityManager, id: number): Promise<CitationSna
     date: row.date,
     time: row.time,
     status: row.status,
+    outcome: row.outcome ?? null,
     observations: row.observations ?? null,
     reasonIds: (row.reasonIds as unknown[]).map(Number),
   };
@@ -126,6 +151,7 @@ function citationChanged(before: CitationSnapshot, after: CitationSnapshot): boo
     || before.date !== after.date
     || before.time !== after.time
     || before.status !== after.status
+    || before.outcome !== after.outcome
     || before.observations !== after.observations
     || before.reasonIds.length !== after.reasonIds.length
     || before.reasonIds.some((reasonId, i) => reasonId !== after.reasonIds[i]);
@@ -150,7 +176,7 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
       COALESCE((
         SELECT json_agg(json_build_object(
           'id', c.id, 'date', c.date, 'time', c.time, 'guardianId', c.guardian_id,
-          'status', c.status, 'observations', c.observations,
+          'status', c.status, 'outcome', c.outcome, 'observations', c.observations,
           'closedAt', c.closed_at, 'closedByUserId', c.closed_by_user_id,
           'createdByUserId', c.created_by_user_id, 'createdAt', c.created_at,
           'reasonIds', COALESCE((
@@ -163,7 +189,8 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
               'mimeType', att.mime_type, 'createdAt', att.created_at
             ) ORDER BY att.created_at ASC)
             FROM citation_attachments att WHERE att.citation_id = c.id
-          ), '[]')
+          ), '[]'),
+          'notices', ${CITATION_NOTICES_SQL}
         ) ORDER BY c.date DESC)
         FROM citations c
         WHERE c.enrollment_id = v.enrollment_id AND c.deleted_at IS NULL
@@ -232,6 +259,7 @@ export async function create(institutionId: number, courseIds: number[] | null, 
       guardianId: enrollment.guardianId,
       date: data.date,
       time: data.time,
+      outcome: null,
       observations: data.observations ?? null,
       createdByUserId,
     });
@@ -287,6 +315,9 @@ export async function update(institutionId: number, courseIds: number[] | null, 
     // always goes through, even on a citation that already clashes.
     const nextDate = newDate ?? current.date;
     const nextTime = newTime ?? current.time;
+    if (current.outcome !== null && nextDate !== current.date && nextDate > localDay()) {
+      throw Object.assign(new Error('No se puede mover a una fecha futura una citación que ya tiene resultado'), { status: 409 });
+    }
     if (current.status === 'pending' && momentChanged(current.date, current.time, nextDate, nextTime)) {
       await assertSlotFree(em, {
         institutionId,
@@ -336,7 +367,13 @@ export async function update(institutionId: number, courseIds: number[] | null, 
   });
 }
 
-export async function close(institutionId: number, courseIds: number[] | null, id: number, closedByUserId: number | null) {
+function assertOutcomeDay(date: string): void {
+  if (date > localDay()) {
+    throw Object.assign(new Error('No se puede registrar el resultado antes de la fecha de la citación'), { status: 409 });
+  }
+}
+
+export async function close(institutionId: number, courseIds: number[] | null, id: number, closedByUserId: number | null, outcome: ManualOutcome) {
   // The row is read and written through the transaction's manager, so the
   // audit event and the closing share one fate: a failing event insert rolls
   // the closing back. The row lock serializes concurrent closings: only the
@@ -355,9 +392,12 @@ export async function close(institutionId: number, courseIds: number[] | null, i
       throw Object.assign(new Error('La citación ya está cerrada'), { status: 409 });
     }
 
+    assertOutcomeDay(current.date);
+
     const before = await citationState(em, id);
 
     current.status = 'closed';
+    current.outcome = outcome;
     current.closedAt = new Date();
     current.closedByUserId = closedByUserId;
 
@@ -375,6 +415,97 @@ export async function close(institutionId: number, courseIds: number[] | null, i
     }]);
 
     return current;
+  });
+}
+
+export async function setOutcome(institutionId: number, courseIds: number[] | null, id: number, outcome: ManualOutcome, actorUserId: number | null) {
+  return AppDataSource.transaction(async (em) => {
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
+    if (!current) throw Object.assign(new Error('Citación no encontrada'), { status: 404 });
+
+    if (current.status !== 'closed') {
+      throw Object.assign(new Error('La citación todavía no está cerrada'), { status: 409 });
+    }
+
+    assertOutcomeDay(current.date);
+
+    if (current.outcome === outcome) return current;
+
+    const before = await citationState(em, id);
+
+    current.outcome = outcome;
+    await em.save(current);
+
+    const after = await citationState(em, id);
+
+    await recordEvents(em, [{
+      institutionId,
+      eventType: 'CitationOutcomeChanged',
+      entityType: 'citation',
+      entityId: id,
+      actorUserId,
+      payload: { before, after },
+    }]);
+
+    return current;
+  });
+}
+
+export async function addNotice(
+  institutionId: number,
+  courseIds: number[] | null,
+  id: number,
+  actorUserId: number | null,
+): Promise<CitationNoticeItem> {
+  return AppDataSource.transaction(async (em) => {
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
+    if (!current) throw Object.assign(new Error('Citación no encontrada'), { status: 404 });
+
+    if (current.status === 'closed') {
+      throw Object.assign(new Error('La citación ya está cerrada'), { status: 409 });
+    }
+
+    const saved = await em.save(em.create(CitationNotice, { citationId: id, notifiedByUserId: actorUserId }));
+    const [row] = await em.query(
+      `SELECT n.id, n.notified_at AS "notifiedAt", ${NOTIFIER_NAME_SQL} AS "notifiedByName"
+         FROM citation_notices n
+         LEFT JOIN users nu ON nu.id = n.notified_by_user_id
+        WHERE n.id = $1`,
+      [saved.id],
+    );
+    const item: CitationNoticeItem = {
+      id: Number(row.id),
+      notifiedAt: row.notifiedAt,
+      notifiedByUserId: actorUserId,
+      notifiedByName: row.notifiedByName ?? null,
+    };
+
+    await recordEvents(em, [{
+      institutionId,
+      eventType: 'CitationNoticeRecorded',
+      entityType: 'citation',
+      entityId: id,
+      actorUserId,
+      payload: {
+        before: null,
+        after: {
+          id,
+          enrollmentId: current.enrollmentId,
+          date: current.date,
+          noticeId: item.id,
+          notifiedAt: item.notifiedAt,
+          notifiedByUserId: actorUserId,
+        },
+      },
+    }]);
+
+    return item;
   });
 }
 

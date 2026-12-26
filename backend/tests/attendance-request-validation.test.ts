@@ -438,7 +438,7 @@ test('an id that is not a positive integer is rejected before the record is touc
     { name: 'PUT /api/justifications/:id', method: 'PUT', url: '/api/justifications/{id}', body: { reason: 'Cambio' } },
     { name: 'DELETE /api/justifications/:id', method: 'DELETE', url: '/api/justifications/{id}' },
     { name: 'PUT /api/citations/:id', method: 'PUT', url: '/api/citations/{id}', body: { observations: 'Cambio' } },
-    { name: 'PUT /api/citations/:id/close', method: 'PUT', url: '/api/citations/{id}/close' },
+    { name: 'PUT /api/citations/:id/close', method: 'PUT', url: '/api/citations/{id}/close', body: { outcome: 'attended' } },
     { name: 'DELETE /api/citations/:id', method: 'DELETE', url: '/api/citations/{id}' },
   ];
 
@@ -497,7 +497,7 @@ test('an id that is not a positive integer is rejected before the record is touc
       { method: 'PUT', url: '/api/justifications/99999999', body: { reason: 'Cambio' }, error: 'Justificación no encontrada' },
       { method: 'DELETE', url: '/api/justifications/99999999', error: 'Justificación no encontrada' },
       { method: 'PUT', url: '/api/citations/99999999', body: { observations: 'Cambio' }, error: 'Citación no encontrada' },
-      { method: 'PUT', url: '/api/citations/99999999/close', error: 'Citación no encontrada' },
+      { method: 'PUT', url: '/api/citations/99999999/close', body: { outcome: 'attended' }, error: 'Citación no encontrada' },
       { method: 'DELETE', url: '/api/citations/99999999', error: 'Citación no encontrada' },
     ];
     for (const c of cases) {

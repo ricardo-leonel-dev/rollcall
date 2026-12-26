@@ -11,6 +11,8 @@ export type DomainEventType =
   | 'CitationCreated'
   | 'CitationUpdated'
   | 'CitationClosed'
+  | 'CitationOutcomeChanged'
+  | 'CitationNoticeRecorded'
   | 'CitationDeleted'
   | 'EnrollmentCreated'
   | 'EnrollmentUpdated'
@@ -103,6 +105,17 @@ export interface AuditEventItem {
 // The bounds become instants compared against the bare column, which keeps the
 // (institution_id, occurred_at) index usable.
 export const LOCAL_TIME_ZONE = 'America/Guayaquil';
+
+// The calendar day of an instant in the local time zone, so neither the
+// server's nor the database's zone decides which day it is.
+export function localDay(at: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: LOCAL_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(at);
+}
 
 function invalidQuery(): Error {
   return Object.assign(new Error('Parámetros de consulta inválidos'), { status: 400 });

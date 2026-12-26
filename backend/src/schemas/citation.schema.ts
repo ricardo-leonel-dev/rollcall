@@ -93,6 +93,13 @@ export const citationAgendaQuery = z
     }
   });
 
+const OUTCOME_INVALID = 'outcome debe ser uno de: attended, no_show';
+
+export const citationOutcomeBody = z.object(
+  { outcome: z.enum(['attended', 'no_show'], { error: OUTCOME_INVALID }) },
+  { error: BODY_NOT_OBJECT },
+);
+
 const SLOT_MINUTES_INVALID = 'slotMinutes debe ser uno de: 10, 15, 20, 30, 45, 60';
 
 export const citationSettingsUpdate = z.object(
@@ -109,3 +116,4 @@ export type CitationSettingsUpdate = z.infer<typeof citationSettingsUpdate>;
 export type CitationAgendaQuery = z.infer<typeof citationAgendaQuery>;
 export type CitationCreate = z.infer<typeof citationCreate>;
 export type CitationUpdate = z.infer<typeof citationUpdate>;
+export type ManualOutcome = z.infer<typeof citationOutcomeBody>['outcome'];

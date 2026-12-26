@@ -470,7 +470,7 @@ test('R10 — the agenda lists the citations of the courses the caller can acces
     assert.deepEqual(Object.keys(res.body.citations[0]).sort(), [
       'academicYearId', 'academicYearName', 'attachments', 'blocks', 'closedAt', 'closedByUserId', 'courseId',
       'courseName', 'createdAt', 'createdByUserId', 'date', 'enrollmentId', 'guardianId', 'guardianName',
-      'guardianPhone', 'id', 'observations', 'reasons', 'severity', 'status', 'studentName', 'time', 'whatsappLink',
+      'guardianPhone', 'id', 'notices', 'observations', 'outcome', 'reasons', 'severity', 'status', 'studentName', 'time', 'whatsappLink',
     ]);
     assert.equal(res.body.slotMinutes, 30);
   });
@@ -932,7 +932,7 @@ test('R14 — the agenda answers the busy hours of the other inspectors of the c
 test('P1 — the listings by course and by enrollment keep their filters, fields and order', async (t) => {
   const LISTING_FIELDS = [
     'attachments', 'closedAt', 'closedByUserId', 'createdAt', 'createdByUserId', 'date', 'guardianId',
-    'id', 'observations', 'reasonIds', 'status', 'time',
+    'id', 'notices', 'observations', 'outcome', 'reasonIds', 'status', 'time',
   ];
 
   await t.test('a — by course and academic year', async () => {

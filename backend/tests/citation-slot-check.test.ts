@@ -1434,7 +1434,7 @@ test('P2 — a citation that clashes with another can still be closed and delete
   const closed = await request('PUT', `/api/citations/${first}/close`, {
     token: caller.token,
     institutionId: w.institutionId,
-    body: {},
+    body: { outcome: 'attended' },
   });
   assert.equal(closed.status, 200, JSON.stringify(closed.body));
   assert.equal((await citationRow(first)).status, 'closed');

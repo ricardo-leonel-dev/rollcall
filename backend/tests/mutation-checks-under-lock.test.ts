@@ -242,7 +242,7 @@ async function closeCitation(token: string, institutionId: number, id: number): 
       'X-Institution-Id': String(institutionId),
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify({ outcome: 'attended' }),
   });
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
@@ -604,7 +604,7 @@ const mutations: Mutation[] = [
   {
     name: 'the closing of a citation',
     writes: 'domain_events',
-    send: (fx) => send('PUT', `/api/citations/${fx.citationId}/close`, fx, {}),
+    send: (fx) => send('PUT', `/api/citations/${fx.citationId}/close`, fx, { outcome: 'attended' }),
     succeeded: 200,
     state: citationState,
   },
@@ -993,7 +993,7 @@ test('a caller outside the course of a withdrawn enrollment gets a 404 and chang
     },
     {
       name: 'the closing of a citation',
-      send: (fx, token) => send('PUT', `/api/citations/${fx.citationId}/close`, { ...fx, token }, {}),
+      send: (fx, token) => send('PUT', `/api/citations/${fx.citationId}/close`, { ...fx, token }, { outcome: 'attended' }),
       state: citationState,
     },
     {

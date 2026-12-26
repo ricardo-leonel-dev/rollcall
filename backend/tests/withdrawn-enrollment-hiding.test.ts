@@ -2241,6 +2241,7 @@ test('a write on a withdrawn enrollment is refused', async (t) => {
 
         const closed = await request('PUT', `/api/citations/${citation}/close`, {
           token: fx.token, institutionId: fx.institution.id,
+          body: { outcome: 'attended' },
         });
         assert.equal(closed.status, 409);
 

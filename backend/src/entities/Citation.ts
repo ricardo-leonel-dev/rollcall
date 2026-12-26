@@ -1,5 +1,7 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
+export type CitationOutcome = 'attended' | 'no_show' | 'rescheduled';
+
 @Entity('citations')
 export class Citation {
   @PrimaryGeneratedColumn()
@@ -22,6 +24,9 @@ export class Citation {
 
   @Column({ type: 'varchar' })
   status!: 'pending' | 'closed';
+
+  @Column({ type: 'varchar', nullable: true })
+  outcome!: CitationOutcome | null;
 
   @Column({ type: 'text', nullable: true })
   observations!: string | null;

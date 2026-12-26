@@ -198,6 +198,7 @@ function snapshotOf(fx: Fixture, over: Partial<Record<string, unknown>> = {}) {
     date: CITATION_DATE,
     time: `${CITATION_TIME}:00`,
     status: 'pending',
+    outcome: null,
     observations: OBSERVATIONS,
     reasonIds: [...fx.reasonIds].sort((a, b) => a - b),
     ...over,
@@ -240,7 +241,7 @@ async function closeCitation(token: string, institutionId: number, id: number): 
       'X-Institution-Id': String(institutionId),
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify({ outcome: 'attended' }),
   });
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null, text };
@@ -369,6 +370,7 @@ test('creating a citation records one event with the snapshot and the actor', as
     date: OTHER_DATE,
     time: `${OTHER_TIME}:00`,
     status: 'pending',
+    outcome: null,
     observations: 'Tardanza',
     reasonIds: [...fx.reasonIds].sort((a, b) => a - b),
   }, 'the event carries the citation and its reasons');
@@ -436,7 +438,7 @@ test('closing a citation records one event with the snapshot and the actor', asy
   assert.equal(Number(event.actor_user_id), fx.userId, 'the event names the caller');
   assert.deepEqual(event.payload, {
     before: snapshotOf(fx),
-    after: snapshotOf(fx, { status: 'closed' }),
+    after: snapshotOf(fx, { status: 'closed', outcome: 'attended' }),
   });
 });
 
@@ -677,7 +679,7 @@ test('the answer of a creation keeps the shape of the citation', async () => {
 
   assert.deepEqual(Object.keys(res.body).sort(), [
     'closedAt', 'closedByUserId', 'createdAt', 'createdByUserId', 'date', 'deletedAt',
-    'enrollmentId', 'guardianId', 'id', 'institutionId', 'isActive', 'observations',
+    'enrollmentId', 'guardianId', 'id', 'institutionId', 'isActive', 'observations', 'outcome',
     'time', 'updatedAt',
   ], 'the answer carries the citation and nothing else');
 
@@ -699,7 +701,7 @@ test('the answer of an edit keeps the shape of the citation', async () => {
 
   assert.deepEqual(Object.keys(res.body).sort(), [
     'closedAt', 'closedByUserId', 'createdAt', 'createdByUserId', 'date', 'deletedAt',
-    'enrollmentId', 'guardianId', 'id', 'institutionId', 'isActive', 'observations',
+    'enrollmentId', 'guardianId', 'id', 'institutionId', 'isActive', 'observations', 'outcome',
     'status', 'time', 'updatedAt',
   ], 'the answer carries the citation and nothing else');
 
@@ -724,7 +726,7 @@ test('the answer of a closing keeps the shape of the citation', async () => {
 
   assert.deepEqual(Object.keys(res.body).sort(), [
     'closedAt', 'closedByUserId', 'createdAt', 'createdByUserId', 'date', 'deletedAt',
-    'enrollmentId', 'guardianId', 'id', 'institutionId', 'isActive', 'observations',
+    'enrollmentId', 'guardianId', 'id', 'institutionId', 'isActive', 'observations', 'outcome',
     'status', 'time', 'updatedAt',
   ], 'the answer carries the citation and nothing else');
 
