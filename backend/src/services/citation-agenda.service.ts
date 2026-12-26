@@ -2,7 +2,8 @@ import { AppDataSource } from '../data-source';
 import { getSlotMinutes, blockerSql, activeYearSql, callerAgendaSql, otherInspectorSql } from './citation-slot';
 import { visibleRecordSql } from './enrollment-withdrawal';
 import { assertEnrollmentInScope } from './enrollment-scope';
-import { attachmentUrl } from './citation.service';
+import { attachmentUrl, CITATION_NOTICES_SQL } from './citation.service';
+import type { CitationNoticeItem } from './citation.service';
 import type { CitationAgendaQuery } from '../schemas/citation.schema';
 
 export interface BusyHour {
@@ -16,6 +17,7 @@ export interface AgendaCitation {
   date: string;
   time: string;
   status: string;
+  outcome: string | null;
   enrollmentId: number;
   studentName: string;
   courseId: number;
@@ -34,6 +36,7 @@ export interface AgendaCitation {
   createdAt: Date;
   closedAt: Date | null;
   closedByUserId: number | null;
+  notices: CitationNoticeItem[];
   blocks: boolean;
 }
 
@@ -56,7 +59,7 @@ async function findCitations(
   }
 
   const rows = await AppDataSource.query(
-    `SELECT c.id, c.date::text AS "date", c.time::text AS "time", c.status,
+    `SELECT c.id, c.date::text AS "date", c.time::text AS "time", c.status, c.outcome,
             c.enrollment_id AS "enrollmentId", v.full_name AS "studentName",
             v.course_id AS "courseId", v.course AS "courseName",
             v.academic_year_id AS "academicYearId", v.academic_year AS "academicYearName",
@@ -86,6 +89,7 @@ async function findCitations(
                 FROM citation_attachments att
                WHERE att.citation_id = c.id
             ), '[]') AS "attachments",
+            ${CITATION_NOTICES_SQL} AS "notices",
             COALESCE(${blockerSql('c')} AND ${callerAgendaSql({
               courseIdsParam: courseIds !== null ? scopeParam : null,
               callerIdParam: courseIds === null && callerId !== null ? scopeParam : null,

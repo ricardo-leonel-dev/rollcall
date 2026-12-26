@@ -27,6 +27,7 @@ import { NonSchoolDay } from './entities/NonSchoolDay';
 import { Citation } from './entities/Citation';
 import { CitationCitationReason } from './entities/CitationCitationReason';
 import { CitationAttachment } from './entities/CitationAttachment';
+import { CitationNotice } from './entities/CitationNotice';
 
 const dbSchema = process.env.DB_SCHEMA || 'attendance';
 
@@ -73,6 +74,7 @@ export const AppDataSource = new DataSource({
     Citation,
     CitationCitationReason,
     CitationAttachment,
+    CitationNotice,
   ],
   migrations: [],
   subscribers: [],

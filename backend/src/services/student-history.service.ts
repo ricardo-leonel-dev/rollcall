@@ -117,6 +117,7 @@ interface CitationSummaryItem {
   date: string;
   time: string;
   status: 'pending' | 'closed';
+  outcome: string | null;
   reasons: string[];
   createdAt: string;
 }
@@ -132,7 +133,7 @@ async function fetchCitationSummary(institutionId: number, enrollmentId: number,
 
   const rows = await AppDataSource.query(
     `SELECT
-       c.id, c.date::text AS date, to_char(c.time, 'HH24:MI') AS time, c.status,
+       c.id, c.date::text AS date, to_char(c.time, 'HH24:MI') AS time, c.status, c.outcome,
        c.created_at AS "createdAt",
        COALESCE((SELECT json_agg(cr.name ORDER BY cr.name)
                    FROM citation_citation_reasons ccr
@@ -148,6 +149,7 @@ async function fetchCitationSummary(institutionId: number, enrollmentId: number,
     date: r.date,
     time: r.time,
     status: r.status,
+    outcome: r.outcome ?? null,
     reasons: r.reasons ?? [],
     createdAt: r.createdAt,
   }));
@@ -214,6 +216,7 @@ interface TimelineEvent {
   description: string;
   createdByName: string | null;
   origin: string | null;
+  outcome?: string | null;
 }
 
 const monthLabel = (dateStr: string) =>
@@ -379,7 +382,7 @@ export async function getTimeline(institutionId: number, courseIds: number[] | n
 
   const citationRows = await AppDataSource.query(
     `SELECT
-       c.date::text AS date, to_char(c.time, 'HH24:MI') AS time,
+       c.date::text AS date, to_char(c.time, 'HH24:MI') AS time, c.outcome,
        c.created_at AS "createdAt",
        COALESCE((SELECT json_agg(cr.name ORDER BY cr.name)
                    FROM citation_citation_reasons ccr
@@ -402,6 +405,7 @@ export async function getTimeline(institutionId: number, courseIds: number[] | n
       title: 'Citación',
       description: `Citación al representante el ${monthLabel(row.date)} a las ${row.time}`
         + (reasons.length ? `. Motivos: ${reasons.join(', ')}` : ''),
+      outcome: row.outcome ?? null,
       ...creatorFields(row),
     });
   }

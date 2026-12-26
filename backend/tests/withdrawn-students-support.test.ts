@@ -33,7 +33,7 @@ const TEST_INST_PREFIX = '__test_wss_inst_';
 const TEST_ROLE_PREFIX = '__test_wss_role_';
 const TEST_USER_PREFIX = 'testuser_wss_';
 
-const CITATION_ITEM_KEYS = ['createdAt', 'date', 'id', 'reasons', 'status', 'time'];
+const CITATION_ITEM_KEYS = ['createdAt', 'date', 'id', 'outcome', 'reasons', 'status', 'time'];
 
 let baseUrl = '';
 let server: ReturnType<express.Express['listen']>;
