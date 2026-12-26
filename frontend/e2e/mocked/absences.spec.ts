@@ -126,7 +126,7 @@ test('quien no es superadmin no pide el historial de voz ni al recorrer sus pest
   expect(voiceLogCalls(api)).toBe(0);
 });
 
-test('?tab=manual&course= abre Registrar con ese curso en Lista del curso y en el Curso de Listado', async ({
+test('?tab=manual&course= abre Registrar sin elegir curso en Lista del curso y filtra Listado por ese curso', async ({
   page,
   api,
   loginAs,
@@ -160,8 +160,7 @@ test('?tab=manual&course= abre Registrar con ese curso en Lista del curso y en e
   await page.goto('/inspectors/absences?tab=manual&course=1');
 
   await expect(selectedTab(page)).toHaveText(/Registrar\s*$/);
-  await expect(page.getByRole('combobox', { name: 'Curso' })).toHaveText(/5° A/);
-  await expect(page.getByText('Morocho Tacuri Jhon')).toBeVisible();
+  await expect(page.getByText('Elige un curso para ver su lista.')).toBeVisible();
 
   await page.getByRole('tab', { name: 'Listado' }).click();
   await expect(page.getByRole('combobox', { name: 'Curso' })).toHaveText(/5° A/);
@@ -223,30 +222,6 @@ const catalog = (template = ABSENCES_TEMPLATE) => [
 ];
 
 const LINK = 'https://wa.me/593999999999';
-
-const enrollment = (overrides: Record<string, unknown> = {}) => ({
-  enrollmentId: 1,
-  academicYearId: 1,
-  academicYear: 'Año Lectivo 2026',
-  courseId: 1,
-  course: '5° A',
-  teacher: null,
-  studentId: 1,
-  rosterNumber: 1,
-  idNumber: null,
-  fullName: 'Morocho Tacuri Jhon',
-  gender: null,
-  birthDate: null,
-  age: null,
-  studentPhone: null,
-  studentEmail: null,
-  guardianId: null,
-  guardianName: 'Rosa Pinos',
-  guardianPhone: null,
-  whatsappLink: LINK,
-  guardianEmail: null,
-  ...overrides,
-});
 
 const absence = (overrides: Record<string, unknown> = {}) => ({
   id: 7,
@@ -314,38 +289,6 @@ test('el botón de WhatsApp del Listado abre el chat con la plantilla y no marca
   await expect.poll(() => opened.urls()).toHaveLength(2);
   expect((await opened.urls())[1]).toBe(LINK);
 
-  expect(notifiedPuts(api)).toEqual([]);
-});
-
-test('el aviso de un rango guardado abre el chat con el motivo del rango', async ({
-  page,
-  api,
-  loginAs,
-}) => {
-  await page.clock.setFixedTime('2026-12-08T10:00:00');
-  mockScreen(api);
-  api.on('GET', '/api/notification-templates', catalog());
-  api.on('GET', /^\/api\/enrollments/, [enrollment()]);
-  api.on('POST', '/api/absences', { created: 1, skipped: 0, skippedDetails: [] });
-  const opened = await stubWindowOpen(page);
-  await loginAs({ roleName: 'admin' });
-  await page.goto('/inspectors/absences?tab=manual&course=1');
-
-  await page.getByRole('button', { name: 'Falta' }).click();
-  const dialog = page.locator('mat-dialog-container');
-  await expect(dialog.getByRole('textbox', { name: 'Desde' })).toBeFocused();
-  await dialog.getByRole('textbox', { name: 'Motivo (opcional)' }).fill('Enfermedad');
-  await page
-    .getByRole('button', { name: /Guardar|Confirmar/ })
-    .first()
-    .click();
-
-  await page.getByRole('button', { name: 'Enviar WhatsApp' }).click();
-
-  await expect.poll(() => opened.urls()).toHaveLength(1);
-  expect(textOf((await opened.urls())[0])).toBe(
-    'Morocho Tacuri Jhon una falta 2026-12-08 5° A (Enfermedad)',
-  );
   expect(notifiedPuts(api)).toEqual([]);
 });
 

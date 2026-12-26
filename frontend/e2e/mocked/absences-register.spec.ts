@@ -76,6 +76,8 @@ interface Setup {
   prefsStatus?: number;
   enrollStatus?: number;
   dayStatus?: number;
+  courseId?: number | null;
+  putStatus?: number;
 }
 
 const mockScreen = (api: MockApi, opts: Setup = {}): void => {
@@ -86,7 +88,10 @@ const mockScreen = (api: MockApi, opts: Setup = {}): void => {
     .on(
       'GET',
       '/api/auth/me/preferences',
-      { absenceRegisterMode: opts.mode ?? 'search', absenceRegisterCourseId: null },
+      {
+        absenceRegisterMode: opts.mode ?? 'search',
+        absenceRegisterCourseId: opts.courseId ?? null,
+      },
       opts.prefsStatus ?? 200,
     )
     .on('GET', /^\/api\/absences/, opts.dayAbsences ?? [], opts.dayStatus ?? 200)
@@ -107,10 +112,15 @@ const mockScreen = (api: MockApi, opts: Setup = {}): void => {
       opts.postStatus ?? 200,
     )
     .on('DELETE', /^\/api\/absences\//, {}, opts.deleteStatus ?? 200)
-    .on('PUT', '/api/auth/me/preferences', {
-      absenceRegisterMode: opts.mode ?? 'search',
-      absenceRegisterCourseId: null,
-    });
+    .on(
+      'PUT',
+      '/api/auth/me/preferences',
+      {
+        absenceRegisterMode: opts.mode ?? 'search',
+        absenceRegisterCourseId: opts.courseId ?? null,
+      },
+      opts.putStatus ?? 200,
+    );
 };
 
 type LoginAs = (overrides?: Record<string, unknown>) => Promise<void>;
@@ -877,88 +887,6 @@ test('R7 h: en móvil la tarjeta queda fija abajo', async ({ page, api, loginAs 
   expect(box!.x).toBeLessThanOrEqual(13);
   expect(box!.width).toBeGreaterThanOrEqual(364);
   expect(box!.y + box!.height).toBeGreaterThan(844 - 40);
-});
-
-// ---------------------------------------------------------------- R8
-
-test('R8 a/b/c/d/f/g: Lista del curso con su Curso, conteo, filtro y marcas de hoy', async ({
-  page,
-  api,
-  loginAs,
-}) => {
-  const course = [
-    ...Array.from({ length: 12 }, (_, i) =>
-      student(i + 1, `Estudiante ${String(i + 1).padStart(2, '0')}`, '5° A', 1),
-    ),
-    student(13, 'Morales Pinos Ana Lucía', '5° A', 1),
-    student(14, 'Morocho Tacuri Jhon', '5° A', 1),
-  ];
-  mockScreen(api, {
-    mode: 'roster',
-    enrollments: course,
-    dayAbsences: [absenceRow(9, 13, 'F', TODAY, 'Morales Pinos Ana Lucía', '5° A')],
-  });
-  await go(page, loginAs);
-
-  await expect(page.getByText('Elige un curso para ver su lista.')).toBeVisible();
-
-  await page.getByRole('combobox', { name: 'Curso' }).click();
-  await page.getByRole('option', { name: '5° A' }).click();
-
-  await expect(page.getByText('14 estudiantes')).toBeVisible();
-  await expect(page.getByText('Falta hoy')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Falta' })).toHaveCount(14);
-  await expect(page.getByRole('button', { name: 'Atraso' })).toHaveCount(14);
-  expect(callsOf(api, 'GET', /course_id=1/).length).toBeGreaterThan(0);
-
-  await page.getByRole('textbox', { name: 'Buscar en la lista del curso' }).fill('mo');
-  await expect(page.getByText('2 de 14')).toBeVisible();
-
-  await page.getByRole('textbox', { name: 'Buscar en la lista del curso' }).fill('xyz');
-  await expect(page.getByText('Ningún estudiante coincide con "xyz"')).toBeVisible();
-
-  // The panel's course is the same one Listado filters by.
-  await page.getByRole('tab', { name: 'Listado' }).click();
-  await expect(page.locator('.filter-bar').getByRole('combobox', { name: 'Curso' })).toHaveText(
-    /5° A/,
-  );
-});
-
-test('R8 e: Falta en Lista del curso abre el diálogo Desde–Hasta–Motivo', async ({
-  page,
-  api,
-  loginAs,
-}) => {
-  mockScreen(api, {
-    mode: 'roster',
-    enrollments: [student(1, 'Morales Pinos Ana Lucía', '5° A', 1)],
-  });
-  await go(page, loginAs, '/inspectors/absences?course=1');
-
-  await page.getByRole('button', { name: 'Falta' }).click();
-  await expect(page.locator('mat-dialog-container')).toBeVisible();
-  // MatDialog focuses its first field (Desde) when the open animation ends; wait for that
-  // so the focus move can't land "Cita médica" in Desde under parallel load.
-  const dialog = page.locator('mat-dialog-container');
-  await expect(dialog.getByRole('textbox', { name: 'Desde' })).toBeFocused();
-  await expect(dialog.getByRole('textbox', { name: 'Desde' })).not.toHaveValue('');
-  await dialog.getByRole('textbox', { name: 'Motivo (opcional)' }).fill('Cita médica');
-  await expect(dialog.getByRole('textbox', { name: 'Motivo (opcional)' })).toHaveValue(
-    'Cita médica',
-  );
-  await page
-    .getByRole('button', { name: /Guardar|Confirmar/ })
-    .first()
-    .click();
-
-  await expect.poll(() => callsOf(api, 'POST', /^\/api\/absences$/).length).toBe(1);
-  expect(callsOf(api, 'POST', /^\/api\/absences$/)[0].body).toEqual({
-    enrollmentId: 1,
-    type: 'F',
-    dateFrom: TODAY,
-    dateTo: TODAY,
-    notes: 'Cita médica',
-  });
 });
 
 // ---------------------------------------------------------------- R9
@@ -2223,4 +2151,1166 @@ test('R8 g: el foco de teclado se ve en un chip, en Avisar y en el menú de la f
     style: 'solid',
     color: await tokenRgb(page, '--color-acc'),
   });
+});
+
+// ------------------------------------------------- Lista del curso (feature 127)
+
+test('Roster P1 a: ?tab=listado&course= filtra Listado y elegir curso en la lista no cambia filtro ni URL', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster' });
+  await go(page, loginAs, '/inspectors/absences?tab=listado&course=1');
+
+  const filterCourse = page.locator('.filter-bar').getByRole('combobox', { name: 'Curso' });
+  await expect(filterCourse).toHaveText(/5° A/);
+
+  await page.getByRole('tab', { name: 'Registrar' }).click();
+  // Scoped to the panel: right after the tab change the hidden Listado filter is still
+  // in the accessibility tree, and an unscoped combobox resolves to it under load.
+  await page
+    .locator('app-absence-register-roster')
+    .getByRole('combobox', { name: 'Curso' })
+    .click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await expect
+    .poll(() => callsOf(api, 'GET', /^\/api\/enrollments\?course_id=2&/).length)
+    .toBeGreaterThan(0);
+
+  await page.getByRole('tab', { name: 'Listado' }).click();
+  await expect(filterCourse).toHaveText(/5° A/);
+  expect(new URL(page.url()).searchParams.get('course')).toBe('1');
+});
+
+test('Roster R1 a: el curso recordado se preselecciona y se piden sus estudiantes', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1 });
+  await go(page, loginAs);
+
+  await expect(page.getByRole('combobox', { name: 'Curso' })).toHaveText(/5° A/);
+  await expect
+    .poll(() => callsOf(api, 'GET', /^\/api\/enrollments\?course_id=1&/).length)
+    .toBeGreaterThan(0);
+  expect(callsOf(api, 'PUT', /^\/api\/auth\/me\/preferences/).length).toBe(0);
+});
+
+for (const [name, courseId] of [
+  ['sin curso recordado', null],
+  ['un curso que ya no está en la lista', 99],
+]) {
+  test(`Roster R1 b: ${name}, no se elige curso ni se piden sus estudiantes`, async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockScreen(api, { mode: 'roster', courseId });
+    await go(page, loginAs);
+
+    await expect(page.getByText('Elige un curso para ver su lista.')).toBeVisible();
+    expect(callsOf(api, 'GET', /^\/api\/enrollments\?course_id=/).length).toBe(0);
+  });
+}
+
+test('Roster R1 c: elegir un curso lo recuerda con un PUT y carga su lista', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster' });
+  await go(page, loginAs);
+
+  await page.getByRole('combobox', { name: 'Curso' }).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+
+  const puts = () => callsOf(api, 'PUT', /^\/api\/auth\/me\/preferences/);
+  await expect.poll(() => puts().length).toBe(1);
+  expect(puts()[0].body).toEqual({ absenceRegisterCourseId: 2 });
+  await expect
+    .poll(() => callsOf(api, 'GET', /^\/api\/enrollments\?course_id=2&/).length)
+    .toBeGreaterThan(0);
+  await expect(page.getByText('Elige un curso para ver su lista.')).toHaveCount(0);
+});
+
+test('Roster R1 d: si el PUT falla, se avisa y el curso se mantiene', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, { mode: 'roster' });
+  api.on('PUT', '/api/auth/me/preferences', { error: 'x' }, 500);
+  await go(page, loginAs);
+
+  await page.getByRole('combobox', { name: 'Curso' }).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+
+  await expect(
+    page.getByText('No se pudo recordar el curso. Se usará solo en esta visita.'),
+  ).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Curso' })).toHaveText(/5° B/);
+});
+
+// ---------------------------------- T4/T5: fecha, marcas del día, buscador y barra
+
+const rosterPanel = (page: Page) => page.locator('app-absence-register-roster');
+const rosterPill = (page: Page) => rosterPanel(page).getByRole('button', { name: 'Fecha' });
+const rosterRows = (page: Page) => rosterPanel(page).locator('.reg-row');
+const rosterSearch = (page: Page) =>
+  rosterPanel(page).getByRole('textbox', { name: 'Buscar en la lista del curso' });
+const rosterCourse = (page: Page) => rosterPanel(page).getByRole('combobox', { name: 'Curso' });
+const groupOf = (page: Page, name: string) =>
+  rosterPanel(page).getByRole('group', { name: `Asistencia de ${name}` });
+const markOf = (page: Page, name: string, option: string) =>
+  groupOf(page, name).getByRole('button', { name: option });
+const unsavedBar = (page: Page) => rosterPanel(page).locator('.reg-bar');
+
+const rosterStudent = (id: number, fullName: string, rosterNumber: number | null = id) => ({
+  ...student(id, fullName, '5° A', 1),
+  rosterNumber,
+});
+
+// The order of the response is not the localeCompare('es') one: ALVAREZ, NARANJO,
+// ZAMBRANO, ÁLVAREZ and ÑAUTA come in that order, and the last row has no number.
+const ROSTER_14 = [
+  rosterStudent(1, 'Alvarez Mora Luis', 2),
+  rosterStudent(2, 'Naranjo Peña Carla', 3),
+  rosterStudent(3, 'Zambrano Ruiz Ana', 1),
+  rosterStudent(4, 'Álvarez Moya Luis', 4),
+  rosterStudent(5, 'Ñauta Pilca Pedro', 5),
+  rosterStudent(6, 'Morales Pinos Ana Lucía', 6),
+  rosterStudent(7, 'Morocho Tacuri Jhon', 7),
+  rosterStudent(8, 'Cevallos Ríos María', 8),
+  rosterStudent(9, 'Paredes Taco Diego', 9),
+  rosterStudent(10, 'Quizhpe Morocho Ana', 10),
+  rosterStudent(11, 'Salazar Tito Kevin', 11),
+  rosterStudent(12, 'Vera Olmedo Sofía', 12),
+  rosterStudent(13, 'Gómez Lara Ruth', 13),
+  rosterStudent(14, 'Pintado Naula Kevin', null),
+];
+
+const rosterDay = (api: MockApi, rows: unknown[]): void => {
+  api.on('GET', /^\/api\/absences\?course_id=/, (_route, url) =>
+    (rows as { date: string }[]).filter((row) => row.date === url.searchParams.get('date_from')),
+  );
+};
+
+// Holds every answer of the day's absences until the gate of its course|date is released.
+const holdRosterDay = (api: MockApi, rowsFor: (key: string) => unknown[]) => {
+  const gates = new Map<string, () => void>();
+  api.on('GET', /^\/api\/absences\?course_id=/, async (_route, url) => {
+    const key = `${url.searchParams.get('course_id')}|${url.searchParams.get('date_from')}`;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    gates.set(key, release);
+    await gate;
+    return rowsFor(key);
+  });
+  return gates;
+};
+
+test('Roster R2 a: la fecha del panel es hoy por defecto', async ({ page, api, loginAs }) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+
+  await expect(rosterPill(page)).toContainText('Hoy, martes 8 de diciembre');
+});
+
+test('Roster R2 b: los días posteriores a hoy no se pueden elegir', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+
+  await rosterPill(page).click();
+  const day9 = page
+    .getByText('9', { exact: true })
+    .locator('xpath=ancestor-or-self::*[@aria-disabled="true"][1]');
+  await expect(day9).toHaveCount(1);
+  await day9.click({ force: true });
+
+  await expect(rosterPill(page)).toContainText('Hoy, martes 8 de diciembre');
+  expect(callsOf(api, 'GET', /^\/api\/absences\?course_id=1&date_from=2026-12-08/).length).toBe(1);
+});
+
+test('Roster R2 c: otra fecha pasada pide las faltas de ese día y las filas lo reflejan', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  rosterDay(api, [absenceRow(50, 7, 'AT', YESTERDAY, 'Morocho Tacuri Jhon', '5° A')]);
+  await go(page, loginAs);
+
+  await expect(markOf(page, 'Morocho Tacuri Jhon', 'Falta')).toBeVisible();
+
+  await rosterPill(page).click();
+  await pickDay(page, '7');
+
+  await expect(rosterPill(page)).toContainText('Lunes 7 de diciembre');
+  await expect
+    .poll(
+      () =>
+        callsOf(
+          api,
+          'GET',
+          /^\/api\/absences\?course_id=1&date_from=2026-12-07&date_to=2026-12-07$/,
+        ).length,
+    )
+    .toBe(1);
+  await expect(rosterPanel(page).getByText('Atraso anotado el 7 de diciembre')).toBeVisible();
+  await expect(groupOf(page, 'Morocho Tacuri Jhon')).toHaveCount(0);
+});
+
+test('Roster R3 a: 14 filas en el orden de la respuesta, con su número y Presente marcado', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+
+  await expect(rosterPanel(page).locator('.reg-count')).toHaveText(
+    '14 estudiantes. Todos cuentan como presentes hasta que marques otra cosa.',
+  );
+  await expect(rosterRows(page)).toHaveCount(14);
+  const names = ROSTER_14.map((row) => row.fullName);
+  expect(await rosterRows(page).locator('.reg-name').allTextContents()).toEqual(names);
+  expect([...names].sort((a, b) => a.localeCompare(b, 'es'))).not.toEqual(names);
+  expect(await rosterRows(page).locator('.reg-num').allTextContents()).toEqual(
+    ROSTER_14.map((row) => (row.rosterNumber === null ? '' : String(row.rosterNumber))),
+  );
+  for (const name of names) {
+    await expect(markOf(page, name, 'Presente')).toHaveAttribute('aria-pressed', 'true');
+    await expect(markOf(page, name, 'Falta')).toHaveAttribute('aria-pressed', 'false');
+    await expect(markOf(page, name, 'Atraso')).toHaveAttribute('aria-pressed', 'false');
+  }
+});
+
+test('Roster R3 b: Falta, Atraso y Presente dejan una sola opción marcada', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+
+  const presente = markOf(page, 'Alvarez Mora Luis', 'Presente');
+  const falta = markOf(page, 'Alvarez Mora Luis', 'Falta');
+  const atraso = markOf(page, 'Alvarez Mora Luis', 'Atraso');
+
+  await falta.click();
+  await expect(falta).toHaveAttribute('aria-pressed', 'true');
+  await expect(presente).toHaveAttribute('aria-pressed', 'false');
+  await expect(atraso).toHaveAttribute('aria-pressed', 'false');
+
+  await atraso.click();
+  await expect(atraso).toHaveAttribute('aria-pressed', 'true');
+  await expect(falta).toHaveAttribute('aria-pressed', 'false');
+  await expect(presente).toHaveAttribute('aria-pressed', 'false');
+
+  await presente.click();
+  await expect(presente).toHaveAttribute('aria-pressed', 'true');
+  await expect(falta).toHaveAttribute('aria-pressed', 'false');
+  await expect(atraso).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Roster R3 c: un estudiante ya anotado ese día muestra el tipo y no los botones', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  rosterDay(api, [
+    absenceRow(60, 6, 'F', TODAY, 'Morales Pinos Ana Lucía', '5° A'),
+    absenceRow(61, 7, 'AT', TODAY, 'Morocho Tacuri Jhon', '5° A'),
+  ]);
+  await go(page, loginAs);
+
+  await expect(rosterPanel(page).getByText('Falta anotada hoy')).toBeVisible();
+  await expect(rosterPanel(page).getByText('Atraso anotado hoy')).toBeVisible();
+  await expect(groupOf(page, 'Morales Pinos Ana Lucía')).toHaveCount(0);
+  await expect(groupOf(page, 'Morocho Tacuri Jhon')).toHaveCount(0);
+  await expect(rosterRows(page)).toHaveCount(14);
+});
+
+test('Roster R3 d: con el día pendiente los botones se deshabilitan y una respuesta tardía de otro curso no cambia nada', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  const gates = holdRosterDay(api, (key) =>
+    key.startsWith('1|') ? [absenceRow(70, 6, 'F', TODAY, 'Morales Pinos Ana Lucía', '5° A')] : [],
+  );
+  await go(page, loginAs);
+
+  const falta = markOf(page, 'Morales Pinos Ana Lucía', 'Falta');
+  await expect.poll(() => gates.has(`1|${TODAY}`)).toBe(true);
+  await expect(falta).toBeDisabled();
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await expect.poll(() => gates.has(`2|${TODAY}`)).toBe(true);
+  await expect(falta).toBeDisabled();
+
+  gates.get(`2|${TODAY}`)?.();
+  await expect(falta).toBeEnabled();
+
+  // The answer of the previous course arrives late: it must change nothing.
+  gates.get(`1|${TODAY}`)?.();
+  await expect(rosterPanel(page).locator('.ds-type-mark')).toHaveCount(0);
+  await expect(falta).toBeEnabled();
+});
+
+test('Roster R3 d: una respuesta tardía de otra fecha no cambia nada', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  const gates = holdRosterDay(api, (key) =>
+    key.endsWith(TODAY) ? [absenceRow(71, 6, 'F', TODAY, 'Morales Pinos Ana Lucía', '5° A')] : [],
+  );
+  await go(page, loginAs);
+
+  const falta = markOf(page, 'Morales Pinos Ana Lucía', 'Falta');
+  await expect.poll(() => gates.has(`1|${TODAY}`)).toBe(true);
+  await expect(falta).toBeDisabled();
+
+  await rosterPill(page).click();
+  await pickDay(page, '7');
+  await expect.poll(() => gates.has(`1|${YESTERDAY}`)).toBe(true);
+  await expect(falta).toBeDisabled();
+
+  gates.get(`1|${YESTERDAY}`)?.();
+  await expect(falta).toBeEnabled();
+
+  // The answer of the previous date arrives late: it must change nothing.
+  gates.get(`1|${TODAY}`)?.();
+  await expect(rosterPanel(page).locator('.ds-type-mark')).toHaveCount(0);
+  await expect(falta).toBeEnabled();
+});
+
+test('Roster R3 e: si fallan las faltas del día, se avisa y todas las filas se pueden marcar', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  api.on('GET', /^\/api\/absences\?course_id=/, { error: 'Sin acceso a las faltas' }, 500);
+  await go(page, loginAs);
+
+  await expect(page.locator('.app-toast-panel').getByText('Sin acceso a las faltas')).toBeVisible();
+  const falta = markOf(page, 'Alvarez Mora Luis', 'Falta');
+  await expect(falta).toBeEnabled();
+  await falta.click();
+  await expect(falta).toHaveAttribute('aria-pressed', 'true');
+
+  // Without a server text, the generic one.
+  api.on('GET', /^\/api\/absences\?course_id=/, {}, 500);
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  // The mark above is unsaved, so the course change asks first (R6); discarding lets it through.
+  await discardDialog(page).getByRole('button', { name: 'Descartar' }).click();
+
+  await expect(
+    page.locator('.app-toast-panel').getByText('No se pudieron cargar las faltas del día'),
+  ).toBeVisible();
+  await expect(markOf(page, 'Morocho Tacuri Jhon', 'Atraso')).toBeEnabled();
+});
+
+test('Roster R4 a: buscar en la lista filtra las filas y conserva las marcas ocultas', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+
+  await markOf(page, 'Alvarez Mora Luis', 'Falta').click();
+  await rosterSearch(page).fill('mor tac');
+
+  await expect(rosterRows(page)).toHaveCount(1);
+  await expect(rosterRows(page).locator('.reg-name')).toHaveText('Morocho Tacuri Jhon');
+  await expect(rosterPanel(page).locator('.reg-count')).toHaveText('1 de 14');
+
+  await rosterSearch(page).fill('');
+  await expect(rosterRows(page)).toHaveCount(14);
+  await expect(markOf(page, 'Alvarez Mora Luis', 'Falta')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Roster R4 b: sin coincidencias lo dice', async ({ page, api, loginAs }) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+
+  await rosterSearch(page).fill('zzz');
+
+  await expect(rosterRows(page)).toHaveCount(0);
+  await expect(rosterPanel(page).getByText('Ningún estudiante coincide con "zzz"')).toBeVisible();
+});
+
+test('Roster R5 a: la barra cuenta las marcas sin guardar', async ({ page, api, loginAs }) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+
+  await expect(unsavedBar(page)).toHaveCount(0);
+
+  await markOf(page, 'Alvarez Mora Luis', 'Falta').click();
+  await expect(unsavedBar(page)).toContainText('1 falta sin guardar');
+  await expect(unsavedBar(page).getByRole('button', { name: 'Descartar' })).toBeVisible();
+
+  await markOf(page, 'Naranjo Peña Carla', 'Falta').click();
+  await markOf(page, 'Zambrano Ruiz Ana', 'Atraso').click();
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+
+  await markOf(page, 'Alvarez Mora Luis', 'Presente').click();
+  await markOf(page, 'Naranjo Peña Carla', 'Presente').click();
+  await expect(unsavedBar(page)).toContainText('1 atraso sin guardar');
+
+  await markOf(page, 'Zambrano Ruiz Ana', 'Presente').click();
+  await expect(unsavedBar(page)).toHaveCount(0);
+});
+
+const discardDialog = (page: Page) => page.getByRole('dialog');
+const barDiscard = (page: Page) => unsavedBar(page).getByRole('button', { name: 'Descartar' });
+
+// Two faltas and one atraso: the R6 a message reads "2 faltas y 1 atraso sin guardar".
+const markThree = async (page: Page) => {
+  await markOf(page, 'Alvarez Mora Luis', 'Falta').click();
+  await markOf(page, 'Naranjo Peña Carla', 'Falta').click();
+  await markOf(page, 'Zambrano Ruiz Ana', 'Atraso').click();
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+};
+
+const dataCalls = (api: MockApi) => ({
+  posts: callsOf(api, 'POST', /^\/api\/absences/).length,
+  puts: callsOf(api, 'PUT', /^\/api\/auth\/me\/preferences/).length,
+  deletes: callsOf(api, 'DELETE', /^\/api\/absences/).length,
+  days: callsOf(api, 'GET', /^\/api\/absences\?course_id=/).length,
+  enrollments: callsOf(api, 'GET', /^\/api\/enrollments/).length,
+});
+
+test('Roster R5 b: Descartar y "Seguir marcando" conserva las marcas y la barra', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  const before = dataCalls(api);
+
+  await barDiscard(page).click();
+
+  await expect(discardDialog(page)).toContainText('¿Descartar las marcas sin guardar?');
+  await expect(discardDialog(page)).toContainText(
+    'Tienes 2 faltas y 1 atraso sin guardar en 5° A.',
+  );
+  await discardDialog(page).getByRole('button', { name: 'Seguir marcando' }).click();
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+  await expect(markOf(page, 'Alvarez Mora Luis', 'Falta')).toHaveAttribute('aria-pressed', 'true');
+  await expect(markOf(page, 'Naranjo Peña Carla', 'Falta')).toHaveAttribute('aria-pressed', 'true');
+  await expect(markOf(page, 'Zambrano Ruiz Ana', 'Atraso')).toHaveAttribute('aria-pressed', 'true');
+  expect(dataCalls(api)).toEqual(before);
+});
+
+test('Roster R5 c: Descartar y "Descartar" deja todo en Presente y no envía peticiones', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  const before = dataCalls(api);
+
+  await barDiscard(page).click();
+  await discardDialog(page).getByRole('button', { name: 'Descartar' }).click();
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(unsavedBar(page)).toHaveCount(0);
+  await expect(rosterPanel(page).locator('.reg-mark--p')).toHaveCount(14);
+  await page.waitForTimeout(300);
+  expect(dataCalls(api)).toEqual(before);
+});
+
+test('Roster R6 a: cambiar de curso con marcas abre la confirmación', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+
+  await expect(discardDialog(page)).toContainText('¿Descartar las marcas sin guardar?');
+  await expect(discardDialog(page)).toContainText(
+    'Tienes 2 faltas y 1 atraso sin guardar en 5° A.',
+  );
+  await expect(discardDialog(page).getByRole('button', { name: 'Seguir marcando' })).toBeVisible();
+  await expect(discardDialog(page).getByRole('button', { name: 'Descartar' })).toBeVisible();
+});
+
+test('Roster R6 b: "Seguir marcando" devuelve el curso anterior y no envía nada', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  const before = dataCalls(api);
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await discardDialog(page).getByRole('button', { name: 'Seguir marcando' }).click();
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(rosterCourse(page)).toHaveText(/5° A/);
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+  await expect(markOf(page, 'Alvarez Mora Luis', 'Falta')).toHaveAttribute('aria-pressed', 'true');
+  expect(dataCalls(api)).toEqual(before);
+});
+
+test('Roster R6 b: cerrar el diálogo con Escape equivale a "Seguir marcando"', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  const before = dataCalls(api);
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await expect(discardDialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(rosterCourse(page)).toHaveText(/5° A/);
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+  expect(dataCalls(api)).toEqual(before);
+});
+
+test('Roster R6 c: "Descartar" cambia de curso, lo recuerda y carga su lista sin marcas', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  await rosterSearch(page).fill('mor');
+  await expect(rosterSearch(page)).toHaveValue('mor');
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await discardDialog(page).getByRole('button', { name: 'Descartar' }).click();
+
+  await expect(rosterCourse(page)).toHaveText(/5° B/);
+  await expect(rosterSearch(page)).toHaveValue('');
+  const puts = () => callsOf(api, 'PUT', /^\/api\/auth\/me\/preferences/);
+  await expect.poll(() => puts().length).toBe(1);
+  expect(puts()[0].body).toEqual({ absenceRegisterCourseId: 2 });
+  await expect
+    .poll(() => callsOf(api, 'GET', /^\/api\/enrollments\?course_id=2&/).length)
+    .toBeGreaterThan(0);
+
+  await expect(rosterRows(page)).toHaveCount(14);
+  await expect(unsavedBar(page)).toHaveCount(0);
+  await expect(rosterPanel(page).locator('.reg-mark--p')).toHaveCount(14);
+});
+
+test('Roster R6 d: cambiar de modo con marcas, "Seguir marcando" conserva Lista del curso', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  const before = dataCalls(api);
+
+  await modeOption(page, 'Buscar estudiante').click();
+
+  await expect(discardDialog(page)).toContainText('¿Descartar las marcas sin guardar?');
+  await expect(discardDialog(page)).toContainText(
+    'Tienes 2 faltas y 1 atraso sin guardar en 5° A.',
+  );
+  await discardDialog(page).getByRole('button', { name: 'Seguir marcando' }).click();
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(modeOption(page, 'Lista del curso')).toHaveAttribute('aria-checked', 'true');
+  await expect(rosterPanel(page)).toBeVisible();
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+  expect(dataCalls(api)).toEqual(before);
+});
+
+test('Roster R6 d: cambiar de modo con marcas, "Descartar" cambia y envía el PUT', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+
+  await modeOption(page, 'Buscar estudiante').click();
+  await discardDialog(page).getByRole('button', { name: 'Descartar' }).click();
+
+  const puts = () => callsOf(api, 'PUT', /^\/api\/auth\/me\/preferences/);
+  await expect.poll(() => puts().length).toBe(1);
+  expect(puts()[0].body).toEqual({ absenceRegisterMode: 'search' });
+  await expect(modeOption(page, 'Buscar estudiante')).toHaveAttribute('aria-checked', 'true');
+  await expect(rosterPanel(page)).toHaveCount(0);
+  await expect(searchField(page)).toBeVisible();
+});
+
+test('Roster R6 e: cambiar la fecha con marcas abre la confirmación y "Seguir marcando" la conserva', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  const before = dataCalls(api);
+
+  await rosterPill(page).click();
+  await pickDay(page, '7');
+
+  await expect(discardDialog(page)).toContainText('¿Descartar las marcas sin guardar?');
+  await discardDialog(page).getByRole('button', { name: 'Seguir marcando' }).click();
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(rosterPill(page)).toContainText('Hoy, martes 8 de diciembre');
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+
+  // The calendar still has the previous day selected (the datepicker input was put
+  // back), and picking the same day again asks again.
+  await rosterPill(page).click();
+  await expect(page.locator('.mat-calendar')).toBeVisible();
+  await expect(page.locator('.mat-calendar .mat-calendar-body-selected')).toHaveText('8');
+  await pickDay(page, '7');
+  await expect(discardDialog(page)).toContainText('¿Descartar las marcas sin guardar?');
+  await discardDialog(page).getByRole('button', { name: 'Seguir marcando' }).click();
+  await expect(discardDialog(page)).toHaveCount(0);
+  expect(dataCalls(api)).toEqual(before);
+});
+
+test('Roster R6 e: "Descartar" en un cambio de fecha cambia la fecha y descarta las marcas', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+
+  await rosterPill(page).click();
+  await pickDay(page, '7');
+  await discardDialog(page).getByRole('button', { name: 'Descartar' }).click();
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(rosterPill(page)).toContainText('Lunes 7 de diciembre');
+  await expect(unsavedBar(page)).toHaveCount(0);
+});
+
+test('Roster R6 e: sin marcas, cambiar curso, fecha y modo no abre ninguna confirmación', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await expect(rosterCourse(page)).toHaveText(/5° B/);
+  await expect(discardDialog(page)).toHaveCount(0);
+
+  await rosterPill(page).click();
+  await pickDay(page, '7');
+  await expect(rosterPill(page)).toContainText('Lunes 7 de diciembre');
+  await expect(discardDialog(page)).toHaveCount(0);
+
+  await modeOption(page, 'Buscar estudiante').click();
+  await expect(searchField(page)).toBeVisible();
+  await expect(discardDialog(page)).toHaveCount(0);
+});
+
+// ------------------------------------- Ronda 2: barra fija, marca en móvil y respuestas tardías
+
+const ROSTER_B = [
+  { ...student(101, 'Bermúdez Ortiz Elena', '5° B', 2), rosterNumber: 1 },
+  { ...student(102, 'Cárdenas Ruiz Pablo', '5° B', 2), rosterNumber: 2 },
+  { ...student(103, 'Delgado Vivas Sara', '5° B', 2), rosterNumber: 3 },
+];
+const ROSTER_B_NAMES = ROSTER_B.map((row) => row.fullName);
+
+// Holds every answer of GET /api/enrollments until the gate of its course is released.
+const holdRosterEnrollments = (
+  api: MockApi,
+  answer: (courseId: string) => { status: number; body: unknown },
+) => {
+  const gates = new Map<string, () => void>();
+  api.on('GET', /^\/api\/enrollments\?course_id=/, async (route, url) => {
+    const key = url.searchParams.get('course_id') ?? '';
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    gates.set(key, release);
+    await gate;
+    const { status, body } = answer(key);
+    // The handler answers the route itself, so the rule's status does not apply.
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  return gates;
+};
+
+for (const [label, size] of [
+  ['escritorio', { width: 1440, height: 900 }],
+  ['390px', { width: 390, height: 844 }],
+] as const) {
+  test(`Roster R5 a: la barra queda dentro del viewport con la primera fila marcada y la página arriba (${label})`, async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+    await page.setViewportSize(size);
+    await go(page, loginAs);
+
+    await markOf(page, 'Alvarez Mora Luis', 'Falta').click();
+    const bar = unsavedBar(page);
+    await expect(bar).toContainText('1 falta sin guardar');
+    // The page is at the top and 14 rows are below: the bar must not wait for the end of the list.
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      for (const el of document.querySelectorAll('*')) {
+        if (el.scrollTop > 0) el.scrollTop = 0;
+      }
+    });
+
+    const box = await bar.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(size.width);
+  });
+}
+
+test('Roster R3 c: en 390px la marca ocupa una línea y su cuadro de color se ve', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  rosterDay(api, [absenceRow(60, 6, 'F', TODAY, 'Morales Pinos Ana Lucía', '5° A')]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, loginAs);
+
+  const mark = rosterPanel(page).locator('.ds-type-mark');
+  await expect(mark).toHaveCount(1);
+  const box = await mark.boundingBox();
+  expect(box).not.toBeNull();
+  // One line of 14px text, not the three lines the 36px number column used to force.
+  expect(box!.height).toBeLessThan(32);
+
+  const square = await mark.evaluate((el) => {
+    const before = getComputedStyle(el, '::before');
+    return {
+      width: parseFloat(before.width) || parseFloat(before.inlineSize) || 0,
+      height: parseFloat(before.height) || parseFloat(before.blockSize) || 0,
+      background: before.backgroundColor,
+    };
+  });
+  expect(square.width).toBeGreaterThanOrEqual(8);
+  expect(square.height).toBeGreaterThanOrEqual(8);
+  expect(square.background).not.toBe('rgba(0, 0, 0, 0)');
+});
+
+test('Roster R3 d: una respuesta tardía de los estudiantes de otro curso no cambia nada', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  const gates = holdRosterEnrollments(api, (courseId) => ({
+    status: 200,
+    body: courseId === '1' ? ROSTER_14 : ROSTER_B,
+  }));
+  await go(page, loginAs);
+
+  await expect.poll(() => gates.has('1')).toBe(true);
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await expect.poll(() => gates.has('2')).toBe(true);
+  gates.get('2')?.();
+
+  await expect(rosterRows(page)).toHaveCount(ROSTER_B.length);
+  expect(await rosterRows(page).locator('.reg-name').allTextContents()).toEqual(ROSTER_B_NAMES);
+
+  // The answer of the previous course arrives late: the rows must stay those of 5° B.
+  gates.get('1')?.();
+  await page.waitForTimeout(300);
+  expect(await rosterRows(page).locator('.reg-name').allTextContents()).toEqual(ROSTER_B_NAMES);
+  await expect(rosterPanel(page).getByText('Alvarez Mora Luis')).toHaveCount(0);
+});
+
+test('Roster R3 d: un error tardío de los estudiantes de otro curso no se muestra', async ({
+  page,
+  api,
+  loginAs,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/500 \(Internal Server Error\)/);
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  const gates = holdRosterEnrollments(api, (courseId) =>
+    courseId === '1'
+      ? { status: 500, body: { error: 'Sin acceso a los estudiantes' } }
+      : { status: 200, body: ROSTER_B },
+  );
+  await go(page, loginAs);
+
+  await expect.poll(() => gates.has('1')).toBe(true);
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await expect.poll(() => gates.has('2')).toBe(true);
+  gates.get('2')?.();
+
+  await expect(rosterRows(page)).toHaveCount(ROSTER_B.length);
+
+  // The failure of the previous course arrives late: no error block, same rows.
+  gates.get('1')?.();
+  await page.waitForTimeout(300);
+  await expect(rosterPanel(page).getByText('No se pudo cargar la lista del curso.')).toHaveCount(0);
+  expect(await rosterRows(page).locator('.reg-name').allTextContents()).toEqual(ROSTER_B_NAMES);
+});
+
+test('Roster R3 f: un curso sin estudiantes no dice que ninguno coincide', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: [] });
+  await go(page, loginAs);
+
+  await expect(rosterPanel(page).locator('.reg-count')).toContainText('0 estudiantes.');
+  await expect(rosterRows(page)).toHaveCount(0);
+  await expect(rosterPanel(page).getByText('Ningún estudiante coincide')).toHaveCount(0);
+});
+
+// A key press that reaches a control behind the modal dialog, the way a second change
+// that arrives while the confirmation is still opening does.
+const pressKeyOn = (target: Locator, key: string, keyCode: number) =>
+  target.evaluate(
+    (el, { key, keyCode }) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'keyCode', { get: () => keyCode });
+      el.dispatchEvent(event);
+    },
+    { key, keyCode },
+  );
+
+test('Roster R6 f: un cambio de curso con el diálogo de la fecha abierto no abre otro diálogo', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  const before = dataCalls(api);
+
+  await rosterPill(page).click();
+  await pickDay(page, '7');
+  await expect(discardDialog(page)).toHaveCount(1);
+
+  // Behind the modal the panel is aria-hidden, so the controls are reached by selector.
+  const select = rosterPanel(page).locator('mat-select');
+  await pressKeyOn(select, 'ArrowDown', 40);
+
+  await expect(discardDialog(page)).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(discardDialog(page)).toHaveCount(1);
+  await expect(select).toHaveText(/5° A/);
+
+  await discardDialog(page).getByRole('button', { name: 'Seguir marcando' }).click();
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(rosterPill(page)).toContainText('Hoy, martes 8 de diciembre');
+  await expect(rosterCourse(page)).toHaveText(/5° A/);
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+  expect(dataCalls(api)).toEqual(before);
+});
+
+test('Roster R6 f: un cambio de modo con el diálogo del curso abierto no desincroniza el selector', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+  const before = dataCalls(api);
+
+  await rosterCourse(page).click();
+  await page.getByRole('option', { name: '5° B' }).click();
+  await expect(discardDialog(page)).toHaveCount(1);
+
+  // Behind the modal the panel is aria-hidden, so the controls are reached by selector.
+  const rosterOption = page.locator('.reg-mode .ds-segmented__option').nth(1);
+  await pressKeyOn(rosterOption, 'ArrowDown', 40);
+
+  await expect(discardDialog(page)).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(discardDialog(page)).toHaveCount(1);
+  await expect(rosterOption).toHaveAttribute('aria-checked', 'true');
+
+  await discardDialog(page).getByRole('button', { name: 'Seguir marcando' }).click();
+
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(modeOption(page, 'Lista del curso')).toHaveAttribute('aria-checked', 'true');
+  await expect(rosterPanel(page)).toBeVisible();
+  await expect(rosterCourse(page)).toHaveText(/5° A/);
+  await expect(unsavedBar(page)).toContainText('2 faltas y 1 atraso sin guardar');
+  expect(dataCalls(api)).toEqual(before);
+});
+
+const rosterCard = (page: Page) => rosterPanel(page).locator('.reg-card');
+
+const scrollPageTop = async (page: Page) => {
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const shell = document.querySelector('.shell-content');
+    if (shell) shell.scrollTop = 0;
+  });
+};
+
+const expectBarMatchesCard = async (page: Page, width: number, height: number) => {
+  const card = await rosterCard(page).boundingBox();
+  const bar = await unsavedBar(page).boundingBox();
+  expect(card).not.toBeNull();
+  expect(bar).not.toBeNull();
+  expect(Math.abs(bar!.x - card!.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(bar!.x + bar!.width - (card!.x + card!.width))).toBeLessThanOrEqual(2);
+  expect(bar!.y).toBeGreaterThanOrEqual(0);
+  expect(bar!.y + bar!.height).toBeLessThanOrEqual(height);
+  expect(bar!.x).toBeGreaterThanOrEqual(0);
+  expect(bar!.x + bar!.width).toBeLessThanOrEqual(width);
+};
+
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 768],
+  [768, 900],
+] as const) {
+  test(`Roster R5 a: la barra comparte los bordes de la tarjeta a ${width}px`, async ({
+    page,
+    api,
+    loginAs,
+  }) => {
+    mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+    await page.setViewportSize({ width, height });
+    await go(page, loginAs);
+
+    await markOf(page, 'Alvarez Mora Luis', 'Falta').click();
+    await expect(unsavedBar(page)).toContainText('1 falta sin guardar');
+    await scrollPageTop(page);
+
+    await expectBarMatchesCard(page, width, height);
+  });
+}
+
+test('Roster R5 a: con el menú lateral contraído la barra comparte los bordes de la tarjeta', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go(page, loginAs);
+
+  await page.getByRole('button', { name: 'Contraer menú' }).click();
+  await expect(page.locator('.shell-rail')).toHaveClass(/collapsed/);
+  await page.waitForFunction(() => {
+    const rail = document.querySelector('.shell-rail');
+    return !!rail && rail.getBoundingClientRect().width <= 81;
+  });
+
+  await markOf(page, 'Alvarez Mora Luis', 'Falta').click();
+  await expect(unsavedBar(page)).toContainText('1 falta sin guardar');
+  await scrollPageTop(page);
+
+  await expectBarMatchesCard(page, 1440, 900);
+});
+
+test('Roster R5 a: a 1920 modo, Curso, fecha y aviso comparten el centro vertical', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await go(page, loginAs);
+
+  const boxes = await Promise.all([
+    page.locator('.reg-mode app-segmented').boundingBox(),
+    rosterCourse(page).boundingBox(),
+    rosterPill(page).boundingBox(),
+    rosterPanel(page).locator('.reg-hint').boundingBox(),
+  ]);
+  for (const box of boxes) expect(box).not.toBeNull();
+  const centers = boxes.map((box) => box!.y + box!.height / 2);
+  for (const center of centers) {
+    expect(Math.abs(center - centers[0])).toBeLessThanOrEqual(2);
+  }
+});
+
+test('Roster R5 a: la animación de pestañas no se pinta fuera del panel', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await expect(rosterRows(page)).toHaveCount(14);
+  await expect(page.locator('.mat-mdc-tab-group').first()).toHaveCSS('overflow-x', 'clip');
+  await expect(page.locator('.mat-mdc-tab-body-active').first()).toHaveCSS('overflow-x', 'clip');
+});
+
+test('Roster R6 g: el selector de modo conserva su posición al cambiar de modo a 1440', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'search' });
+  await go(page, loginAs);
+
+  const selector = page.locator('.reg-mode app-segmented');
+  const before = await selector.boundingBox();
+
+  await modeOption(page, 'Lista del curso').click();
+  await expect(rosterPanel(page)).toBeVisible();
+  const after = await selector.boundingBox();
+
+  expect(before).not.toBeNull();
+  expect(after).not.toBeNull();
+  expect(Math.abs(after!.x - before!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(2);
+});
+
+test('Roster R6 g: con el foco en el selector, ArrowRight y ArrowLeft dejan el foco en la opción marcada', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'search' });
+  await go(page, loginAs);
+
+  const searchChoice = modeOption(page, 'Buscar estudiante');
+  const rosterChoice = modeOption(page, 'Lista del curso');
+  await searchChoice.focus();
+  await expect(searchChoice).toBeFocused();
+
+  await page.keyboard.press('ArrowRight');
+  await expect(rosterChoice).toHaveAttribute('aria-checked', 'true');
+  await expect(rosterChoice).toBeFocused();
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(searchChoice).toHaveAttribute('aria-checked', 'true');
+  await expect(searchChoice).toBeFocused();
+});
+
+test('Roster R6 g: con marcas, "Descartar" deja el foco en la opción marcada', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+
+  const searchChoice = modeOption(page, 'Buscar estudiante');
+  const rosterChoice = modeOption(page, 'Lista del curso');
+  await rosterChoice.focus();
+
+  await page.keyboard.press('ArrowRight');
+  await expect(discardDialog(page)).toHaveCount(1);
+  await discardDialog(page).getByRole('button', { name: 'Descartar' }).click();
+  await expect(discardDialog(page)).toHaveCount(0);
+
+  await expect(searchChoice).toHaveAttribute('aria-checked', 'true');
+  await expect(searchChoice).toBeFocused();
+});
+
+test('Roster R6 g: con marcas, "Seguir marcando" deja el foco en la opción marcada', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await go(page, loginAs);
+  await markThree(page);
+
+  const rosterChoice = modeOption(page, 'Lista del curso');
+  await modeOption(page, 'Buscar estudiante').click();
+
+  await expect(discardDialog(page)).toHaveCount(1);
+  await discardDialog(page).getByRole('button', { name: 'Seguir marcando' }).click();
+  await expect(discardDialog(page)).toHaveCount(0);
+
+  await expect(rosterChoice).toHaveAttribute('aria-checked', 'true');
+  await expect(rosterChoice).toBeFocused();
+});
+
+test('Roster R6 g: dos clics seguidos en el selector no lo dejan bloqueado', async ({
+  page,
+  api,
+  loginAs,
+}) => {
+  mockScreen(api, { mode: 'search' });
+  await go(page, loginAs);
+  await expect(modeOption(page, 'Buscar estudiante')).toHaveAttribute('aria-checked', 'true');
+
+  await page.evaluate(() => {
+    const options = document.querySelectorAll<HTMLButtonElement>('.reg-mode .ds-segmented__option');
+    options[1]?.click();
+    options[0]?.click();
+  });
+
+  await modeOption(page, 'Lista del curso').click();
+  await expect(rosterPanel(page)).toBeVisible();
+  await expect(modeOption(page, 'Lista del curso')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Roster R5 d: el aviso se oculta por debajo de 768px', async ({ page, api, loginAs }) => {
+  mockScreen(api, { mode: 'roster', courseId: 1, enrollments: ROSTER_14 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, loginAs);
+  // toBeHidden() also passes when the element is not in the page yet: wait for the list.
+  await expect(rosterRows(page)).toHaveCount(14);
+  await expect(rosterRows(page).nth(13)).toBeVisible();
+  await expect(rosterPanel(page).locator('.reg-hint')).toBeHidden();
+
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(rosterPanel(page).locator('.reg-hint')).toBeVisible();
 });
