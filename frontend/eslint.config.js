@@ -18,6 +18,7 @@ module.exports = defineConfig([
       'lean/**',
       'progress/**',
       'state/**',
+      '.aerie/**',
     ],
   },
   {

@@ -11,6 +11,7 @@ pnpm-lock.yaml
 harness.db
 
 # Harness-owned artifacts (never edited in place)
+.aerie/
 .claude/
 AGENTS.md
 CLAUDE.md
