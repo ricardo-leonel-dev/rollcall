@@ -1,0 +1,10 @@
+# Tasks — job_and_ai_tenant_scope_check
+
+Run the suite with `timeout 900 bash tests/run.sh` from `backend/`.
+
+- [x] T1 (P1) In `tests/reports-jobs-request-validation.test.ts`, give each fake job a `data: { institutionId, courseId }` of the fixture's institution and course (and expose it from `fakeJobOf`), so the existing state-mapping and 404 tests keep passing once the scope check exists. Confirm they pass before changing `src/`.
+- [x] T2 (R2) Create `tests/job-ai-tenant-scope.test.ts` (fixture and queue recorders per design.md "Tests") and add it to both lists in `tests/run.sh`. Add the table-driven test for the absences read permission on `GET /api/jobs/:id` (cases a–e, asserting no queue was read on 403); then add `requirePermission('absences', 'read')` before `validate` on that route in `src/controllers/jobs.controller.ts`.
+- [x] T3 (R1) In `tests/job-ai-tenant-scope.test.ts`, add the table-driven test for the job scope (cases a–k, including the voice/photo id collision rows i and j and the body equality of k); then add `jobInScope` and the two-queue scoped lookup in `src/controllers/jobs.controller.ts`.
+- [x] T4 (R3) In `tests/job-ai-tenant-scope.test.ts`, add the table-driven test for the upload course scope, each case run on both `/api/ai/voice-absence` and `/api/ai/photo-absence` (cases a–f, asserting the recorder arrays stay empty on 404 and hold the expected `institutionId`/`courseId` on 202); then call `course.service.findById` before `queue.add` in both routes of `src/controllers/ai.controller.ts`.
+- [x] T5 (P2) In `tests/job-ai-tenant-scope.test.ts`, assert a superadmin without `X-Institution-Id` gets 400 `Selecciona una institución` on `GET /api/jobs/:id` and on both `/api/ai/*` routes; confirm the feature 89 upload validation tests in `tests/reports-jobs-request-validation.test.ts` still pass unchanged.
+- [x] T6 (R1, R2, R3, P1, P2) Run `timeout 900 bash tests/run.sh` and `pnpm build`; record the traceability in `progress/job_and_ai_tenant_scope_check/impl.md`.
