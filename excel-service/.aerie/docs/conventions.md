@@ -1,83 +1,51 @@
 # Code Conventions
 
-> Extreme homogeneity. Agents predict better when the codebase looks like
-> itself throughout.
+## Language and tooling
 
-## Language/Style
-
-- **Language & version:** Go 1.25 (`go.mod`: `go 1.25.0`). `CGO_ENABLED=0`
-  for the production build (see `Dockerfile`) — don't introduce a
-  cgo-dependent import.
-- **Formatter/linter:** no `golangci-lint` config or CI check exists yet —
-  `gofmt` is the de facto standard (the tree is currently `gofmt`-clean).
-  Run `gofmt -l .` (should print nothing) and `go vet ./...` (should print
-  nothing) before calling a change done; treat either producing output as a
-  build-blocking issue.
-- **Line length / formatting rules:** whatever `gofmt` produces — no
-  additional manual rule.
+- Go 1.25 (`go.mod`: `go 1.25.0`); the production build is `CGO_ENABLED=0`, so no cgo-dependent import.
+- Formatter: `gofmt`. Linter: `go vet`. There is no `golangci-lint` configuration and no CI check.
+- Formatting is whatever `gofmt` produces; no line-length rule.
 
 ## Names
 
 | Construct | Convention | Example |
 |---|---|---|
-| Generic/infra function | English, `camelCase` (unexported — nothing in this package is exported, there's no importable API) | `parseCourseIDs`, `mergeWorkbooks`, `sanitizeFilename`, `stripExternalLinks` |
-| Domain/template function | English, `camelCase` — same rule as every other identifier, even when it fills a Spanish-language part of the `.xlsx` template | `writeRoster`, `writeSigners`, `writeGradeAndShift`, `gradeFromAbbreviation`, `businessDays` |
-| Internal struct | Unexported `camelCase` | `courseData`, `absenceRecord`, `rosterStudent` |
-| Exported struct (JSON payload) | `PascalCase` — only used where a type crosses the HTTP JSON boundary | `Signer` (decoded from the `signers` query param) |
-| HTTP error strings | Spanish (end-user facing; the backend relays them), sent verbatim via `http.Error` | `"Formato de fecha inválido. Use AAAA-MM-DD"` |
-| Package-level constant/regex | grouped in a `const (...)`/`var (...)` block near first use, not all hoisted to the top of the file | `rosterFirstRow`/`rosterLastRow` above `courseData`; `reGradeOrdinal` above `gradeFromAbbreviation` |
+| Function | English, unexported `camelCase` | `parseCourseIDs`, `mergeWorkbooks`, `writeRoster`, `gradeFromAbbreviation`, `businessDays` |
+| Internal type | unexported `camelCase` | `courseData`, `absenceRecord`, `rosterStudent`, `sheetRange` |
+| Exported type | `PascalCase`, only for a type that crosses the HTTP JSON boundary | `Signer` |
+| Constant, package variable, regex | `camelCase`, in a `const (...)` / `var (...)` block next to its first use | `rosterFirstRow`, `reGradeOrdinal`, `trimesterSheetCount` |
 
-Identifiers (functions, types, struct fields, constants, variables, test
-names) are **always English**, including domain/template logic. Comments may
-be in English or Spanish — match whichever the surrounding code already uses
-rather than translating one to match the other. Text written into the
-`.xlsx` (e.g. `RETIRADO`, month names), SQL column names/aliases and HTTP
-query parameters keep their existing spelling.
+- Identifiers are always English, including domain and template logic.
+- Comments may be English or Spanish; a new comment matches the language of the comments around it.
+- Text written into the `.xlsx` (`RETIRADO`, month names), SQL identifiers and HTTP query parameters keep their existing spelling.
+- 4xx messages are Spanish and sent verbatim with http.Error; a 500 sends the technical error.
 
-## File Structure
+## File structure
 
-Single flat package (`package main`, no subpackages — see
-`docs/architecture.md`). No license header or file-level docstring
-convention. Import blocks are grouped stdlib-then-third-party, `gofmt`-
-ordered within each group.
+- No license header and no file-level doc comment.
+- Imports are grouped stdlib first, then third-party, `gofmt`-ordered inside each group.
+- A file with several sections separates them with a `// ── Section name ────` comment line.
 
-## Tests
+## Errors
 
-- **Test file location/naming:** `export_test.go` at the repo root — same flat
-  `package main` as the code under test (no `_test` package suffix). Test
-  names are English and describe the behavior under test:
-  `TestProcessCourse_<Behavior>`.
-- **Test framework:** Go's built-in `testing` package (`go test ./...`), no
-  third-party assertion library — assert with plain `if` plus
-  `t.Fatalf`/`t.Errorf`. Use `go test -count=1 ./...` to bypass the test
-  cache when the suite must actually re-run.
-- **Fixture/isolation convention:** fixtures are built in memory (e.g.
-  `buildSyntheticTrimesterWorkbook`) or reuse the real
-  `plantilla_asistencia.xlsx` from the repo root; generated output always
-  goes to `t.TempDir()`, never to a fixed path. Tests assert on the produced
-  `.xlsx` (cell values and styles via `excelize`, comments via the
-  `xl/comments*.xml` part), not on internal bookkeeping.
-
-## Error Handling
-
-- Standard Go `if err != nil { return err }` / `if err != nil { ...;
-  return }` at every call site — no panics used as control flow.
-- The HTTP handler (`exportExcelHandler`) is the only place that converts an
-  `error` into a response: `http.Error(w, msg, status)`, with 400 for
-  malformed input or params not allowed by the `mode`, 404 for a missing
-  course or enrollment, 422 for a request that is well-formed but can't be
-  exported (trimester not configured, range outside every trimester, course
-  without students), 500 for template/merge/zip/DB failures.
-- On a failure mid-export, previously-created temp files for other courses
-  in the same request are explicitly cleaned up (`os.Remove` in a loop)
-  before returning the error — don't leave partial temp output behind on an
-  error path.
+- A function that can fail returns `error` as its last value.
+- No panic as control flow.
+- Every call site checks its error at once, if err != nil { return err }; only cleanup may ignore it: os.Remove, and Close on something only read or already failed. Close on a file just written is checked.
+- The HTTP handler is the only place an error becomes a response: `http.Error(w, msg, status)`.
+- An error whose text is a contract with the backend is a package-level `errors.New` value (`errBadMode`, `errBadEnrollmentIDs`); the other messages are built where they are raised, with `errors.New` or `fmt.Errorf`.
+- Logging is `log.Fatalf` for a startup failure and `log.Printf` for the listening line; there is no per-request logging.
+- An error is returned bare by default; it is wrapped as fmt.Errorf("<function>: <context>: %w", err) when its own text does not tell which step or file failed. An error whose text a 4xx sends to the user is never wrapped.
+- After every rows.Next() loop, call rows.Close() and check rows.Err(); a truncated result set fails with 500, never exports partial data.
 
 ## Comments
 
-By default, comments are **not** written. They are only allowed when they
-explain a non-obvious *why* (a documented workaround, a subtle invariant).
-Well-named identifiers should do the rest. This codebase already follows
-that — see the `search_path` rationale in `db.go` (why it's a connection
-startup parameter and not a per-query `SET`) as the bar for when a comment
-earns its place.
+- Comments are not written by default; one earns its place when it explains a non-obvious why — a workaround, a subtle invariant. Names do the rest.
+
+## SQL
+
+- A multi-line query is a raw string literal in the function that uses it, a one-line query a plain string; keywords uppercase, table aliases of one or two letters (`m` enrollments, `e` students, `a` absences, `w` student_withdrawals, `q` quarters, `ja` justification_absences, `j` justifications).
+- The withdrawal columns are one `const` SQL fragment, `withdrawalColumnsSQL`, concatenated into both queries that need them.
+
+## Tests
+
+Tests: see testing.md.
