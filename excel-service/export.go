@@ -160,6 +160,17 @@ func buildRosterRows(roster []rosterStudent, records []absenceRecord) []rosterRo
 	return rows
 }
 
+// rosterCapacityError devuelve el cuerpo 422 cuando la nómina visible de un
+// curso no cabe en las filas de la plantilla: buildRosterRows descartaría en
+// silencio a los estudiantes que sobran.
+func rosterCapacityError(courseName string, visible int) error {
+	capacity := rosterLastRow - rosterFirstRow + 1
+	if visible <= capacity {
+		return nil
+	}
+	return fmt.Errorf("El curso %s tiene %d estudiantes visibles; el máximo es %d", courseName, visible, capacity)
+}
+
 // writeRoster escribe la nómina: cada estudiante visible ocupa su fila, con su
 // número de lista y su nombre —con la marca del retiro cuando corresponde—.
 func writeRoster(f *excelize.File, sheet string, rows []rosterRow) error {
@@ -1308,7 +1319,10 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 
 		var signers []Signer
 		if raw := q.Get("signers"); raw != "" {
-			_ = json.Unmarshal([]byte(raw), &signers)
+			if err := json.Unmarshal([]byte(raw), &signers); err != nil {
+				http.Error(w, "signers no es un JSON válido", http.StatusBadRequest)
+				return
+			}
 		}
 
 		ctx := r.Context()
@@ -1436,6 +1450,10 @@ func exportExcelHandler(pool *pgxpool.Pool, templatePath, outputDir string) http
 				sheetCD.records = recs
 				sheetCD = visibleCourseData(sheetCD, sr.visibleFrom)
 				sheetCD = filterEnrollments(sheetCD, keepEnrollments)
+				if limitErr := rosterCapacityError(cd.name, len(sheetCD.roster)); limitErr != nil {
+					http.Error(w, limitErr.Error(), http.StatusUnprocessableEntity)
+					return
+				}
 				if len(sheetCD.roster) > 0 {
 					courseHasRows = true
 				}
@@ -1607,19 +1625,10 @@ func queryCourseData(ctx context.Context, pool *pgxpool.Pool, courseID, institut
 	if err != nil {
 		return cd, err
 	}
-	for rows.Next() {
-		var rec absenceRecord
-		var withdrawalDate, lastVisible *time.Time
-		if err := rows.Scan(&rec.enrollmentID, &rec.date, &rec.typ, &rec.notes, &rec.justified, &rec.justificationReason, &withdrawalDate, &lastVisible); err != nil {
-			rows.Close()
-			return cd, err
-		}
-		if withdrawalDate != nil {
-			rec.withdrawal = &withdrawal{date: *withdrawalDate, lastVisibleDay: lastVisible}
-		}
-		cd.records = append(cd.records, rec)
+	cd.records, err = scanAbsenceRows(rows)
+	if err != nil {
+		return cd, err
 	}
-	rows.Close()
 
 	// La nómina se pide ordenada por nombre: el número de lista es la
 	// posición del estudiante en esa lista. El orden sale de la
@@ -1644,19 +1653,58 @@ func queryCourseData(ctx context.Context, pool *pgxpool.Pool, courseID, institut
 	if err != nil {
 		return cd, err
 	}
-	for rosterRows.Next() {
+	cd.roster, err = scanRosterRows(rosterRows)
+	if err != nil {
+		return cd, err
+	}
+
+	return cd, nil
+}
+
+// scanAbsenceRows lee las faltas de la ventana: cada fila trae su matrícula, su
+// fecha y los datos del retiro activo. Una lectura cortada devuelve error y
+// ninguna falta.
+func scanAbsenceRows(rows pgx.Rows) ([]absenceRecord, error) {
+	var records []absenceRecord
+	for rows.Next() {
+		var rec absenceRecord
+		var withdrawalDate, lastVisible *time.Time
+		if err := rows.Scan(&rec.enrollmentID, &rec.date, &rec.typ, &rec.notes, &rec.justified, &rec.justificationReason, &withdrawalDate, &lastVisible); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if withdrawalDate != nil {
+			rec.withdrawal = &withdrawal{date: *withdrawalDate, lastVisibleDay: lastVisible}
+		}
+		records = append(records, rec)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return records, nil
+}
+
+// scanRosterRows lee la nómina: cada fila trae la matrícula, el nombre del
+// estudiante y los datos del retiro activo. Una lectura cortada devuelve error
+// y ningún estudiante.
+func scanRosterRows(rows pgx.Rows) ([]rosterStudent, error) {
+	var roster []rosterStudent
+	for rows.Next() {
 		var student rosterStudent
 		var withdrawalDate, lastVisible *time.Time
-		if err := rosterRows.Scan(&student.enrollmentID, &student.studentName, &withdrawalDate, &lastVisible); err != nil {
-			rosterRows.Close()
-			return cd, err
+		if err := rows.Scan(&student.enrollmentID, &student.studentName, &withdrawalDate, &lastVisible); err != nil {
+			rows.Close()
+			return nil, err
 		}
 		if withdrawalDate != nil {
 			student.withdrawal = &withdrawal{date: *withdrawalDate, lastVisibleDay: lastVisible}
 		}
-		cd.roster = append(cd.roster, student)
+		roster = append(roster, student)
 	}
-	rosterRows.Close()
-
-	return cd, nil
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return roster, nil
 }

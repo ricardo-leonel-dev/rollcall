@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -19,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -1749,6 +1752,10 @@ func TestExportHandler_RejectsBadParams(t *testing.T) {
 		{"R2g enrollment_ids=0", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=0", "enrollment_ids debe ser una lista de enteros positivos"},
 		{"R2g enrollment_ids=-3", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=-3", "enrollment_ids debe ser una lista de enteros positivos"},
 		{"R2g enrollment_ids=5,0", base + "&mode=quarter&quarter_sequence=1&enrollment_ids=5,0", "enrollment_ids debe ser una lista de enteros positivos"},
+		{"signers not JSON", base + "&mode=quarter&quarter_sequence=1&signers=not-json", "signers no es un JSON válido"},
+		{"signers truncated JSON", base + "&mode=quarter&quarter_sequence=1&signers=%5B%7B%22name%22%3A", "signers no es un JSON válido"},
+		{"signers object instead of list", base + "&mode=quarter&quarter_sequence=1&signers=%7B%22name%22%3A%22Ana%22%7D", "signers no es un JSON válido"},
+		{"signers list of strings", base + "&mode=quarter&quarter_sequence=1&signers=%5B%22Ana%22%5D", "signers no es un JSON válido"},
 	}
 	handler := exportExcelHandler(nil, "plantilla_asistencia.xlsx", t.TempDir())
 	for _, tc := range cases {
@@ -2897,4 +2904,147 @@ func TestMergeWorkbooks_ExtraWithoutWorksheet(t *testing.T) {
 	if got := f.GetSheetList(); !reflect.DeepEqual(got, mergeSheetNames[:1]) {
 		t.Fatalf("base sheets after rejected merge: got %v, want %v", got, mergeSheetNames[:1])
 	}
+}
+
+// ── export never goes out incomplete: roster capacity, truncated reads ───────
+
+func TestRosterCapacityError(t *testing.T) {
+	cases := []struct {
+		name    string
+		visible int
+		wantErr string
+	}{
+		{name: "no students", visible: 0},
+		{name: "one student", visible: 1},
+		{name: "exactly the template rows", visible: 30},
+		{name: "one over the template rows", visible: 31, wantErr: "El curso 10MO A tiene 31 estudiantes visibles; el máximo es 30"},
+		{name: "far over the template rows", visible: 45, wantErr: "El curso 10MO A tiene 45 estudiantes visibles; el máximo es 30"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := rosterCapacityError("10MO A", tc.visible)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected error %q, got nil", tc.wantErr)
+			}
+			if err.Error() != tc.wantErr {
+				t.Fatalf("error: got %q, want %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
+
+// fakeRows delivers one row and then ends the read: readErr nil is a complete
+// read, readErr non-nil is a result set cut after that row.
+type fakeRows struct {
+	row       []any
+	readErr   error
+	delivered bool
+}
+
+func (f *fakeRows) Close()                                       {}
+func (f *fakeRows) CommandTag() pgconn.CommandTag                { return pgconn.CommandTag{} }
+func (f *fakeRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
+func (f *fakeRows) Values() ([]any, error)                       { return f.row, nil }
+func (f *fakeRows) RawValues() [][]byte                          { return nil }
+func (f *fakeRows) Conn() *pgx.Conn                              { return nil }
+
+func (f *fakeRows) Next() bool {
+	if f.delivered {
+		return false
+	}
+	f.delivered = true
+	return true
+}
+
+func (f *fakeRows) Err() error {
+	if !f.delivered {
+		return nil
+	}
+	return f.readErr
+}
+
+func (f *fakeRows) Scan(dest ...any) error {
+	if len(dest) != len(f.row) {
+		return fmt.Errorf("fakeRows: Scan got %d dest, want %d", len(dest), len(f.row))
+	}
+	for i, d := range dest {
+		reflect.ValueOf(d).Elem().Set(reflect.ValueOf(f.row[i]))
+	}
+	return nil
+}
+
+func TestScanAbsenceRows(t *testing.T) {
+	day := time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC)
+	withdrawalDate := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	reason := "consulta médica"
+	row := []any{7, day, "F", "nota", true, &reason, &withdrawalDate, &withdrawalDate}
+
+	t.Run("a complete read returns the row", func(t *testing.T) {
+		records, err := scanAbsenceRows(&fakeRows{row: row})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(records) != 1 {
+			t.Fatalf("records: got %d, want 1", len(records))
+		}
+		rec := records[0]
+		if rec.enrollmentID != 7 || !rec.date.Equal(day) || rec.typ != "F" || rec.notes != "nota" || !rec.justified {
+			t.Fatalf("record: got %+v", rec)
+		}
+		if rec.justificationReason == nil || *rec.justificationReason != reason {
+			t.Fatalf("justification reason: got %v, want %q", rec.justificationReason, reason)
+		}
+		if rec.withdrawal == nil || !rec.withdrawal.date.Equal(withdrawalDate) || rec.withdrawal.lastVisibleDay == nil || !rec.withdrawal.lastVisibleDay.Equal(withdrawalDate) {
+			t.Fatalf("withdrawal: got %+v", rec.withdrawal)
+		}
+	})
+
+	t.Run("a read cut after the row fails and returns nothing", func(t *testing.T) {
+		readErr := errors.New("connection reset mid-result")
+		records, err := scanAbsenceRows(&fakeRows{row: row, readErr: readErr})
+		if !errors.Is(err, readErr) {
+			t.Fatalf("error: got %v, want %v", err, readErr)
+		}
+		if records != nil {
+			t.Fatalf("a truncated read must return no records, got %d", len(records))
+		}
+	})
+}
+
+func TestScanRosterRows(t *testing.T) {
+	withdrawalDate := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	row := []any{7, "ANA", &withdrawalDate, &withdrawalDate}
+
+	t.Run("a complete read returns the row", func(t *testing.T) {
+		roster, err := scanRosterRows(&fakeRows{row: row})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(roster) != 1 {
+			t.Fatalf("roster: got %d, want 1", len(roster))
+		}
+		if roster[0].enrollmentID != 7 || roster[0].studentName != "ANA" {
+			t.Fatalf("student: got %+v", roster[0])
+		}
+		if roster[0].withdrawal == nil || !roster[0].withdrawal.date.Equal(withdrawalDate) {
+			t.Fatalf("withdrawal: got %+v", roster[0].withdrawal)
+		}
+	})
+
+	t.Run("a read cut after the row fails and returns nothing", func(t *testing.T) {
+		readErr := errors.New("connection reset mid-result")
+		roster, err := scanRosterRows(&fakeRows{row: row, readErr: readErr})
+		if !errors.Is(err, readErr) {
+			t.Fatalf("error: got %v, want %v", err, readErr)
+		}
+		if roster != nil {
+			t.Fatalf("a truncated read must return no students, got %d", len(roster))
+		}
+	})
 }
