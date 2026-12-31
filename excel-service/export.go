@@ -281,9 +281,14 @@ func gradeDisplay(cd courseData) string {
 }
 
 // writeGradeAndShift writes the course's grade (C9) and shift (B9) values.
-func writeGradeAndShift(f *excelize.File, sheet string, cd courseData) {
-	f.SetCellValue(sheet, "C9", gradeDisplay(cd))
-	f.SetCellValue(sheet, "B9", strings.ToUpper(strings.TrimSpace(cd.shift)))
+func writeGradeAndShift(f *excelize.File, sheet string, cd courseData) error {
+	if err := f.SetCellValue(sheet, "C9", gradeDisplay(cd)); err != nil {
+		return err
+	}
+	if err := f.SetCellValue(sheet, "B9", strings.ToUpper(strings.TrimSpace(cd.shift))); err != nil {
+		return err
+	}
+	return nil
 }
 
 func businessDays(from, to time.Time) []time.Time {
@@ -302,7 +307,7 @@ func sanitizeFilename(s string) string {
 	return nonAlnum.ReplaceAllString(s, "_")
 }
 
-func copyFile(src, dst string) error {
+func copyFile(src, dst string) (err error) {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -312,7 +317,14 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer out.Close()
+	defer func() {
+		if cerr := out.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(dst)
+		}
+	}()
 	_, err = io.Copy(out, in)
 	return err
 }
@@ -916,7 +928,9 @@ func selectAndKeepSheet(f *excelize.File, sheetIndex int) (string, error) {
 		if name == base {
 			continue
 		}
-		f.DeleteSheet(name)
+		if err := f.DeleteSheet(name); err != nil {
+			return "", err
+		}
 	}
 	return base, nil
 }
@@ -1042,25 +1056,50 @@ func fillSheet(f *excelize.File, sheet string, cd courseData, rangeDays []time.T
 
 	templateBorder := dominantTemplateBorder(f, sheet, colMap)
 
-	styleF, _ := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFC7CE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
-	styleAT, _ := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFEB9C"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
-	styleJ, _ := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"C6EFCE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
-	styleP, _ := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"DDEBF7"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	styleF, err := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFC7CE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	if err != nil {
+		return err
+	}
+	styleAT, err := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFEB9C"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	if err != nil {
+		return err
+	}
+	styleJ, err := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"C6EFCE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	if err != nil {
+		return err
+	}
+	styleP, err := f.NewStyle(&excelize.Style{Border: templateBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"DDEBF7"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	if err != nil {
+		return err
+	}
 
 	noteBorder := appendDiagonalBorder(templateBorder)
-	styleFNote, _ := f.NewStyle(&excelize.Style{Border: noteBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFC7CE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
-	styleATNote, _ := f.NewStyle(&excelize.Style{Border: noteBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFEB9C"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
-	styleJNote, _ := f.NewStyle(&excelize.Style{Border: noteBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"C6EFCE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	styleFNote, err := f.NewStyle(&excelize.Style{Border: noteBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFC7CE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	if err != nil {
+		return err
+	}
+	styleATNote, err := f.NewStyle(&excelize.Style{Border: noteBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFEB9C"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	if err != nil {
+		return err
+	}
+	styleJNote, err := f.NewStyle(&excelize.Style{Border: noteBorder, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"C6EFCE"}}, Alignment: &excelize.Alignment{Horizontal: "center"}})
+	if err != nil {
+		return err
+	}
 
 	rows := buildRosterRows(cd.roster, cd.records)
 
 	if err := writeRoster(f, sheet, rows); err != nil {
 		return err
 	}
-	writeGradeAndShift(f, sheet, cd)
+	if err := writeGradeAndShift(f, sheet, cd); err != nil {
+		return err
+	}
 
 	if len(signers) > 0 {
-		writeSigners(f, sheet, signers)
+		if err := writeSigners(f, sheet, signers); err != nil {
+			return err
+		}
 	}
 
 	marked := map[[2]int]bool{}
@@ -1082,7 +1121,9 @@ func fillSheet(f *excelize.File, sheet string, cd courseData, rangeDays []time.T
 				displayType = "J"
 			}
 			cellRef, _ := excelize.CoordinatesToCellName(col, r.row)
-			f.SetCellValue(sheet, cellRef, displayType) // unconditional, same as today — R9
+			if err := f.SetCellValue(sheet, cellRef, displayType); err != nil { // unconditional, same as today — R9
+				return err
+			}
 
 			var parts []string
 			if reg.notes != "" {
@@ -1096,21 +1137,33 @@ func fillSheet(f *excelize.File, sheet string, cd courseData, rangeDays []time.T
 			switch displayType {
 			case "F":
 				if hasNote {
-					f.SetCellStyle(sheet, cellRef, cellRef, styleFNote)
+					if err := f.SetCellStyle(sheet, cellRef, cellRef, styleFNote); err != nil {
+						return err
+					}
 				} else {
-					f.SetCellStyle(sheet, cellRef, cellRef, styleF)
+					if err := f.SetCellStyle(sheet, cellRef, cellRef, styleF); err != nil {
+						return err
+					}
 				}
 			case "AT":
 				if hasNote {
-					f.SetCellStyle(sheet, cellRef, cellRef, styleATNote)
+					if err := f.SetCellStyle(sheet, cellRef, cellRef, styleATNote); err != nil {
+						return err
+					}
 				} else {
-					f.SetCellStyle(sheet, cellRef, cellRef, styleAT)
+					if err := f.SetCellStyle(sheet, cellRef, cellRef, styleAT); err != nil {
+						return err
+					}
 				}
 			case "J":
 				if hasNote {
-					f.SetCellStyle(sheet, cellRef, cellRef, styleJNote)
+					if err := f.SetCellStyle(sheet, cellRef, cellRef, styleJNote); err != nil {
+						return err
+					}
 				} else {
-					f.SetCellStyle(sheet, cellRef, cellRef, styleJ)
+					if err := f.SetCellStyle(sheet, cellRef, cellRef, styleJ); err != nil {
+						return err
+					}
 				}
 			}
 			marked[[2]int{r.row, col}] = true
@@ -1118,13 +1171,15 @@ func fillSheet(f *excelize.File, sheet string, cd courseData, rangeDays []time.T
 			if hasNote {
 				text := strings.Join(parts, "\n")
 				width, height := commentBoxSize(text)
-				f.AddComment(sheet, excelize.Comment{
+				if err := f.AddComment(sheet, excelize.Comment{
 					Cell:      cellRef,
 					Author:    "Sistema",
 					Width:     width,
 					Height:    height,
 					Paragraph: []excelize.RichTextRun{{Text: text}},
-				})
+				}); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -1147,12 +1202,18 @@ func fillSheet(f *excelize.File, sheet string, cd courseData, rangeDays []time.T
 			if r.student.withdrawal != nil && !r.student.withdrawal.visibleOn(businessDay) {
 				// El día ya no cuenta para el estudiante retirado: se borra la
 				// "A" que trae la plantilla para que no entre en los totales.
-				f.SetCellValue(sheet, cellRef, "")
+				if err := f.SetCellValue(sheet, cellRef, ""); err != nil {
+					return err
+				}
 				marked[[2]int{r.row, col}] = true
 				continue
 			}
-			f.SetCellValue(sheet, cellRef, "A")
-			f.SetCellStyle(sheet, cellRef, cellRef, styleP)
+			if err := f.SetCellValue(sheet, cellRef, "A"); err != nil {
+				return err
+			}
+			if err := f.SetCellStyle(sheet, cellRef, cellRef, styleP); err != nil {
+				return err
+			}
 			marked[[2]int{r.row, col}] = true
 		}
 	}
@@ -1205,7 +1266,7 @@ func labelToSignatureCol(label string) int {
 
 // writeSigners writes signer name (row 44) and label (row 45) to the template,
 // and also sets cell A7 to the tutor/inspector signer's display name.
-func writeSigners(f *excelize.File, sheet string, signers []Signer) {
+func writeSigners(f *excelize.File, sheet string, signers []Signer) error {
 	for _, s := range signers {
 		col := labelToSignatureCol(s.Label)
 		if col == 0 {
@@ -1213,16 +1274,23 @@ func writeSigners(f *excelize.File, sheet string, signers []Signer) {
 		}
 		nameRef, _ := excelize.CoordinatesToCellName(col, 44)
 		labelRef, _ := excelize.CoordinatesToCellName(col, 45)
-		f.SetCellValue(sheet, nameRef, signerDisplayName(s))
-		f.SetCellValue(sheet, labelRef, s.Label)
+		if err := f.SetCellValue(sheet, nameRef, signerDisplayName(s)); err != nil {
+			return err
+		}
+		if err := f.SetCellValue(sheet, labelRef, s.Label); err != nil {
+			return err
+		}
 
 		// A7 (under "INSPECTORA/DOCENTE TUTOR") reflects the docente tutor or
 		// either inspector variant — not the rector. Reuses the same `col`
 		// classification as the signature block so both stay in sync.
 		if col == colHomeroomTeacher || col == colFloorInspector || col == colGeneralInspector {
-			f.SetCellValue(sheet, "A7", signerDisplayName(s))
+			if err := f.SetCellValue(sheet, "A7", signerDisplayName(s)); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 // ── handler ───────────────────────────────────────────────────────────────────

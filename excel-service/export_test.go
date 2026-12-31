@@ -330,6 +330,130 @@ func TestSelectAndKeepSheet_OutOfRangeReturnsError(t *testing.T) {
 	}
 }
 
+// ── sheet writers return the excelize error instead of dropping it ───────────
+
+func TestSheetWriters_MissingSheetReturnsError(t *testing.T) {
+	f := buildSyntheticTrimesterWorkbook(t)
+	cd := courseData{name: "10MO A BS", shift: "Matutina"}
+	signers := []Signer{{Name: "Ana Perez", Label: "Rector"}}
+
+	if err := writeGradeAndShift(f, "NO EXISTE", cd); err == nil {
+		t.Errorf("writeGradeAndShift on a missing sheet: got nil, want an error")
+	}
+	if err := writeSigners(f, "NO EXISTE", signers); err == nil {
+		t.Errorf("writeSigners on a missing sheet: got nil, want an error")
+	}
+}
+
+// assertDirEmpty fails when dir holds any entry.
+func assertDirEmpty(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read output dir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("output dir: got %d entry/entries, want none", len(entries))
+	}
+}
+
+func TestCopyFile_RemovesDstOnError(t *testing.T) {
+	src := t.TempDir()
+	dst := filepath.Join(t.TempDir(), "temp_1_ts.xlsx")
+
+	if err := copyFile(src, dst); err == nil {
+		t.Fatalf("copyFile from a directory: got nil, want an error")
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatalf("dst after failed copyFile: stat err = %v, want not-exist (partial file left in OUTPUT_DIR)", err)
+	}
+}
+
+func TestSelectAndKeepSheet_DeleteSheetErrorIsReturned(t *testing.T) {
+	f := buildSyntheticTrimesterWorkbook(t)
+	f.GetSheetList() // loads f.WorkBook, nil until the workbook is read
+	f.WorkBook.Sheets.Sheet[1].Name = "2DO/TRIMESTRE"
+
+	if _, err := selectAndKeepSheet(f, 0); err == nil {
+		t.Fatalf("selectAndKeepSheet with an undeletable sheet: got nil, want an error")
+	}
+}
+
+func TestFillSheet_StyleLimitReturnsError(t *testing.T) {
+	sheet, dates, _ := probeTemplate(t, 1)
+	f, err := excelize.OpenFile("plantilla_asistencia.xlsx")
+	if err != nil {
+		t.Fatalf("open plantilla: %v", err)
+	}
+	defer f.Close()
+	if _, err := f.GetStyle(0); err != nil {
+		t.Fatalf("GetStyle: %v", err)
+	}
+	xf := f.Styles.CellXfs.Xf
+	for len(xf) < excelize.MaxCellStyles {
+		xf = append(xf, xf[0])
+	}
+	f.Styles.CellXfs.Xf = xf
+
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A", shift: "MAÑANA",
+		roster: []rosterStudent{{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)}},
+	}
+	if err := fillSheet(f, sheet, cd, dates, nil); err == nil {
+		t.Fatalf("fillSheet with the cell style limit reached: got nil, want an error")
+	}
+}
+
+func TestProcessCourse_TwoNotesOnOneCellReturnsError(t *testing.T) {
+	sheet, dates, _ := probeTemplate(t, 1)
+	date := dates[0]
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A", shift: "MAÑANA",
+		roster: []rosterStudent{{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)}},
+		records: []absenceRecord{
+			{enrollmentID: 1, date: date, typ: "F", notes: "primera"},
+			{enrollmentID: 1, date: date, typ: "F", notes: "segunda"},
+		},
+	}
+
+	outputDir := t.TempDir()
+	p, err := processCourse("plantilla_asistencia.xlsx", outputDir, "dup", cd, sheet, 0, []time.Time{date}, nil)
+	if err == nil {
+		t.Fatalf("processCourse with two notes on one cell: got %q, want an error", p)
+	}
+	assertDirEmpty(t, outputDir)
+}
+
+func TestProcessCourseSheets_DeleteSheetErrorIsReturned(t *testing.T) {
+	names := templateSheetNames(t)
+	days, _ := probeSheet(t, names[0], 1)
+
+	renamed := filepath.Join(t.TempDir(), "plantilla_renombrada.xlsx")
+	f, err := excelize.OpenFile("plantilla_asistencia.xlsx")
+	if err != nil {
+		t.Fatalf("open plantilla: %v", err)
+	}
+	f.GetSheetList() // loads f.WorkBook, nil until the workbook is read
+	f.WorkBook.Sheets.Sheet[1].Name = "2DO/TRIMESTRE"
+	if err := f.SaveAs(renamed); err != nil {
+		f.Close()
+		t.Fatalf("SaveAs renamed template: %v", err)
+	}
+	f.Close()
+
+	cd := courseData{
+		id: 1, name: "TEST COURSE", fullName: "PRIMERO BS", section: "A", shift: "MAÑANA",
+		roster: []rosterStudent{{enrollmentID: 1, studentName: "ALUMNO UNO", rosterNumber: intPtr(1)}},
+	}
+	outputDir := t.TempDir()
+	sheets := []courseSheet{{index: 0, cd: cd, days: days}}
+	p, err := processCourseSheets(renamed, outputDir, "t", "full_year", 1, sheets, nil)
+	if err == nil {
+		t.Fatalf("processCourseSheets with an undeletable sheet: got %q, want an error", p)
+	}
+	assertDirEmpty(t, outputDir)
+}
+
 // ── T5 — dedupeCommentShapeIDs in isolation (R4) ─────────────────────────────
 
 func TestDedupeCommentShapeIDs_Unit(t *testing.T) {
