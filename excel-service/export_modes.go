@@ -291,7 +291,11 @@ func processCourseSheets(templatePath, outputDir, ts, modeTag string, courseID i
 	}
 	for i, name := range sheetList {
 		if !keep[i] {
-			f.DeleteSheet(name)
+			if err := f.DeleteSheet(name); err != nil {
+				f.Close()
+				os.Remove(tempPath)
+				return "", err
+			}
 		}
 	}
 	// full_year/custom files open on their first kept sheet.
