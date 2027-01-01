@@ -47,12 +47,27 @@ their first use.
   behavior, named after the behavior it checks. No `*.spec.ts`.
 - **Test framework:** Node's built-in `node:test` runner — no third-party
   framework and no dependency. `package.json` has no `test` script: run the
-  suite with `timeout 580 bash tests/run.sh` from `backend/`. It compiles the listed
-  files to `/tmp/test-build` with `tsc` and runs the compiled `.js` with
-  `node --test --test-concurrency=1`. It has no per-file flag, so a new test
-  file must be added to both lists in `tests/run.sh`. Exception:
-  `tests/institutions-stats.test.ts` runs separately via
-  `tests/run-institutions.sh`.
+  whole suite with `node tests/fast-suite.js` from `backend/` (about 2.5
+  minutes). It is part of the `verify_command` of `.aerie/config.json`, after
+  `tsc --noEmit`, so `aerie verify` runs the whole suite.
+- **How the suite runs:** `tests/fast-suite.js` compiles `src/app.ts` and every
+  `tests/*.test.ts` to a temporary directory and runs them on throwaway
+  databases, never on the development one. It uses `pg` and the server of
+  `DATABASE_URL`, and refuses to run when the host `pg` connects to is not
+  local. It builds a template database from `postgres/schema.sql`, the numbered
+  migrations in order (the `_supabase` variant when there is one) and
+  `tests/seed.sql` (fictitious data only; never `postgres/init.sql`), makes 4
+  copies with `synchronous_commit=off` and spreads the files over them. The
+  files that share `uploads/` run one after another on one copy, and
+  `roster-import-size-limit.test.ts` runs alone at the end, because it asserts
+  how long a refusal takes. It drops its databases when it ends, also when a
+  file fails. A file that reports no test counts as failed.
+- **New test files:** `tests/*.test.ts` is picked up without any list; files in
+  `tests/fixtures/` are not part of the suite. A new test that writes to
+  `uploads/` goes in `UPLOADS_SHARED` in `tests/fast-suite.js`.
+- **Targeted runs:** `bash tests/run-files.sh <test file> [...]` compiles
+  `src/app.ts` and the given files, and runs them against the database of
+  `DATABASE_URL`, not a throwaway one.
 - **Fixture/isolation convention:** shared helpers live in `tests/helpers/`
   (`test-app.ts`, `test-users.ts`, `test-templates.ts`,
   `test-template-actions.ts`). Tests are integration-style: they boot the

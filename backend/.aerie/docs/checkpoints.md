@@ -26,7 +26,7 @@
 
 - [ ] Tests exist for the code that changed.
 - [ ] Tests exercise real behavior, not mocks of the thing under test.
-- [ ] `pnpm run build` returns green and the automated suite (`bash tests/run.sh`) is green — see `docs/verification.md`. `.harness.json`'s `verify_command` stays empty by design, so the suite has to be run explicitly.
+- [ ] `pnpm run build` returns green and `aerie verify` is green: the `verify_command` of `.aerie/config.json` runs `tsc --noEmit` and the whole suite (`node tests/fast-suite.js`).
 
 ## C5 — The session closed successfully
 
