@@ -2,7 +2,7 @@ import { AppDataSource } from '../data-source';
 import { getSlotMinutes, blockerSql, activeYearSql, callerAgendaSql, otherInspectorSql } from './citation-slot';
 import { visibleRecordSql } from './enrollment-withdrawal';
 import { assertEnrollmentInScope } from './enrollment-scope';
-import { attachmentUrl, CITATION_NOTICES_SQL } from './citation.service';
+import { attachmentUrl, CITATION_NOTICES_SQL, CITATION_RESCHEDULED_FROM_SQL, CITATION_RESCHEDULED_TO_SQL } from './citation.service';
 import type { CitationNoticeItem } from './citation.service';
 import type { CitationAgendaQuery } from '../schemas/citation.schema';
 
@@ -37,6 +37,8 @@ export interface AgendaCitation {
   closedAt: Date | null;
   closedByUserId: number | null;
   notices: CitationNoticeItem[];
+  rescheduledFrom: { id: number; date: string; time: string } | null;
+  rescheduledTo: { id: number; date: string; time: string } | null;
   blocks: boolean;
 }
 
@@ -90,6 +92,8 @@ async function findCitations(
                WHERE att.citation_id = c.id
             ), '[]') AS "attachments",
             ${CITATION_NOTICES_SQL} AS "notices",
+            ${CITATION_RESCHEDULED_FROM_SQL} AS "rescheduledFrom",
+            ${CITATION_RESCHEDULED_TO_SQL} AS "rescheduledTo",
             COALESCE(${blockerSql('c')} AND ${callerAgendaSql({
               courseIdsParam: courseIds !== null ? scopeParam : null,
               callerIdParam: courseIds === null && callerId !== null ? scopeParam : null,

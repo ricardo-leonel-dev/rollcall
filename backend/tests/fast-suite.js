@@ -20,11 +20,12 @@ const COPIES = 4;
 // it created when the database of DATABASE_URL is dropped under it.
 const ADMIN_DATABASE = 'postgres';
 
-// These seven count and delete the same files under uploads/, so they run one
+// These eight count and delete the same files under uploads/, so they run one
 // after another on a single database instead of side by side.
 const UPLOADS_SHARED = [
   'academic-catalog-request-validation.test.ts',
   'attendance-request-validation.test.ts',
+  'citation-reschedule.test.ts',
   'mutation-checks-under-lock.test.ts',
   'upload-limit-errors.test.ts',
   'user-domain-events.test.ts',

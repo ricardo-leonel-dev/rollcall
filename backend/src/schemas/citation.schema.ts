@@ -74,6 +74,14 @@ export const citationUpdate = z.object(
   { error: BODY_NOT_OBJECT },
 );
 
+export const citationReschedule = z.object(
+  {
+    date: citationCreate.shape.date,
+    time: citationCreate.shape.time,
+  },
+  { error: BODY_NOT_OBJECT },
+);
+
 const AGENDA_ORDER_INVALID = 'date_from debe ser anterior o igual a date_to';
 const AGENDA_SPAN_INVALID = 'El rango de consulta no puede superar 31 días';
 
@@ -116,4 +124,5 @@ export type CitationSettingsUpdate = z.infer<typeof citationSettingsUpdate>;
 export type CitationAgendaQuery = z.infer<typeof citationAgendaQuery>;
 export type CitationCreate = z.infer<typeof citationCreate>;
 export type CitationUpdate = z.infer<typeof citationUpdate>;
+export type CitationReschedule = z.infer<typeof citationReschedule>;
 export type ManualOutcome = z.infer<typeof citationOutcomeBody>['outcome'];
