@@ -1,116 +1,63 @@
-# Code Conventions
+# Conventions
 
-> Extreme homogeneity. Agents predict better when the codebase looks like
-> itself throughout.
+## Language and style
 
-## Language/Style
-
-- **Language & version:** TypeScript, `strict: true`, target `ES2022`,
-  `module: commonjs`, `experimentalDecorators` + `emitDecoratorMetadata`
-  enabled (required by TypeORM). Node 22.
-- **Formatter/linter:** none configured (no ESLint/Prettier config or
-  dependency in this project as of this writing). No automated format
-  check — match the surrounding file's style by hand (2-space indent,
-  single quotes). If a linter/formatter is added later, update this section
-  and `docs/verification.md` with the exact command.
-- **Line length / formatting rules:** no enforced limit; controllers often
-  align route tables in columns for scanability (see `student.controller.ts`)
-  — keep that alignment when adding a route to an existing table.
+- TypeScript on Node 22: `strict`, target `ES2022`, `module: commonjs`, `experimentalDecorators` and
+  `emitDecoratorMetadata`.
+- No formatter or linter: match the surrounding file by hand, with 2-space indent and single quotes.
+- No line length limit. Keep the aligned columns of a route table when adding a route to it.
+- Names, comments and tests are in English, SQL migrations included.
+- Every message a user can see is in Spanish. Technical details (an unexpected error, the raw answer of an AI service)
+  go to the log, never to the user.
 
 ## Names
 
 | Construct | Convention | Example |
 |---|---|---|
-| Entity class/file | `PascalCase.ts`, singular, matches DB table via `@Entity('table_name')` | `Student.ts` → `@Entity('students')` |
-| Entity column | DB is `snake_case` via `@Column({ name: '...' })`, TS property is `camelCase` | `@Column({ name: 'id_number' })` → `idNumber` |
-| Controller file | `kebab-case.controller.ts`, default-exports an Express `Router` | `student.controller.ts` (exception: `controllers/bull-board.ts` — no `.controller` suffix, exports named functions + `serverAdapter`, not a default `Router`, because it wires up the Bull Board dashboard rather than a resource) |
-| Service file | `kebab-case.service.ts`, exports plain `async function`s (no class) | `student.service.ts` |
-| Middleware file | `kebab-case.middleware.ts`, exports named function(s) | `institution.middleware.ts` |
-| Queue/Worker pair | `<domain>.queue.ts` defines `Queue` + job data type; `<domain>.worker.ts` defines the matching `Worker` | `voice-absence.queue.ts` / `voice-absence.worker.ts` |
-| Permission resource const | Single-letter `const R = '<resource>'` at the top of a controller, reused in every `requirePermission(R, action)` call — used in 12/20 controllers, typically ones with 2+ checks against the same resource | `const R = 'students'` |
-| Thrown HTTP error | `Object.assign(new Error('<message>'), { status: <code> })` | `throw Object.assign(new Error('Estudiante no encontrado'), { status: 404 })` |
-| Schema file | `src/schemas/<resource>.schema.ts`, exports the zod schemas and the types inferred from them | `withdrawal-reason.schema.ts` → `withdrawalReasonCreate`, `WithdrawalReasonCreate` |
+| Entity class and file | `PascalCase.ts`, singular, `@Entity('table_name')` | `Student.ts` -> `@Entity('students')` |
+| Entity column | `snake_case` in the database, `camelCase` property | `@Column({ name: 'id_number' })` -> `idNumber` |
+| Controller file | `kebab-case.controller.ts`, default-exports a `Router` | `student.controller.ts` (exception: `bull-board.ts`) |
+| Service file | `kebab-case.service.ts`, exports `async function`s | `student.service.ts` |
+| Middleware file | `kebab-case.middleware.ts`, exports named functions | `institution.middleware.ts` |
+| Queue and worker | `<domain>.queue.ts` (`Queue` and job data type), `<domain>.worker.ts` | `voice-absence.queue.ts` |
+| Permission resource | `const R = '<resource>'` at the top of the controller, used in every `requirePermission(R, action)` | `const R = 'students'` |
+| Schema file | `src/schemas/<resource>.schema.ts`, exports the schemas and their inferred types | `withdrawalReasonCreate`, `WithdrawalReasonCreate` |
 
-## File Structure
+- A module shared by several services, or a value several schemas use, is `kebab-case.ts` with no suffix:
+  `roster-number.ts`, `password-policy.ts`.
 
-No license header or file-level docstring convention. Controllers follow a
-fixed shape: imports, `const router = Router()`, optional `const R = '...'`,
-`router.use(requireInstitution)` if the resource is institution-scoped, one
-route per permission-checked line, `export default router`. Services are a
-flat list of exported functions in rough CRUD order
-(`findAll`/`findById`/`create`/`update`/`remove`), private helpers above
-their first use.
+## File structure
 
-## Tests
+- No license header and no file docstring.
+- Controller: imports, `const router = Router()`, optional `const R`, `router.use(requireInstitution)` when the whole
+  resource is institution-scoped, one route per permission, `export default router`.
+- When only some routes need an institution, `requireInstitution` goes on each of them, before the permission check.
+- Service: exported functions in CRUD order (`findAll`, `findById`, `create`, `update`, `remove`), private helpers
+  above their first use.
 
-- **Test file location/naming:** `tests/<behavior>.test.ts` — one file per
-  behavior, named after the behavior it checks. No `*.spec.ts`.
-- **Test framework:** Node's built-in `node:test` runner — no third-party
-  framework and no dependency. `package.json` has no `test` script: run the
-  whole suite with `node tests/fast-suite.js` from `backend/` (about 2.5
-  minutes). It is part of the `verify_command` of `.aerie/config.json`, after
-  `tsc --noEmit`, so `aerie verify` runs the whole suite.
-- **How the suite runs:** `tests/fast-suite.js` compiles `src/app.ts` and every
-  `tests/*.test.ts` to a temporary directory and runs them on throwaway
-  databases, never on the development one. It uses `pg` and the server of
-  `DATABASE_URL`, and refuses to run when the host `pg` connects to is not
-  local. It builds a template database from `postgres/schema.sql`, the numbered
-  migrations in order (the `_supabase` variant when there is one) and
-  `tests/seed.sql` (fictitious data only; never `postgres/init.sql`), makes 4
-  copies with `synchronous_commit=off` and spreads the files over them. The
-  files that share `uploads/` run one after another on one copy, and
-  `roster-import-size-limit.test.ts` runs alone at the end, because it asserts
-  how long a refusal takes. It drops its databases when it ends, also when a
-  file fails. A file that reports no test counts as failed.
-- **New test files:** `tests/*.test.ts` is picked up without any list; files in
-  `tests/fixtures/` are not part of the suite. A new test that writes to
-  `uploads/` goes in `UPLOADS_SHARED` in `tests/fast-suite.js`.
-- **Targeted runs:** `bash tests/run-files.sh <test file> [...]` compiles
-  `src/app.ts` and the given files, and runs them against the database of
-  `DATABASE_URL`, not a throwaway one.
-- **Fixture/isolation convention:** shared helpers live in `tests/helpers/`
-  (`test-app.ts`, `test-users.ts`, `test-templates.ts`,
-  `test-template-actions.ts`). Tests are integration-style: they boot the
-  **real** Express app and the **real** `AppDataSource` against the
-  **real** Postgres (`DATABASE_URL`/`DB_SCHEMA` from `.env`);
-  `AppDataSource` is never mocked and each test cleans up its own rows.
+## Errors and logs
 
-## Error Handling
+- A client-facing failure is thrown as
+  `throw Object.assign(new Error('Estudiante no encontrado'), { status: 404 })`.
+- A file that throws many of them may wrap it in small helpers (`notFound(message)`, `conflict(message)`).
+- Give a `status` to every expected failure: an `Error` without one is a 500.
+- Log with `logger`, never `console`: `logger.error({ err }, '[area] message')`, with the data in the object and the
+  area in brackets.
+- A new secret field is added to `SENSITIVE_KEYS` of `src/logger.ts`.
 
-- Services **throw**, they never call `res.*` themselves — a service
-  function that needs to signal a client-facing failure does
-  `throw Object.assign(new Error('<message>'), { status: <code> })`.
-- `middleware/error.middleware.ts` is the only place that turns an error
-  into an HTTP response. It already recognizes raw Postgres errors by
-  message (`duplicate key`/`unique` → 409 "Registro duplicado",
-  `violates foreign key` → 409 "Referencia inválida") — don't catch and
-  re-wrap those in a service, let them propagate unchanged.
-- An `Error` with no `status` becomes a 500 with the raw `err.message` — so
-  don't put sensitive internals in a plain `throw new Error(...)` message
-  destined for an unexpected-error path; give it a `status` if it's an
-  expected, user-facing condition.
+## Request validation
 
-## Request Validation
-
-Every new endpoint validates its request with zod before the handler runs.
-`validate(schemas)` (`middleware/validate.middleware.ts`) parses the parts it is
-given, in the fixed order `params`, `query`, `body`, and writes the parsed output back
-onto the request; a part it is not given is left untouched.
-
+- Every new endpoint validates its request with zod before the handler, with
+  `validate({ params, query, body })` (`middleware/validate.middleware.ts`). It parses the parts it is given in that
+  order, writes the parsed output back onto the request and leaves the others untouched.
 - Declare it on the route, after the permission check:
   `router.post('/', requirePermission(R, 'create'), validate({ body: reasonCreate }), handler)`.
-- The schemas live in `src/schemas/<resource>.schema.ts` and export the types inferred
-  from them (`z.infer`); the service takes those types, and the handler casts
-  `req.body` to them. The service keeps no copy of the rules.
-- Every field sets its own Spanish message with `{ error: '...' }` — no zod default
-  (English) message reaches a user. The root object of a body schema uses
-  `BODY_NOT_OBJECT` (`'El cuerpo de la solicitud debe ser un objeto JSON'`).
-  Shared builders live in `src/schemas/common.schema.ts`.
-- Unknown keys are stripped; transforms (`.trim()`, `z.coerce`) are applied to
-  what the handler reads.
-
-A request that fails validation answers 400 with `{ error, issues }`, built by
-`errorMiddleware` (the middleware itself never touches `res`):
+- The service takes the inferred types (`z.infer`) and keeps no copy of the rules; the handler casts the parsed part
+  to them.
+- Every field sets its own Spanish message with `{ error: '...' }`: no English zod default reaches a user. The root of
+  a body schema uses `BODY_NOT_OBJECT`. Shared builders live in `src/schemas/common.schema.ts`.
+- Unknown keys are stripped, and transforms (`.trim()`, `z.coerce`) apply to what the handler reads.
+- A failed validation answers 400 with `{ error, issues }`:
 
 ```json
 {
@@ -122,138 +69,105 @@ A request that fails validation answers 400 with `{ error, issues }`, built by
 }
 ```
 
-- `error` is the first issue's message — the string every frontend screen shows
-  (`err.error.error`).
-- `issues` lists every failure: `location` is `params`, `query` or
-  `body`, `path` is the zod path joined with `.` (`''` when the whole
-  part is wrong).
-- A 400 thrown by a service still answers `{ error }` only; it gains `issues` when
-  its controller migrates.
+- `error` is the first issue's message, the text the frontend shows. `issues` has every failure: `location` is
+  `params`, `query` or `body`; `path` is the zod path joined with `.`, `''` for the whole part.
+- Only a failed request validation answers `issues`; any other 400 carries its message in `error`, without `issues`.
+- Uploads use `createUpload` with its limits and, when the file is required, `requireFile` or `requireFiles`. `params`
+  are validated before the upload, `body` after it.
 
-## Transactions and Locking
+## SQL
 
-- A mutation that reads a row before changing it locks that row inside the
-  transaction (`em.findOne(..., { lock: { mode: 'pessimistic_write' } })`)
-  and works on the locked copy, not on one read before the transaction.
-- Every check that depends on state another request can change (the
-  enrollment being withdrawn, the record's status, guardian conflicts,
-  ownership) runs **inside the transaction, after the lock, through `em`**
-  — e.g. `assertEnrollmentNotWithdrawn(id, em)`. A check run before the lock
-  can pass and then be invalidated before the write lands.
-- Don't keep checks outside the transaction "so a rejected operation leaves
-  no trace": throwing inside the transaction rolls everything back,
-  including the `domain_events` row. Only pure input validation (missing or
-  malformed fields) belongs before the transaction.
-- The withdrawal check serializes with a withdrawal **only through the
-  `enrollments` row lock**. A withdrawal just inserts into
-  `student_withdrawals`; its foreign key to `enrollments` takes `FOR KEY
-  SHARE` on the enrollment row, which conflicts only with `FOR UPDATE` (not
-  with `FOR SHARE` nor `FOR NO KEY UPDATE`). Locking the record being
-  changed (the citation, the absence, the justification) is not enough: the
-  withdrawal never touches it, so it can commit between the check and the
-  write.
-- `assertEnrollmentNotWithdrawn(enrollmentId, em)` takes that lock itself
-  (`SELECT 1 FROM enrollments WHERE id = $1 FOR UPDATE`) before reading
-  `student_withdrawals`, and `em` is required. Every mutation of an
-  enrollment's data calls it inside the same transaction as its write —
-  creations and attachment uploads included. A withdrawal started after the
-  check waits until that transaction ends; one committed before it is seen.
-- **Lock order: the enrollment first, then its records** (absences,
-  citations, justifications, their links and attachments). A mutation of a
-  record uses
-  `lockRecordOfEnrollment(em, Entity, where, checkScope)`: it reads the record
-  without a lock to learn its `enrollmentId` (it never changes), runs the
-  caller's course-scope check on it (a 404 comes before the 409 of a
-  withdrawn enrollment, and no lock is taken on an enrollment outside the
-  caller's courses), runs the withdrawal
-  check (which locks the enrollment), then locks the record and reads it
-  again — `null` (a 404) when it is gone by then. Locking the record first
-  and the enrollment second deadlocks against a concurrent enrollment
-  delete. The absence edit (`absence.service` `update()`) keeps its
-  optimistic conditioned write instead of the record lock, but reads the
-  absence again after the withdrawal check, so it follows the same order.
-- **Deleting an enrollment never deletes its records.** An enrollment is
-  deleted only while it is empty: no absence or tardy, justification or
-  citation not deleted, and no withdrawal (active or reverted); otherwise
-  the delete answers 409 and the user withdraws the student instead. The
-  check runs under the enrollment lock, and every record creation locks its
-  enrollment first through `lockEnrollmentForNewRecord(id, em)`, which also
-  rejects (404) an enrollment deleted meanwhile — so a record and the delete
-  of its enrollment never both land. The student delete goes through
-  `removeEmptyEnrollmentsOf(em, ...)`: it locks all its live enrollments with
-  **one** `SELECT ... ORDER BY id FOR UPDATE` (several enrollments are always
-  locked in id order, so two deletes sharing enrollments wait instead of
-  deadlocking), rejects the whole delete when any has records, and records
-  one `EnrollmentDeleted` per enrollment. The course and academic-year
-  deletes never touch their enrollments: an enrollment is related data of
-  them, so their delete is refused (409) and the enrollments stay live.
-- **Full lock order: owner -> enrollment -> records.** The owners of an
-  enrollment are its academic year, course and student. The student delete
-  locks its own row `FOR UPDATE` first (inside `removeEmptyEnrollmentsOf`,
-  which answers the owner's 404 when it is gone meanwhile) and only then its
-  enrollments. The course and academic-year deletes lock their own row
-  `FOR UPDATE` and refuse the delete (409) when a live enrollment, a
-  course-year link, a course assignment or a touched quarter points at them;
-  the academic year also locks its live quarters before that check. Every
-  writer of those rows locks the owner (or the quarter) `FOR SHARE` first,
-  so the answer cannot go stale between the check and the delete.
-  `enrollment.service` `create()` locks the owners `FOR SHARE`
-  inside its transaction, always in the order academic year, course,
-  student, and answers the same 404 the owner check gives ('Año lectivo
-  no encontrado', 'Curso no encontrado', 'Estudiante no encontrado') when
-  one is deleted;
-  a delete of the owner started after that waits for the new enrollment and
-  then refuses the delete (the enrollment is related data). `FOR SHARE` keeps
-  concurrent creations from waiting on each other while still blocking the
-  delete.
-  The roster import (`import.service` `importRoster()`, one transaction per
-  sheet of the workbook) follows the same rule: it locks the active academic
-  year `FOR SHARE` at the start of each sheet, each sheet's existing course
-  `FOR SHARE` before that sheet's rows, and each matched student `FOR SHARE`
-  before writing it or its enrollment; a deleted year or course fails the
-  sheet that finds it gone, a deleted student fails only its row. A sheet
-  that fails is rolled back with its events and reported in `errors`, and
-  the sheets already committed stay; the report only counts the work that
-  was committed. The rule every enrollment writer must keep: lock the
-  enrollment's owners before writing any enrollment of that owner. An
-  enrollment `INSERT` also takes `KEY SHARE` on its owners through the
-  foreign keys, so a transaction that holds enrollment rows and then
-  inserts another one without having locked that owner first can deadlock
-  with the student delete (which holds the student and waits for its
-  enrollments).
-- A withdrawal (`student-withdrawal.service` `withdraw()`) locks its
-  enrollment `FOR UPDATE` inside its transaction, answers 404 'Matrícula
-  no encontrada' when it is deleted by then, and looks up the active
-  withdrawal under that lock (409); the partial unique index on active withdrawals
-  stays as the backstop. Without the lock its insert would wait for a
-  concurrent enrollment delete through the foreign key and then land on the
-  soft-deleted row.
-- **The slot lock of the citations.** Two citations that compete for one
-  slot can belong to different enrollments, users and guardians — and, through
-  a third inspector assigned to both courses, to callers with no course in
-  common — so no row lock covers them. `assertSlotFree`
-  (`src/services/citation-slot.ts`) takes
-  `pg_advisory_xact_lock(<institution>, <date> - DATE '2000-01-01')` **before**
-  its lookups, inside the caller's transaction: in READ COMMITTED the request
-  that waited sees the citation the winner committed. One lock per institution
-  and date covers the guardian, the caller's agenda and the other inspectors',
-  because every check compares citations of one institution and one date. It
-  is taken after the enrollment and citation locks and nothing is locked after
-  it, so it cannot deadlock with withdrawals or deletes; a move locks only the
-  new date, and a transaction that ever needs two dates takes them in ascending
-  order. It is transaction-scoped, so it is released on commit or rollback and
-  works with a transaction pooler. No other code uses advisory locks: a future
-  use must choose keys that do not collide.
-- The domain event is written with `recordEvents(em, ...)` on the same
-  transaction as the mutation. Reference implementations: `citation.service`
-  `update()`/`close()`/`remove()`, `absence.service` `createRange()`/`remove()`
-  and `enrollment.service` `update()`/`remove()`.
+- Values travel as parameters (`$1`). Only constants and the shared SQL fragments are interpolated.
+- A raw query returns a date column as text (`date::text` or `to_char`).
+
+## Schema changes
+
+- `synchronize` is off: the schema changes only through SQL files in `../postgres/`.
+- Order: the SQL file, then the entity, then the entity in the `entities` list of `data-source.ts`.
+- The SQL starts with `SET search_path TO attendance, public;`, runs in a transaction and can be applied twice with
+  the same result.
+- A migration is applied by hand before the code that needs it is deployed, and the running backend and excel-service
+  keep working with it. A column or table is dropped only once no deployed code uses it. A change that breaks the running
+  version, such as a rename, is applied with both stopped.
+
+## Transactions and locking
+
+### Events
+
+- `recordEvents(em, ...)` writes the domain event in the transaction of its mutation. Examples: `citation.service`
+  `update()`, `close()` and `remove()`; `absence.service` `createRange()` and `remove()`; `enrollment.service`
+  `update()` and `remove()`.
+- An edit that changes nothing records no event.
+- An event with no mutation of its own (a login, an export, the summary of an import) is written on
+  `AppDataSource.manager`, once the work is done.
+
+### Lock order
+
+- A mutation locks the row it changes inside its transaction and works on the locked copy. Every check on state another
+  request can change runs inside the transaction, after the lock, through `em`.
+- Only input validation runs before the transaction. Throwing inside it rolls everything back, the event included.
+- Full order: owners, then enrollment, then its records (absences, citations, justifications, their links and
+  attachments).
+- The owners of an enrollment are locked in this order: academic year, course, student.
+- Several enrollments are locked with one `SELECT ... ORDER BY id FOR UPDATE`.
+- An absence delete locks the linked justifications after the absence, in id order.
+- A change of a user's courses locks the user, then the academic year, then the courses in id order.
+
+### Enrollment and records
+
+- Every mutation of an enrollment's data, creations and attachment uploads included, calls
+  `assertEnrollmentNotWithdrawn` in the transaction of its write.
+- Only `FOR UPDATE` on the `enrollments` row keeps a withdrawal out: `FOR SHARE`, `FOR NO KEY UPDATE` and the lock of
+  the record do not. `assertEnrollmentNotWithdrawn(enrollmentId, em)` takes that lock and then reads
+  `student_withdrawals`; `em` is required.
+- A new record calls `lockEnrollmentForNewRecord(id, em)` first: it locks the enrollment and rejects a deleted one
+  (404) or a withdrawn one (409).
+- A change of a record uses `lockRecordOfEnrollment(em, Entity, where, checkScope)`: it reads the record without a
+  lock for its `enrollmentId`, checks the course scope (404), checks the withdrawal under the enrollment lock (409),
+  then locks the record and reads it again (`null` is a 404).
+- An attachment upload or delete locks the enrollment first, with `assertEnrollmentNotWithdrawn`.
+- `student-withdrawal.service` `withdraw()` locks the enrollment `FOR UPDATE`, answers 404 when it is deleted, and
+  looks up the active withdrawal under that lock (409). The partial unique index is the backstop.
+
+### Deletes
+
+- An enrollment is deleted only while it is empty: no live absence, tardy, justification or citation, and no
+  withdrawal, active or reverted. Otherwise 409. The check runs under the enrollment lock.
+- The student delete uses `removeEmptyEnrollmentsOf(em, ...)`: it locks the student `FOR UPDATE` (404 when gone), then
+  all its live enrollments; it rejects the whole delete when any has records, and records one `EnrollmentDeleted` per
+  enrollment.
+- The course and academic-year deletes never touch enrollments. They lock their own row `FOR UPDATE` and answer 409
+  when a live enrollment, a course-year link, a course assignment or a touched quarter points at it. The academic year
+  also locks its live quarters before that check.
+
+### Owners
+
+- Every enrollment writer locks the owners `FOR SHARE` before it writes any enrollment of them, and answers the
+  owner's 404 when one is deleted.
+- A new course-year link or a change of a user's courses locks its owners `FOR SHARE` before its checks. Every writer of
+  a quarter locks the academic year `FOR UPDATE` before its checks.
+- The roster import (`import.service` `importRoster()`) runs one transaction per sheet. It locks the active academic
+  year `FOR SHARE` at the start, the existing course `FOR SHARE` before the rows, and each matched student `FOR UPDATE`
+  before writing it or its enrollment.
+- In the roster import, a deleted year or course fails its sheet; a deleted student fails only its row. A failed sheet
+  rolls back with its events and goes to `errors`; the committed sheets stay, and the report counts only committed
+  work.
+- The creation of non-school days locks the institution's live quarters `FOR SHARE` in id order before it reads the
+  school period.
+
+### The citation slot
+
+- `assertSlotFree(em, slot)` (`src/services/citation-slot.ts`) takes
+  `pg_advisory_xact_lock(<institution>, <date> - DATE '2000-01-01')` before its lookups, inside the caller's
+  transaction.
+- It is taken after the enrollment and citation locks, and nothing is locked after it.
+- A move locks only the new date; a transaction that needs two dates takes them in ascending order.
+- It is the only advisory lock: a new one must use keys that do not collide with it.
 
 ## Comments
 
-By default, comments are **not** written. They are only allowed when they
-explain a non-obvious *why* (a documented workaround, a subtle invariant).
-Well-named identifiers should do the rest. This codebase already follows
-that — see the `search_path` rationale in `data-source.ts` and the
-institution/course-scoping rationale in `institution.middleware.ts` as the
-bar for when a comment earns its place.
+- No comments by default: only for a non-obvious why, such as a workaround or a subtle invariant.
+
+## Tests
+
+- See testing.md.
