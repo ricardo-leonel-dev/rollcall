@@ -1,146 +1,120 @@
-# Architecture — What does "doing a good job" mean here?
+# Architecture
 
-> This document defines the quality bar for this project. The reviewer agent
-> evaluates code against this file. If it's not here, it's not a requirement.
+Multi-tenant REST API for school attendance: Express 5, TypeORM 0.3 on Postgres, BullMQ on Redis, Node 22.
 
-## Principles
+## Parts
 
-1. **Layers.** `src/` has four layers plus one cross-cutting concern:
-   - `routes/index.ts` — the mount point for every resource router. Applies
-     `authMiddleware` (JWT) then `institutionMiddleware` (resolves
-     `req.institutionId` / `req.courseIds`) to every route except `/auth` and
-     `/health`, then mounts each domain router under `/api/<resource>`. One
-     documented exception: the Bull Board queue dashboard
-     (`GET /api/admin/queues`, `POST /api/admin/queues-session`) is mounted
-     directly in `app.ts`, not through this file — it uses its own cookie/JWT
-     auth (`bullBoardCookieAuth` in `controllers/bull-board.ts`) instead of
-     the standard `authMiddleware` + `institutionMiddleware` pair, since it's
-     a superadmin-only dashboard, not a tenant-scoped resource.
-   - `controllers/*.controller.ts` — thin Express `Router`s. Each route
-     handler is a one-liner: check permission
-     (`requirePermission(resource, action)`), call the matching `services/`
-     function, send the result. No business logic here. Platform-level
-     writes that no role may be granted through `role_permissions` use
-     `requireSuperadmin(message)` instead (403 for any role other than
-     superadmin, decided from the verified JWT's role name): role and
-     permission writes, deleting an academic year or a course, and the
-     platform read of the audit trail (`GET /api/audit-events?scope=platform`,
-     which answers for the events that belong to no institution, and
-     `GET /api/audit-events/summary?scope=platform`, which counts them by
-     type and lists the addresses with the most failed logins).
-   - `services/*.service.ts` — all business logic. Not classes — a module of
-     exported `async function`s (`findAll`, `findById`, `create`, `update`,
-     `remove`, ...) operating on a lazily-obtained TypeORM repo
-     (`const repo = () => AppDataSource.getRepository(X)`), a `QueryBuilder`,
-     or a raw `AppDataSource.query(...)` call.
-   - `entities/*.ts` — TypeORM `@Entity` classes, one per DB table. DB
-     columns are `snake_case` (`@Column({ name: 'id_number' })`), TS
-     properties are `camelCase`.
-   - `schemas/*.schema.ts` — zod schemas plus the types inferred from
-     them (`z.infer`), imported by controllers (which declare
-     `validate({ body })`) and by services (which take the parsed types).
-   - Cross-cutting: `middleware/` (auth, institution-scoping, permission
-     checks, error mapping — see below), `queues/` + `workers/` (BullMQ
-     background jobs), `data-source.ts` (the single `AppDataSource`),
-     `jwt-secret.ts` (the single reader of `JWT_SECRET`, validated at startup),
-     `middleware/client-info.ts` (the single reader of `CLIENT_IP_HEADER`: the
-     client address and user agent the audit trail stores),
-     `services/login-rate-limit.service.ts` (the single reader of
-     `LOGIN_RATE_LIMIT_*`: it keeps the counters of the failed logins in
-     Redis, through its own client — not the one of BullMQ).
-   Don't put business logic in a controller, and don't add a new top-level
-   `src/` folder without updating this file first. (Known drift, not a
-   sanctioned exception: `controllers/jobs.controller.ts`'s `GET
-   /voice-logs` and `PATCH /:jobId/confirm` build filter clauses and call
-   `AppDataSource.query()` directly instead of delegating to a
-   `services/*.service.ts` function. Don't copy that shape into a new
-   controller — extract to a service when touching this file.)
-2. **Dependencies.** Express 5, TypeORM 0.3 (Postgres), BullMQ + `ioredis`
-   for background jobs, `jsonwebtoken` + `bcrypt` for auth, `multer` for
-   uploads, `exceljs` (only in `import.service.ts`, for reading uploaded
-   nómina spreadsheets — **not** for generating reports; that's
-   `excel-service`'s job, called over HTTP), `pino` + `pino-http` for
-   structured logging (`src/logger.ts`, one log line per request with its
-   id; JSON in production, `pino-pretty` outside production). `zod` for request validation, applied through
-   `middleware/validate.middleware.ts`. In production the built app runs under `pm2-runtime ... -i max`
-   (Node cluster mode, one process per CPU core).
-3. **Error handling.** Centralized in `middleware/error.middleware.ts`.
-   Throw errors, don't handle-and-respond inline in a service: the
-   established pattern (52 call sites) is
-   `throw Object.assign(new Error('Estudiante no encontrado'), { status: 404 })`.
-   `errorMiddleware` also auto-maps raw Postgres errors it recognizes by
-   message (`duplicate key`/`unique` → 409, `violates foreign key` → 409) —
-   don't catch and re-wrap those yourself, let them propagate. Any `Error`
-   without a `status` becomes a 500.
-4. **State/mutability.** Per-request tenant context (`req.user`,
-   `req.institutionId`, `req.courseIds`) is attached by middleware (typed via
-   the `Express.Request` augmentation in `auth.middleware.ts`) and read by
-   every downstream service call — every service function that touches
-   tenant data takes `institutionId`/`courseIds` as explicit parameters (see
-   `student.service.ts`), never re-derives them. Rows are **never hard
-   deleted**: the convention (12 services) is a `deletedAt: Date | null` +
-   `isActive: boolean` pair, set together on delete, filtered with
-   `deletedAt IS NULL` / `IsNull()` on every read.
+- `src/app.ts`: entry point. Global middleware, static uploads, the queue dashboard, the `/api` router and
+  `errorMiddleware`; then `bootstrap()` checks `JWT_SECRET`, connects the database, seeds the superadmin, starts
+  the workers and listens.
+- `src/routes/index.ts`: mounts every resource router under `/api/<resource>`. `authMiddleware`, then
+  `institutionMiddleware`, run before every route except `/auth` and `/health`.
+- The Bull Board dashboard (`GET /api/admin/queues`, `POST /api/admin/queues-session`) is mounted in `app.ts`, with
+  its own cookie auth for superadmins (`bullBoardCookieAuth`).
+- An `/auth` route that needs the caller adds `authMiddleware` itself, and `institutionMiddleware` when it needs the
+  tenant.
+- `src/controllers/`: one Express `Router` per resource. A route checks the permission and validates the request
+  before its handler.
+- A handler only reads the validated request, calls services, adds or reads a queue job, and sends the result; one line
+  when it fits.
+- `requirePermission(resource, action)` guards a resource; `requireAnyPermission(checks)` accepts any of several
+  grants.
+- `requireSuperadmin(message)` guards what no role may be granted through `role_permissions`: role and permission
+  writes, deleting an academic year or a course, and the platform view of the audit trail
+  (`GET /api/audit-events?scope=platform`, `GET /api/audit-events/summary?scope=platform`).
+- `src/services/*.service.ts`: all business logic and queries, as modules of exported `async function`s over a lazy
+  repository (`const repo = () => AppDataSource.getRepository(X)`), a `QueryBuilder` or `AppDataSource.query()`.
+- `src/services/*.ts` without the `.service` suffix: rules and SQL fragments that several services share
+  (`enrollment-withdrawal.ts`, `citation-slot.ts`, `roster-number.ts`).
+- `src/entities/`: TypeORM entities.
+- One entity per table, except `domain_events`, which is append-only: only `recordEvents()` writes it, with raw SQL.
+- `src/schemas/`: zod schemas and the types inferred from them, used by controllers and services.
+- `src/middleware/`: auth, institution scope, permissions, validation, uploads, request log, error mapping.
+- `src/queues/` and `src/workers/`: BullMQ background jobs.
+- `src/data-source.ts`: the single `AppDataSource`. Its `search_path` option is what makes raw queries reach
+  `DB_SCHEMA`.
+- `src/jwt-secret.ts` validates `JWT_SECRET` and is its only reader, apart from the startup check in `app.ts`.
+- `src/middleware/client-info.ts`: the single reader of `CLIENT_IP_HEADER`; gives the client address and user agent
+  that the audit trail stores.
+- `src/services/login-rate-limit.service.ts`: the single reader of `LOGIN_RATE_LIMIT_*`; counts failed logins in
+  Redis through its own client, not BullMQ's.
+- `src/logger.ts`: the `pino` logger, JSON in production and `pino-pretty` outside it. `pino-http` writes one line
+  per request with its id.
 
-## Data Flow
+## Dependencies
 
-```
-Express route (controllers/*.controller.ts — thin, permission check only)
-  -> authMiddleware (verifies JWT, sets req.user)
-  -> institutionMiddleware (resolves req.institutionId + req.courseIds;
-     superadmin picks institution via X-Institution-Id header, everyone
-     else is pinned to their own)
-  -> services/*.service.ts (business logic, institutionId/courseIds passed
-     explicitly)
-  -> TypeORM repo/QueryBuilder or raw AppDataSource.query()
-     (schema-qualified via DB_SCHEMA, see data-source.ts's search_path note)
-  -> Postgres
-  -> errorMiddleware maps any thrown error to an HTTP status
-```
+- Controllers depend on services, schemas, middleware and queues; services on entities, schemas, `data-source` and
+  other services. A service never imports a controller, a route or a queue, and from `middleware/` only
+  `client-info`. Any layer may import `logger` and `jwt-secret`.
+- `jsonwebtoken` and `bcrypt` do auth, `multer` uploads, `zod` request validation, `ioredis` and BullMQ background
+  jobs.
+- `exceljs` only reads uploaded rosters, in `import.service.ts`.
+- Use what the project has first, then Node's standard library. A new package, dev dependencies included, needs the
+  owner's yes before it is added.
 
-Background jobs (voice/photo absence parsing) follow a second path: a
-controller enqueues a job onto a BullMQ `Queue` (`queues/*.queue.ts`) backed
-by Redis; a `Worker` (`workers/*.worker.ts`, started once per process inside
-`bootstrap()` in `app.ts` — so each `pm2` cluster instance runs its own copy
-and BullMQ arbitrates which one picks up each job) processes it
-asynchronously and writes the result back via a raw insert.
+## Data flow
 
-Excel report generation does **not** happen in this service: `export.service.ts`
-makes an HTTP call to `excel-service` (`EXCEL_SERVICE_URL`, defaults to
-`http://excel-service:8002`) and streams its response back to the client.
+- Request: `requestLogger` -> body parser -> `authMiddleware` (`req.user`) -> `institutionMiddleware`
+  (`req.institutionId`, `req.courseIds`) -> controller -> service -> TypeORM or `AppDataSource.query()` -> Postgres;
+  `errorMiddleware` answers whatever is thrown.
+- Voice and photo absences: the controller enqueues a job (`queues/*.queue.ts`); a worker (`workers/*.worker.ts`),
+  started once per process in `bootstrap()`, processes it and writes the result. Every cluster process runs its
+  own workers.
+- A job carries its `institutionId` and `courseId`, and reading it from outside that scope is a 404.
+- Excel reports: `export.service.ts` calls `excel-service` over HTTP (`EXCEL_SERVICE_URL`, default
+  `http://excel-service:8002`) and the answer goes back to the client.
 
-## Running the App
+## Errors
 
-- **Development:** `docker compose up --build` from the repo root
-  (`ai-personal/`) — the whole stack (postgres, redis, excel-service,
-  backend, frontend) runs in Docker. `docker-compose.override.yml` is picked
-  up automatically; for this service it sets `NODE_ENV=development` (enables
-  TypeORM query logging, see `data-source.ts`) and mounts `./backend/src`
-  read-only. The container still runs the compiled `dist/app.js` via
-  `pm2-runtime` either way — there is no separate `ts-node-dev` container
-  path today even though `package.json` has a `dev` script for running it
-  locally outside Docker.
-- **Production:** same `Dockerfile`/`docker-compose.yml`, without the
-  override — `pm2-runtime dist/app.js -i max` in its own container, **not**
-  behind nginx (only the frontend is; see the frontend project's
-  `docs/architecture.md`). Reachable on host port `3000`
-  (`GET /api/health` is the Docker healthcheck), and from other containers
-  on the `ai-stack` network by service name (`backend`, `excel-service`,
-  `postgres`, `redis`).
+- Only `errorMiddleware`, the auth, permission and institution middleware, and the queue dashboard answer an error;
+  everything else throws. A failed queue job is a result, not an error.
+- Services throw an `Error` with a `status`; `errorMiddleware` turns it into the response.
+- `errorMiddleware` maps raw Postgres errors by message: `duplicate key` or `unique` -> 409, `violates foreign key`
+  -> 409. Let them propagate, except to give a known constraint its own message.
+- `errorMiddleware` also answers the 400 of a failed validation, a malformed JSON body, an interrupted upload and
+  every multer error.
+- A thrown error may carry `conflict` (sent in the body) or `retryAfter` (sent as `Retry-After`).
+- The login rate limiter fails open: when Redis is down the login goes on and a warning is logged.
+- A refused write deletes the files its upload left on disk.
 
-## What NOT to do
+## Invariants
 
-- Don't put query/business logic in a controller — controllers only check
-  permissions and delegate to `services/`.
-- Don't hard-delete a row — always the `deletedAt` + `isActive` pair, and
-  filter reads with `deletedAt IS NULL`.
-- Don't bypass `institutionMiddleware`'s scoping — every service function
-  touching tenant data must take and apply `institutionId`/`courseIds`
-  explicitly, not re-derive them or trust a client-supplied value.
-- Don't generate `.xlsx` output here — that's `excel-service`'s
-  responsibility; call it over HTTP instead (see `export.service.ts`).
-- Don't `res.status(...).json(...)` an error directly in a service function
-  — `throw Object.assign(new Error(...), { status })` and let
-  `errorMiddleware` handle the response.
-- Don't add class-based services — this codebase's services are function
-  modules, not classes with injected dependencies.
+- Middleware sets the tenant context (`req.user`, `req.institutionId`, `req.courseIds`).
+- Every service function that touches tenant data takes `institutionId`, and `courseIds` when the data belongs to a
+  course, as explicit parameters and applies them; it never re-derives them nor trusts a value sent by the client.
+- A superadmin chooses the institution with `X-Institution-Id`; every other user is pinned to their own.
+- `courseIds === null` means every course of the institution; an array limits the caller to those courses.
+- A row outside the caller's institution or courses is a 404, the same as a missing one.
+- A deleted row has `deletedAt` and `isActive: false` set together.
+- Never hard-delete a row, except link rows (user courses, user modules, justification absences, citation reasons)
+  and custom message templates. A deleted attachment keeps its row and its file, with `deletedAt` and `isActive: false`.
+- Every read filters `deletedAt IS NULL`, except a listing asked to include deleted rows, the login, the scope check of
+  an enrollment, the name of a referenced row, and a check that a later read under a lock repeats.
+- `/api/uploads` is public: only avatars and logos belong there.
+- An institution has at most one active academic year: activating one deactivates the other in the same transaction.
+- Database triggers keep `domain_events` append-only.
+- A withdrawn enrollment leaves every listing, and its records show only inside the window of its withdrawal:
+  listings filter with `notWithdrawnSql` and `visibleRecordSql`.
+- The roster number is computed from the class list (`roster-number.ts`), never stored.
+- A school day is a day in `America/Guayaquil`: use `localDay()` and `LOCAL_TIME_ZONE`, never the server's or the
+  database's zone.
+
+## Running
+
+- Development: `docker compose up --build` from the repository root runs the whole stack. The override sets
+  `NODE_ENV=development`, which logs the TypeORM queries, and mounts `src/` read-only.
+- The backend container always runs the compiled `dist/app.js` under `pm2-runtime -i max`, one process per core; the `dev` script
+  (`ts-node-dev`) is only for running outside Docker.
+- Production runs on one VPS with `docker-compose.prod.yml` alone: the database is in Supabase, and the backend listens
+  only on `127.0.0.1:3000`, behind Cloudflare and the host's nginx, which also serves the frontend as a static build.
+- `GET /api/health` is the container's healthcheck.
+- Containers reach each other by service name.
+
+## Never
+
+- Business logic or a query in a controller.
+- A new top-level folder in `src/` that this document does not describe.
+- A service that writes the HTTP response.
+- A class-based service.
+- Generating `.xlsx` files: that is `excel-service`'s job.
+- State kept in process memory that must hold across requests: production runs several processes.

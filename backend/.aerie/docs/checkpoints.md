@@ -1,51 +1,31 @@
-# CHECKPOINTS — Final State Evaluation
+# Checkpoints
 
-> In multi-agent systems, the path isn't evaluated; the destination is.
-> These are the objective checkpoints a judge (human or AI) uses to decide
-> if the project is healthy.
+## C1
 
-## C1 — The harness is set up
+- [ ] C1 — The request is met: every acceptance criterion has a concrete test that passes.
 
-- [ ] `.harness.json` and `harness.db` exist.
-- [ ] `docs/architecture.md`, `docs/conventions.md`, `docs/verification.md`, `CHECKPOINTS.md` have their TODOs filled in (not left as template placeholders).
-- [ ] `./init.sh` exits 0.
+## C2
 
-## C2 — The state is consistent
+- [ ] C2 — The code respects the architecture: the layers and the dependency policy of architecture.md;
+  no loose debug prints, temporary files or TODOs without context.
+- [ ] `src/` only contains what architecture.md describes.
+- [ ] No controller queries the database.
+- [ ] Every new endpoint checks who may access it, then validates its request with zod.
+- [ ] Every service function that touches tenant data takes and applies `institutionId`, and `courseIds` when the data
+  belongs to a course.
+- [ ] Every mutation of an enrollment or its records follows the lock order of conventions.md.
+- [ ] The domain event of a mutation is written in its transaction.
+- [ ] A schema change comes as a SQL file in `postgres/`, and a new entity is in `data-source.ts`.
 
-- [ ] At most one feature is `in_progress` (enforced by a DB constraint — this should never actually fail).
-- [ ] Every `done` feature has passing tests.
-- [ ] The open session (if any) reflects real, current work — not stale leftovers from a previous session.
+## C3
 
-## C3 — The code respects the architecture
+- [ ] C3 — The verification is real: tests exist for the code that changed; they exercise real
+  behavior, not mocks of the thing under test; the automated check runs the new tests.
+- [ ] A change of locking has a test with two concurrent sessions.
 
-- [ ] `src/` (or this project's equivalent) only contains what's described in `docs/architecture.md`.
-- [ ] The dependency policy in `docs/architecture.md` is honored.
-- [ ] No loose debug `print`/`console.log` statements or TODOs without context.
+## C4
 
-## C4 — The verification is real
-
-- [ ] Tests exist for the code that changed.
-- [ ] Tests exercise real behavior, not mocks of the thing under test.
-- [ ] `pnpm run build` returns green and `aerie verify` is green: the `verify_command` of `.aerie/config.json` runs `tsc --noEmit` and the whole suite (`node tests/fast-suite.js`).
-
-## C5 — The session closed successfully
-
-- [ ] No stray untracked/temporary files.
-- [ ] The session was logged out via `scripts/harness.sh log-out` (not left open).
-- [ ] The last feature worked on reflects its correct status.
-- [ ] The closed session has a recorded `review_status='approved'` (`scripts/harness.sh status` shows it) —
-      `log-out` already refuses to close a session without this, so this box failing would mean the DB was
-      edited outside the harness, not a normal miss.
-
-## C6 — SDD spec integrity (only evaluated for features with sdd=1)
-
-- [ ] `specs/<name>/{requirements.md,design.md,tasks.md}` exist for any feature currently `spec_ready`, `in_progress`, or `done`.
-- [ ] `requirements.md` uses strict EARS syntax (see `docs/specs.md`) for every requirement, each with a stable `R<n>` id.
-- [ ] Every task in `tasks.md` is checked `[x]` for a `done` feature — any left `[ ]` has a documented, reviewer-accepted justification in `progress/impl_<feature>.md`.
-- [ ] Every `R<n>` in `requirements.md` maps to at least one concrete, currently-passing test, verified by the reviewer directly (not taken from the implementer's claim).
-
----
-
-**How to use this file:** the `reviewer` agent (`.claude/agents/reviewer.md`) iterates through each checkbox, marks
-`[x]` or `[ ]`, and rejects the session closure if any box in C1–C5 is empty. C6 only applies to features with
-`sdd=1` — omit it (or mark it N/A) for features that didn't opt into spec-driven development.
+- [ ] C4 — The change stays in scope: nothing outside the request or that the request excludes; every
+  new file belongs to the change.
+- [ ] No change to the shape of an existing route, request or response, to its status codes, to who may access it, or to
+  data already stored, unless the request or its approved spec names it.
