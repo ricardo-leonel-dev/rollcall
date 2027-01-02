@@ -6,7 +6,7 @@ import { requireInstitution } from '../middleware/institution.middleware';
 import { createUpload, requireFiles } from '../middleware/upload.middleware';
 import { validate } from '../middleware/validate.middleware';
 import { idParams, attachmentParams, IdParams, AttachmentParams } from '../schemas/common.schema';
-import { citationListQuery, citationCreate, citationUpdate, citationSettingsUpdate, citationAgendaQuery, citationOutcomeBody, CitationListQuery, CitationCreate, CitationUpdate, CitationSettingsUpdate, CitationAgendaQuery, ManualOutcome } from '../schemas/citation.schema';
+import { citationListQuery, citationCreate, citationUpdate, citationReschedule, citationSettingsUpdate, citationAgendaQuery, citationOutcomeBody, CitationListQuery, CitationCreate, CitationUpdate, CitationReschedule, CitationSettingsUpdate, CitationAgendaQuery, ManualOutcome } from '../schemas/citation.schema';
 import * as agendaSvc from '../services/citation-agenda.service';
 import * as svc from '../services/citation.service';
 import { getSlotMinutes, updateSlotMinutes } from '../services/citation-slot';
@@ -68,6 +68,7 @@ router.put('/settings', requirePermission('citation-reasons','update'), validate
 router.post('/',   requirePermission(R,'create'), validate({ body: citationCreate }), async (req, res) => res.status(201).json(await svc.create(req.institutionId!, req.courseIds ?? null, req.body as CitationCreate, req.user?.id ?? null)));
 router.put('/:id', requirePermission(R,'update'), validate({ params: idParams, body: citationUpdate }), async (req, res) => res.json(await svc.update(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.body as CitationUpdate, req.user?.id ?? null)));
 router.put('/:id/close', requirePermission(R,'update'), validate({ params: idParams, body: citationOutcomeBody }), async (req, res) => res.json(await svc.close(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.user?.id ?? null, (req.body as { outcome: ManualOutcome }).outcome)));
+router.post('/:id/reschedule', requirePermission(R,'update'), validate({ params: idParams, body: citationReschedule }), async (req, res) => res.status(201).json(await svc.reschedule(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.body as CitationReschedule, req.user?.id ?? null)));
 router.put('/:id/outcome', requirePermission(R,'update'), validate({ params: idParams, body: citationOutcomeBody }), async (req, res) => res.json(await svc.setOutcome(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, (req.body as { outcome: ManualOutcome }).outcome, req.user?.id ?? null)));
 router.post('/:id/notices', requirePermission(R,'update'), validate({ params: idParams }), async (req, res) => res.status(201).json(await svc.addNotice(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.user?.id ?? null)));
 router.delete('/:id', requirePermission(R,'delete'), validate({ params: idParams }), async (req, res) => { await svc.remove(req.institutionId!, req.courseIds ?? null, (req.params as unknown as IdParams).id, req.user?.id ?? null); res.status(204).send(); });

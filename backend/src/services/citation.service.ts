@@ -10,14 +10,11 @@ import { notWithdrawnSql, visibleRecordSql, assertEnrollmentNotWithdrawn, lockRe
 import { rosterNumberCte, rosterNumberJoin } from './roster-number';
 import { recordEvents, localDay } from './domain-event.service';
 import { assertSlotFree } from './citation-slot';
-import type { CitationCreate, CitationUpdate, ManualOutcome } from '../schemas/citation.schema';
+import type { CitationCreate, CitationUpdate, CitationReschedule, ManualOutcome } from '../schemas/citation.schema';
 import fs from 'fs';
-import path from 'path';
 
 const repo = () => AppDataSource.getRepository(Citation);
 const ccrRepo = () => AppDataSource.getRepository(CitationCitationReason);
-
-const ATTACHMENTS_DIR = path.join(process.cwd(), 'uploads', 'citaciones');
 
 // The name of a user who notified, over the alias nu: users are soft-deleted,
 // so the row still carries the name and no deleted_at filter applies.
@@ -41,6 +38,19 @@ export const CITATION_NOTICES_SQL = `COALESCE((
    WHERE n.citation_id = c.id
 ), '[]')`;
 
+// The other end of a reschedule, over the alias c: the citation c replaced
+// (rescheduledFrom) and the one that replaced c (rescheduledTo). Null when
+// there is none, when it was deleted, or when its date falls outside the
+// window its enrollment's withdrawal leaves visible.
+const citationLinkSql = (condition: string) => `(
+  SELECT json_build_object('id', lk.id, 'date', lk.date::text, 'time', lk.time::text)
+    FROM citations lk
+   WHERE ${condition}
+     AND lk.deleted_at IS NULL AND ${visibleRecordSql('lk.enrollment_id', 'lk.date')}
+)`;
+export const CITATION_RESCHEDULED_FROM_SQL = citationLinkSql('lk.id = c.rescheduled_from_id');
+export const CITATION_RESCHEDULED_TO_SQL = citationLinkSql('lk.rescheduled_from_id = c.id');
+
 const CITATION_FIELDS_SQL = `
   c.id, c.date::text AS "date", c.time::text AS "time", c.guardian_id AS "guardianId",
   c.status, c.outcome, c.observations, c.closed_at AS "closedAt", c.closed_by_user_id AS "closedByUserId",
@@ -58,7 +68,9 @@ const CITATION_FIELDS_SQL = `
     FROM citation_attachments att
     WHERE att.citation_id = c.id
   ), '[]') AS "attachments",
-  ${CITATION_NOTICES_SQL} AS "notices"
+  ${CITATION_NOTICES_SQL} AS "notices",
+  ${CITATION_RESCHEDULED_FROM_SQL} AS "rescheduledFrom",
+  ${CITATION_RESCHEDULED_TO_SQL} AS "rescheduledTo"
 `;
 
 async function assertEnrollmentInScope(
@@ -190,7 +202,9 @@ export async function findRoster(institutionId: number, courseIds: number[] | nu
             ) ORDER BY att.created_at ASC)
             FROM citation_attachments att WHERE att.citation_id = c.id
           ), '[]'),
-          'notices', ${CITATION_NOTICES_SQL}
+          'notices', ${CITATION_NOTICES_SQL},
+          'rescheduledFrom', ${CITATION_RESCHEDULED_FROM_SQL},
+          'rescheduledTo', ${CITATION_RESCHEDULED_TO_SQL}
         ) ORDER BY c.date DESC)
         FROM citations c
         WHERE c.enrollment_id = v.enrollment_id AND c.deleted_at IS NULL
@@ -418,6 +432,119 @@ export async function close(institutionId: number, courseIds: number[] | null, i
   });
 }
 
+export async function reschedule(
+  institutionId: number,
+  courseIds: number[] | null,
+  id: number,
+  data: CitationReschedule,
+  actorUserId: number | null,
+): Promise<Citation> {
+  // The original, its replacement and the two audit events share one
+  // transaction: a reschedule exists if and only if all four were written.
+  // The row lock serializes concurrent reschedules of one citation: only the
+  // first one finds it open.
+  return AppDataSource.transaction(async (em) => {
+    const current = await lockRecordOfEnrollment(
+      em, Citation, { id, institutionId, deletedAt: IsNull() },
+      (enrollmentId) => assertEnrollmentInScope(institutionId, courseIds, enrollmentId, em),
+    );
+    if (!current) throw Object.assign(new Error('Citación no encontrada'), { status: 404 });
+
+    if (current.status === 'closed') {
+      throw Object.assign(new Error('La citación ya está cerrada'), { status: 409 });
+    }
+    if (current.guardianId === null) {
+      throw Object.assign(new Error('Esta citación no tiene representante asignado y no puede reprogramarse'), { status: 400 });
+    }
+    if (!momentChanged(current.date, current.time, data.date, data.time)) {
+      throw Object.assign(new Error('La nueva fecha y hora son las mismas que ya tiene la citación'), { status: 409 });
+    }
+
+    // The creator is read before the slot lock, so nothing is locked after
+    // it. An inactive or deleted creator keeps no agenda, and the one who
+    // reschedules becomes the creator of the replacement.
+    const creatorRows = current.createdByUserId === null ? [] : await em.query(
+      `SELECT nu.id, ${NOTIFIER_NAME_SQL} AS name
+         FROM users nu WHERE nu.id = $1 AND nu.is_active AND nu.deleted_at IS NULL`,
+      [current.createdByUserId],
+    );
+    const creator = creatorRows.length > 0
+      ? { id: Number(creatorRows[0].id), name: String(creatorRows[0].name) }
+      : null;
+
+    await assertSlotFree(em, {
+      institutionId,
+      courseIds,
+      callerId: actorUserId,
+      enrollmentId: current.enrollmentId,
+      guardianId: current.guardianId,
+      date: data.date,
+      time: data.time,
+      excludeId: current.id,
+      creator: creator && creator.id !== actorUserId ? creator : undefined,
+    });
+
+    const before = await citationState(em, id);
+
+    current.status = 'closed';
+    current.outcome = 'rescheduled';
+    current.closedAt = new Date();
+    current.closedByUserId = actorUserId;
+    await em.save(current);
+
+    const replacement = await em.save(em.create(Citation, {
+      institutionId,
+      enrollmentId: current.enrollmentId,
+      guardianId: current.guardianId,
+      date: data.date,
+      time: data.time,
+      status: 'pending',
+      outcome: null,
+      observations: current.observations,
+      createdByUserId: creator ? creator.id : actorUserId,
+      rescheduledFromId: id,
+    }));
+
+    // The reasons are copied as they are linked, even one removed from the
+    // catalog since; the attachments keep their file, name, type and upload
+    // date, so both citations point at the same files.
+    await em.query(
+      `INSERT INTO citation_citation_reasons (citation_id, citation_reason_id)
+       SELECT $1, citation_reason_id FROM citation_citation_reasons WHERE citation_id = $2`,
+      [replacement.id, id],
+    );
+    await em.query(
+      `INSERT INTO citation_attachments (citation_id, file_name, original_name, mime_type, created_at)
+       SELECT $1, file_name, original_name, mime_type, created_at FROM citation_attachments WHERE citation_id = $2`,
+      [replacement.id, id],
+    );
+
+    const after = await citationState(em, id);
+    const created = { ...(await citationState(em, replacement.id)), rescheduledFromId: id };
+
+    await recordEvents(em, [
+      {
+        institutionId,
+        eventType: 'CitationClosed',
+        entityType: 'citation',
+        entityId: id,
+        actorUserId,
+        payload: { before, after },
+      },
+      {
+        institutionId,
+        eventType: 'CitationCreated',
+        entityType: 'citation',
+        entityId: replacement.id,
+        actorUserId,
+        payload: { before: null, after: created },
+      },
+    ]);
+
+    return replacement;
+  });
+}
+
 export async function setOutcome(institutionId: number, courseIds: number[] | null, id: number, outcome: ManualOutcome, actorUserId: number | null) {
   return AppDataSource.transaction(async (em) => {
     const current = await lockRecordOfEnrollment(
@@ -428,6 +555,19 @@ export async function setOutcome(institutionId: number, courseIds: number[] | nu
 
     if (current.status !== 'closed') {
       throw Object.assign(new Error('La citación todavía no está cerrada'), { status: 409 });
+    }
+
+    // A rescheduled citation keeps its outcome while its replacement stands:
+    // correcting it would leave the replacement and the outcome telling
+    // different stories. Deleting the replacement frees the outcome.
+    if (current.outcome === 'rescheduled') {
+      const replacement = await em.query(
+        `SELECT 1 FROM citations WHERE rescheduled_from_id = $1 AND deleted_at IS NULL`,
+        [id],
+      );
+      if (replacement.length > 0) {
+        throw Object.assign(new Error('La citación se reprogramó: elimine la nueva citación para corregir su resultado'), { status: 409 });
+      }
     }
 
     assertOutcomeDay(current.date);
@@ -563,12 +703,12 @@ export async function addAttachments(institutionId: number, courseIds: number[] 
 
 export async function removeAttachment(institutionId: number, courseIds: number[] | null, citationId: number, attachmentId: number) {
   const c = await findOwned(institutionId, courseIds, citationId);
-  const att = await AppDataSource.transaction(async (em) => {
+  // The file stays on disk: a reschedule shares it with the citation that
+  // replaced this one, and the original keeps listing it.
+  await AppDataSource.transaction(async (em) => {
     await assertEnrollmentNotWithdrawn(c.enrollmentId, em);
     const found = await em.findOne(CitationAttachment, { where: { id: attachmentId, citationId } });
     if (!found) throw Object.assign(new Error('Adjunto no encontrado'), { status: 404 });
     await em.remove(found);
-    return found;
   });
-  fs.unlink(path.join(ATTACHMENTS_DIR, att.fileName), () => {});
 }

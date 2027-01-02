@@ -6,9 +6,9 @@ export const SLOT_MINUTES = [10, 15, 20, 30, 45, 60] as const;
 
 const INSTITUTION_NOT_FOUND = 'Institución no encontrada';
 
-export type ConflictType = 'guardian' | 'agenda' | 'inspector';
+export type ConflictType = 'guardian' | 'agenda' | 'creator' | 'inspector';
 
-const CONFLICT_MESSAGES: Record<ConflictType, string> = {
+const CONFLICT_MESSAGES: Record<Exclude<ConflictType, 'creator'>, string> = {
   guardian: 'Ya existe una citación pendiente para este representante en un horario cercano',
   agenda: 'Tu agenda ya tiene una citación pendiente en un horario cercano',
   inspector: 'Otro inspector de este curso ya tiene una citación pendiente en un horario cercano',
@@ -23,6 +23,7 @@ export interface SlotRequest {
   date: string;
   time: string;
   excludeId?: number;           // the citation being moved
+  creator?: { id: number; name: string }; // who created the citation being moved, when it is not the caller
 }
 
 interface BlockerRow {
@@ -132,11 +133,11 @@ async function findBlocker(
   return rows.length > 0 ? rows[0] : null;
 }
 
-// The refusal names the agenda that is busy. The detail (student, guardian,
-// phone and course) is only given for a course the caller can access.
-function refuse(type: ConflictType, row: BlockerRow, courseIds: number[] | null): never {
+// The citation in the way. The detail (student, guardian, phone and course)
+// is only given for a course the caller can access.
+function conflictOf(type: ConflictType, row: BlockerRow, courseIds: number[] | null) {
   const detail = courseIds === null || courseIds.includes(Number(row.courseId));
-  const conflict = detail
+  return detail
     ? {
       type,
       id: Number(row.id),
@@ -148,7 +149,19 @@ function refuse(type: ConflictType, row: BlockerRow, courseIds: number[] | null)
       courseName: row.courseName,
     }
     : { type, id: Number(row.id), date: row.date, time: row.time };
-  throw Object.assign(new Error(CONFLICT_MESSAGES[type]), { status: 409, conflict });
+}
+
+// The refusal names the agenda that is busy.
+function refuse(type: Exclude<ConflictType, 'creator'>, row: BlockerRow, courseIds: number[] | null): never {
+  throw Object.assign(new Error(CONFLICT_MESSAGES[type]), { status: 409, conflict: conflictOf(type, row, courseIds) });
+}
+
+// The creator's agenda belongs to another user: the refusal names them.
+function refuseCreator(row: BlockerRow, creator: { id: number; name: string }, courseIds: number[] | null): never {
+  throw Object.assign(
+    new Error(`${creator.name}, que creó esta citación, ya tiene otra pendiente en un horario cercano`),
+    { status: 409, conflict: conflictOf('creator', row, courseIds) },
+  );
 }
 
 // Throws the 409 when the slot is busy. The order of the lookups is the
@@ -185,16 +198,34 @@ export async function assertSlotFree(em: EntityManager, slot: SlotRequest): Prom
 
   // The caller's agenda: the citations of the active year in the courses the
   // caller is scoped to, or the ones they created when they see every course.
-  const agendaRow = await findBlocker(
-    em,
-    params,
-    callerAgendaSql({
-      courseIdsParam: slot.courseIds === null ? null : '$6::integer[]',
-      callerIdParam: slot.courseIds === null && slot.callerId !== null ? '$6' : null,
-    }),
-    slot.courseIds !== null ? [slot.courseIds] : slot.callerId !== null ? [slot.callerId] : [],
-  );
-  if (agendaRow) refuse('agenda', agendaRow, slot.courseIds);
+  // Moving another user's citation, that user's agenda is checked instead.
+  if (!(slot.creator && slot.courseIds === null)) {
+    const agendaRow = await findBlocker(
+      em,
+      params,
+      callerAgendaSql({
+        courseIdsParam: slot.courseIds === null ? null : '$6::integer[]',
+        callerIdParam: slot.courseIds === null && slot.callerId !== null ? '$6' : null,
+      }),
+      slot.courseIds !== null ? [slot.courseIds] : slot.callerId !== null ? [slot.callerId] : [],
+    );
+    if (agendaRow) refuse('agenda', agendaRow, slot.courseIds);
+  }
+
+  // The agenda of the one who created the citation being moved: what they
+  // created in the active year, as long as they see every course. A creator
+  // scoped to courses keeps an agenda of those courses, not of what they
+  // created, so there is none to check here.
+  if (slot.creator) {
+    const creatorRow = await findBlocker(
+      em,
+      params,
+      `${callerAgendaSql({ courseIdsParam: null, callerIdParam: '$6' })}
+       AND NOT EXISTS (SELECT 1 FROM user_courses uc WHERE uc.user_id = $6 AND uc.academic_year_id = v.academic_year_id)`,
+      [slot.creator.id],
+    );
+    if (creatorRow) refuseCreator(creatorRow, slot.creator, slot.courseIds);
+  }
 
   const inspectorRow = await findBlocker(
     em,

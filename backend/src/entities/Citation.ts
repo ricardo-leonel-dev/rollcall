@@ -40,6 +40,9 @@ export class Citation {
   @Column({ name: 'created_by_user_id', type: 'integer', nullable: true })
   createdByUserId!: number | null;
 
+  @Column({ name: 'rescheduled_from_id', type: 'integer', nullable: true })
+  rescheduledFromId!: number | null;
+
   @Column({ name: 'is_active', default: true })
   isActive!: boolean;
 

@@ -203,15 +203,19 @@ async function holdRowLock(table: 'citations' | 'absences', id: number): Promise
   return runner;
 }
 
-// Waits until the request is blocked on the row lock of the table.
+// Waits until the request is blocked on the row lock of the table. The waiting
+// statement must be a read, because an UPDATE or DELETE also waits on a held
+// row lock. FOR UPDATE is not matched, as pg_stat_activity cuts the text of a
+// long statement: a plain SELECT never waits on a row lock, so a waiting one is
+// the locking read.
 async function waitForBlockedRequest(table: string): Promise<void> {
   for (let i = 0; i < 200; i++) {
     const rows = await AppDataSource.query(
       `SELECT 1 FROM pg_stat_activity
         WHERE datname = current_database()
           AND wait_event_type = 'Lock'
-          AND query ILIKE $1
-          AND query ILIKE '%for update%'`,
+          AND query ILIKE 'select%'
+          AND query ILIKE $1`,
       [`%${table}%`],
     );
     if (rows.length > 0) return;
@@ -401,7 +405,8 @@ test('a withdrawal that arrives while a mutation waits for the row lock waits fo
       try {
         const pending = c.send(fx);
         pending.catch(() => {});
-        const mutationPid = await waitForLockWait(`%${c.table}%for update%`);
+        // No FOR UPDATE in the pattern, for the reason in waitForBlockedRequest.
+        const mutationPid = await waitForLockWait(`select%${c.table}%`);
 
         const inserting = withdrawal.query(INSERT_WITHDRAWAL, [fx.institutionId, fx.enrollmentId, reasonId]);
         inserting.catch(() => {});
